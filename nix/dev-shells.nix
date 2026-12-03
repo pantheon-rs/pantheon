@@ -15,6 +15,7 @@
       # Function::compile runs the system C compiler.
       stdenv.cc
       git
+      gh
       jq
       formatter.config.build.wrapper
       cargo-deny
@@ -23,11 +24,10 @@
 
     # casadi-sys finds the native libraries and generated bindings here.
     CASADI_DIR = "${casadi}";
-    MERCURY_SHELL = "1";
 
     shellHook = ''
       export RUST_BACKTRACE=1
-      echo "Mercury shell: $(rustc --version 2>/dev/null), CasADi ${casadi.version}"
+      echo "pantheon shell: $(rustc --version 2>/dev/null), CasADi ${casadi.version}"
     '';
   };
 }

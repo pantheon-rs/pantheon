@@ -6,21 +6,19 @@
 }:
 
 let
-  cargoToml = builtins.fromTOML (builtins.readFile ../Cargo.toml);
-
   commonArgs = {
-    pname = cargoToml.package.name;
-    version = cargoToml.package.version;
+    pname = "pantheon";
+    version = "0";
     src = craneLib.cleanCargoSource src;
     strictDeps = true;
     CASADI_DIR = "${casadi}";
-    # Function::compile runs the C compiler during tests and examples.
+    # mercury's Function::compile runs the C compiler during tests and examples.
     nativeBuildInputs = [ pkgs.stdenv.cc ];
   };
 
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 
-  mercury = craneLib.buildPackage (
+  workspace = craneLib.buildPackage (
     commonArgs
     // {
       inherit cargoArtifacts;
@@ -29,5 +27,5 @@ let
   );
 in
 {
-  inherit commonArgs cargoArtifacts mercury;
+  inherit commonArgs cargoArtifacts workspace;
 }

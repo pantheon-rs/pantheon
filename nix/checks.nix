@@ -1,10 +1,8 @@
 {
-  self,
   craneLib,
-  formatter,
   commonArgs,
   cargoArtifacts,
-  mercury,
+  workspace,
 }:
 
 let
@@ -13,21 +11,30 @@ let
   };
 in
 {
-  package = mercury;
-
-  formatting = formatter.config.build.check self;
+  # Builds every crate and runs every test and doctest.
+  inherit workspace;
 
   clippy = craneLib.cargoClippy (
     withArtifacts
     // {
-      cargoClippyExtraArgs = "--all-targets -- -D warnings";
+      cargoClippyExtraArgs = "--workspace --all-targets -- -D warnings";
     }
   );
 
   docs = craneLib.cargoDoc (
     withArtifacts
     // {
-      cargoDocExtraArgs = "--no-deps";
+      cargoDocExtraArgs = "--workspace --no-deps";
+      RUSTDOCFLAGS = "-D warnings";
+    }
+  );
+
+  # Advisories need the network, so they run in the scheduled security
+  # workflow instead.
+  deny = craneLib.cargoDeny (
+    commonArgs
+    // {
+      cargoDenyChecks = "bans licenses sources";
     }
   );
 
@@ -37,8 +44,8 @@ in
     // {
       pnameSuffix = "-examples";
       buildPhaseCargoCommand = ''
-        cargo build --release --locked --examples
-        for example in examples/*.rs; do
+        cargo build --release --locked --workspace --examples
+        for example in crates/*/examples/*.rs; do
           cargo run --release --locked --example "$(basename "$example" .rs)"
         done
       '';

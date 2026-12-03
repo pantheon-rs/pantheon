@@ -1,6 +1,6 @@
 # Mercury
 
-[![CI](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml) [![Format](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml) [![Security](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml)
+[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
 
 Write a model once. Run it as native `f64` for simulation, or trace it into a
 [CasADi](https://web.casadi.org) graph for exact derivatives, generated C and
@@ -45,12 +45,11 @@ Everything runs in the pinned Nix shell. It provides stable Rust, a C
 compiler and the CasADi libraries.
 
 ```bash
-nix develop                 # or ./scripts/dev.sh
-./scripts/test.sh           # tests and doctests
-./scripts/ci.sh             # format, clippy, tests, docs, cargo-deny
-./scripts/bench.sh          # evaluation-path timings
-cargo run --release --example flight
-nix flake check             # sandboxed CI
+nix develop                              # from the repo root
+cargo test -p mercury --release          # tests and doctests
+cargo bench -p mercury                   # evaluation-path timings
+cargo run -p mercury --release --example flight
+nix flake check                          # everything CI runs
 ```
 
 Licensed MIT. CasADi is LGPL-3.0-or-later and is loaded dynamically.

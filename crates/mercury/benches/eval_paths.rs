@@ -1,5 +1,5 @@
 //! Per-call cost of each evaluation path on the 100-step flight model.
-//! Run with `scripts/bench.sh`. Medians of 7 batches, warm.
+//! Run with `cargo bench -p mercury`. Medians of 7 batches, warm.
 
 #![allow(clippy::many_single_char_names)] // Short math names mirror the model.
 

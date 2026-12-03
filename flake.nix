@@ -4,8 +4,8 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    git-hooks.url = "github:cachix/git-hooks.nix";
-    git-hooks.inputs.nixpkgs.follows = "nixpkgs";
+    treefmt-nix.url = "github:numtide/treefmt-nix";
+    crane.url = "github:ipetkov/crane";
   };
 
   outputs =
@@ -13,36 +13,63 @@
       self,
       nixpkgs,
       flake-utils,
-      git-hooks,
+      treefmt-nix,
+      crane,
     }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = import nixpkgs { inherit system; };
-        # One list of hooks: pre-commit locally, `nix flake check` in CI.
-        hooks = git-hooks.lib.${system}.run {
-          src = ./.;
-          hooks = {
-            nixfmt.enable = true;
-            check-merge-conflicts.enable = true;
-            detect-private-keys.enable = true;
-            end-of-file-fixer.enable = true;
-            trim-trailing-whitespace.enable = true;
+    let
+      # Checks that need no CasADi: formatting and the crate dependency
+      # direction. These run on every system.
+      portable = flake-utils.lib.eachDefaultSystem (
+        system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+          formatter = import ./nix/formatter.nix {
+            inherit pkgs treefmt-nix;
+            projectRootFile = "flake.nix";
           };
-        };
-      in
-      {
-        devShells.default = pkgs.mkShell {
-          inherit (hooks) shellHook;
-          packages =
-            hooks.enabledPackages
-            ++ (with pkgs; [
-              git
-              gh
-            ]);
-        };
-        checks.hooks = hooks;
-        formatter = pkgs.nixfmt;
-      }
-    );
+        in
+        {
+          checks = {
+            formatting = formatter.config.build.check self;
+            crate-layers = import ./nix/crate-layers.nix {
+              inherit pkgs;
+              root = ./.;
+            };
+          };
+          formatter = formatter.config.build.wrapper;
+        }
+      );
+
+      # The prebuilt CasADi archive pinned in nix/casadi.nix is x86_64-linux.
+      workspace = flake-utils.lib.eachSystem [ "x86_64-linux" ] (
+        system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+          casadi = import ./nix/casadi.nix { inherit pkgs; };
+          craneLib = crane.mkLib pkgs;
+          formatter = import ./nix/formatter.nix {
+            inherit pkgs treefmt-nix;
+            projectRootFile = "flake.nix";
+          };
+          packages = import ./nix/packages.nix {
+            inherit pkgs craneLib casadi;
+            src = ./.;
+          };
+        in
+        {
+          packages = {
+            default = packages.workspace;
+            inherit casadi;
+          };
+          checks = import ./nix/checks.nix {
+            inherit craneLib;
+            inherit (packages) commonArgs cargoArtifacts workspace;
+          };
+          devShells = import ./nix/dev-shells.nix {
+            inherit pkgs formatter casadi;
+          };
+        }
+      );
+    in
+    nixpkgs.lib.recursiveUpdate portable workspace;
 }

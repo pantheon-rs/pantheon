@@ -118,4 +118,4 @@ module.
 - **Numeric evaluation through `DM`.** Rejected because every operation
   crosses the FFI boundary; native `f64` is the numeric lane.
 
-Timings for each evaluation path come from `scripts/bench.sh`.
+Timings for each evaluation path come from `cargo bench -p mercury`.

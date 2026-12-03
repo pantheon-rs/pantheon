@@ -10,14 +10,14 @@
   `Scalar` and written once; every primitive has one generic implementation
   tested native-vs-traced. Keep boundary validation explicit. Never expose
   partial outputs or stale caches as success after a numerical failure.
-- Use `scripts/` and the pinned Nix environment (stable Rust, C compiler,
+- Use the pinned Nix environment (stable Rust, C compiler,
   CasADi via `CASADI_DIR`). Do not update dependencies, the CasADi pin or
   toolchain as incidental setup. Respect existing numeric lint rules.
 - Validate changed behavior at its integration boundary. For numerical changes,
   use independent analytic answers, directional finite differences, adjoint
   identities, or perturb-and-resolve checks as appropriate. Exercise relevant
   failure recovery and workspace reuse. Avoid tests that mirror implementation.
-- Run focused checks, then `./scripts/ci.sh` for code changes. For documentation
+- Run focused checks, then `nix flake check` for code changes. For documentation
   changes, check links and affected examples; avoid unrelated test runs. Report
   what actually ran and any limitations. Performance and allocation claims need
   measurements of the affected path.
