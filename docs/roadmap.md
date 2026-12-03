@@ -8,40 +8,15 @@ the execution model before higher layers depend on it.
 - Create org-level docs and decision records.
 - Establish repo naming and boundaries.
 - Choose common Nix/Cargo tooling pattern.
-- Create `mercury` workspace skeleton.
+- Create `mercury` repository.
 
-## Phase 1: Mercury Numeric Core
+## Phases 1-4: Mercury
 
-- Define scalar trait and math operation surface.
-- Choose initial linear algebra facade.
-- Implement `f64` numeric execution.
-- Add small fixed-size vector/matrix utilities.
-- Add derivative-checking utilities based on finite difference.
-
-## Phase 2: AD Baseline
-
-- Integrate `ad_trait` behind `mercury` traits.
-- Support forward-mode dense Jacobians.
-- Support reverse-mode gradients.
-- Support Hessians or Hessian-vector products for scalar objectives.
-- Benchmark scalar-heavy and matrix-heavy kernels.
-
-## Phase 3: Symbolic Trace And Sparsity
-
-- Implement symbolic scalar and expression graph.
-- Add shape-aware symbolic matrix expressions.
-- Add dependency analysis.
-- Add Jacobian and Hessian sparsity detection.
-- Add graph coloring and compressed derivative evaluation.
-- Add graph export for inspection.
-
-## Phase 4: Optimization Interfaces
-
-- Implement root finding and trim utilities.
-- Implement linearization utilities.
-- Add NLP problem builder.
-- Add IPOPT integration behind a feature.
-- Support sparse Jacobian and Hessian-of-Lagrangian callbacks.
+`mercury` proves the execution model (numeric, derivatives, symbolic trace,
+sparsity, optimization interfaces) before higher layers depend on it. Its
+backend choice and phase plan live in the mercury repo
+([architecture](https://github.com/pantheon-rs/mercury/blob/main/docs/architecture.md)),
+not here, so this page does not drift when mercury changes direction.
 
 ## Phase 5: Physics Port
 

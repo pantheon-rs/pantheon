@@ -39,6 +39,18 @@ organization name.
 | `medusa` | High-level simulation orchestration: generic module lifecycle, execution, logging |
 | `daedalus` | Visualization, graph tooling, analysis UI |
 
+## Getting Started
+
+```text
+git clone https://github.com/pantheon-rs/pantheon ~/sources/pantheon-rs/pantheon
+cd ~/sources/pantheon-rs/pantheon
+nix develop
+./scripts/setup.sh   # clone every org repo as a sibling
+nix flake check      # what CI runs
+```
+
+Agents start at [AGENTS.md](AGENTS.md).
+
 ## Documentation
 
 - [Docs Index](docs/README.md)

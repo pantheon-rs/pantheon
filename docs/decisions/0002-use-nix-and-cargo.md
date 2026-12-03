@@ -1,6 +1,7 @@
 # 0002: Use Nix And Cargo Together
 
-Status: accepted  
+Status: accepted
+
 Date: 2026-06-29
 
 ## Decision

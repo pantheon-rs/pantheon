@@ -1,6 +1,7 @@
 # 0003: Mercury As The Math Substrate
 
-Status: proposed  
+Status: accepted (scope); backend list superseded
+
 Date: 2026-06-29
 
 ## Decision
@@ -18,15 +19,10 @@ It should provide a metis-like trace contract in Rust:
 
 ## Dependency Posture
 
-`mercury` should wrap external crates rather than expose them as the whole public
-architecture.
-
-Likely initial dependencies:
-
-- `ad_trait` for pure-Rust AD baseline
-- `nalgebra` for fixed-size vectors, matrices, rotations, and generic scalar math
-- `faer` internally for larger dense numeric solves where useful
-- a minimal internal sparse pattern representation, with adapters later
+`mercury` wraps external crates rather than exposing them as the public
+architecture. Which backend it wraps is mercury's decision and is recorded in
+mercury's own `docs/architecture.md`. The original candidate list (`ad_trait`,
+`nalgebra`, `faer`) is superseded.
 
 ## Rationale
 

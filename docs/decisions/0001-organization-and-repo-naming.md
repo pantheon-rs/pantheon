@@ -1,6 +1,7 @@
 # 0001: Organization And Repository Naming
 
-Status: accepted  
+Status: accepted
+
 Date: 2026-06-29
 
 ## Decision
