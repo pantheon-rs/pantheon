@@ -1,0 +1,14 @@
+/target/
+/build/
+/logs/
+/.direnv/
+/.envrc
+*.profraw
+*.profdata
+flamegraph.svg
+perf.data*
+.superpowers/
+result
+
+# Vendored reference checkouts (e.g. faer) — study material, never committed
+/ref/

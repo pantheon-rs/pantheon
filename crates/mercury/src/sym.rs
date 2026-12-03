@@ -1,0 +1,304 @@
+//! `Sym`: a `Copy` handle to a CasADi SX node in the active trace.
+//!
+//! CasADi expressions are reference-counted C++ objects, so using them directly
+//! forces `.clone()` on every reuse. Mercury keeps the nodes in a per-thread
+//! trace frame and hands out `Copy` indices instead, so generic model code is
+//! the same text for `f64` and `Sym`. A frame lives for one
+//! [`Function::trace`](crate::Function::trace); a `Sym` used outside the trace
+//! that created it panics rather than silently reading another graph.
+
+use std::cell::{Cell, RefCell};
+use std::fmt;
+use std::marker::PhantomData;
+use std::ops::{Add, Div, Mul, Neg, Sub};
+
+use casadi as ca;
+use casadi::Matrix as _;
+
+use crate::{Function, Result, Scalar, error::expect_len};
+
+/// A symbolic scalar: one node of the CasADi SX graph being traced.
+///
+/// Only exists inside [`Function::trace`](crate::Function::trace). It is
+/// `Copy` and deliberately neither `Send` nor `Sync`: nodes belong to the
+/// thread's active trace.
+#[derive(Clone, Copy)]
+pub struct Sym {
+    frame: u64,
+    index: u32,
+    _thread_bound: PhantomData<*const ()>,
+}
+
+struct Frame {
+    id: u64,
+    nodes: Vec<ca::SX>,
+}
+
+thread_local! {
+    static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+    static NEXT_FRAME: Cell<u64> = const { Cell::new(1) };
+}
+
+/// Pops the frame it pushed, also when the traced closure panics.
+struct FrameGuard {
+    id: u64,
+}
+
+impl Drop for FrameGuard {
+    fn drop(&mut self) {
+        FRAMES.with_borrow_mut(|frames| {
+            debug_assert_eq!(frames.last().map(|f| f.id), Some(self.id));
+            frames.pop();
+        });
+    }
+}
+
+/// Runs `body` with `inputs` as the leaves of a fresh frame and returns its
+/// outputs as SX columns. Frames nest: a trace inside a trace gets its own
+/// frame, and the outer frame's symbols are rejected in it.
+pub(crate) fn trace(
+    inputs: &[ca::SX],
+    body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
+) -> Vec<ca::SX> {
+    let id = NEXT_FRAME.with(|n| {
+        let id = n.get();
+        n.set(id + 1);
+        id
+    });
+    FRAMES.with_borrow_mut(|frames| {
+        frames.push(Frame {
+            id,
+            nodes: Vec::new(),
+        });
+    });
+    let _guard = FrameGuard { id };
+    let leaves: Vec<Vec<Sym>> = inputs
+        .iter()
+        .map(|x| (0..x.numel()).map(|i| push(x.at(i))).collect())
+        .collect();
+    body(&leaves).iter().map(|out| Sym::column(out)).collect()
+}
+
+fn push(node: ca::SX) -> Sym {
+    FRAMES.with_borrow_mut(|frames| {
+        let frame = frames
+            .last_mut()
+            .expect("mercury::Sym created outside Function::trace");
+        let index = u32::try_from(frame.nodes.len()).expect("trace exceeds u32::MAX nodes");
+        frame.nodes.push(node);
+        Sym {
+            frame: frame.id,
+            index,
+            _thread_bound: PhantomData,
+        }
+    })
+}
+
+impl Sym {
+    /// Applies `f` to this symbol's node.
+    fn with<R>(self, f: impl FnOnce(&ca::SX) -> R) -> R {
+        FRAMES.with_borrow(|frames| {
+            let frame = frames
+                .last()
+                .expect("mercury::Sym used outside Function::trace");
+            assert!(
+                frame.id == self.frame,
+                "mercury::Sym used outside the trace that created it"
+            );
+            f(&frame.nodes[self.index as usize])
+        })
+    }
+
+    pub(crate) fn node(self) -> ca::SX {
+        self.with(Clone::clone)
+    }
+
+    fn unary(self, f: impl FnOnce(&ca::SX) -> ca::SX) -> Self {
+        push(self.with(f))
+    }
+
+    fn binary(self, other: Self, f: impl FnOnce(&ca::SX, &ca::SX) -> ca::SX) -> Self {
+        let a = self.node();
+        push(other.with(|b| f(&a, b)))
+    }
+
+    /// Builds a column from symbols of the active trace.
+    pub(crate) fn column(values: &[Self]) -> ca::SX {
+        if values.is_empty() {
+            return ca::SX::zeros_with(0, 1);
+        }
+        ca::vertcat(values.iter().map(|s| s.node()).collect::<Vec<_>>())
+    }
+
+    /// Splits an expression into symbols of the active trace, column-major.
+    pub(crate) fn elements(x: &ca::SX) -> Vec<Self> {
+        let dense = ca::densify(x);
+        (0..dense.numel()).map(|i| push(dense.at(i))).collect()
+    }
+}
+
+impl fmt::Debug for Sym {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = FRAMES.with_borrow(|frames| {
+            frames
+                .last()
+                .filter(|frame| frame.id == self.frame)
+                .map(|frame| frame.nodes[self.index as usize].to_string())
+        });
+        match text {
+            Some(t) => write!(f, "Sym({t})"),
+            None => f.write_str("Sym(<inactive trace>)"),
+        }
+    }
+}
+
+impl From<f64> for Sym {
+    fn from(value: f64) -> Self {
+        push(ca::SX::from(value))
+    }
+}
+
+macro_rules! sym_binop {
+    ($($Trait:ident $method:ident $op:tt),*) => {$(
+        impl $Trait for Sym {
+            type Output = Self;
+            fn $method(self, rhs: Self) -> Self {
+                self.binary(rhs, |a, b| a $op b)
+            }
+        }
+        impl $Trait<f64> for Sym {
+            type Output = Self;
+            fn $method(self, rhs: f64) -> Self {
+                self.unary(|a| a $op rhs)
+            }
+        }
+        impl $Trait<Sym> for f64 {
+            type Output = Sym;
+            fn $method(self, rhs: Sym) -> Sym {
+                rhs.unary(|b| self $op b)
+            }
+        }
+    )*};
+}
+
+sym_binop!(Add add +, Sub sub -, Mul mul *, Div div /);
+
+impl Neg for Sym {
+    type Output = Self;
+    fn neg(self) -> Self {
+        self.unary(|a| -a)
+    }
+}
+
+impl Scalar for Sym {
+    fn sin(self) -> Self {
+        self.unary(ca::SX::sin)
+    }
+    fn cos(self) -> Self {
+        self.unary(ca::SX::cos)
+    }
+    fn tan(self) -> Self {
+        self.unary(ca::SX::tan)
+    }
+    fn asin(self) -> Self {
+        self.unary(ca::SX::asin)
+    }
+    fn acos(self) -> Self {
+        self.unary(ca::SX::acos)
+    }
+    fn atan(self) -> Self {
+        self.unary(ca::SX::atan)
+    }
+    fn atan2(self, x: Self) -> Self {
+        self.binary(x, |a, b| ca::atan2(a, b))
+    }
+    fn sinh(self) -> Self {
+        self.unary(ca::SX::sinh)
+    }
+    fn cosh(self) -> Self {
+        self.unary(ca::SX::cosh)
+    }
+    fn tanh(self) -> Self {
+        self.unary(ca::SX::tanh)
+    }
+    fn asinh(self) -> Self {
+        self.unary(|a| ca::asinh(a))
+    }
+    fn acosh(self) -> Self {
+        self.unary(|a| ca::acosh(a))
+    }
+    fn atanh(self) -> Self {
+        self.unary(|a| ca::atanh(a))
+    }
+    fn exp(self) -> Self {
+        self.unary(ca::SX::exp)
+    }
+    fn ln(self) -> Self {
+        self.unary(ca::SX::log)
+    }
+    fn log10(self) -> Self {
+        self.unary(|a| ca::log10(a))
+    }
+    fn sqrt(self) -> Self {
+        self.unary(ca::SX::sqrt)
+    }
+    fn powf(self, e: Self) -> Self {
+        self.binary(e, |a, b| ca::power(a, b))
+    }
+    fn powi(self, n: i32) -> Self {
+        self.unary(|a| ca::constpow(a, f64::from(n)))
+    }
+    fn hypot(self, y: Self) -> Self {
+        self.binary(y, |a, b| ca::hypot(a, b))
+    }
+    fn abs(self) -> Self {
+        self.unary(ca::SX::abs)
+    }
+    fn sign(self) -> Self {
+        self.unary(ca::SX::sign)
+    }
+    fn floor(self) -> Self {
+        self.unary(ca::SX::floor)
+    }
+    fn ceil(self) -> Self {
+        self.unary(ca::SX::ceil)
+    }
+    fn min(self, other: Self) -> Self {
+        self.binary(other, |a, b| ca::fmin(a, b))
+    }
+    fn max(self, other: Self) -> Self {
+        self.binary(other, |a, b| ca::fmax(a, b))
+    }
+    fn less(self, other: Self) -> Self {
+        self.binary(other, |a, b| ca::lt(a, b))
+    }
+    fn less_eq(self, other: Self) -> Self {
+        self.binary(other, |a, b| ca::le(a, b))
+    }
+    fn equal(self, other: Self) -> Self {
+        self.binary(other, |a, b| ca::eq(a, b))
+    }
+    fn select(self, if_true: Self, if_false: Self) -> Self {
+        let c = self.node();
+        let t = if_true.node();
+        push(if_false.with(|e| ca::if_else(&c, &t, e)))
+    }
+    fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
+        expect_len(
+            || format!("arguments of '{}'", f.name()),
+            f.n_in(),
+            args.len(),
+        )?;
+        let mut columns = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter().enumerate() {
+            expect_len(
+                || format!("input {i} of '{}'", f.name()),
+                f.input_len(i),
+                arg.len(),
+            )?;
+            columns.push(Self::column(arg));
+        }
+        let outputs: Vec<ca::SX> = f.casadi().eval(columns);
+        Ok(outputs.iter().map(Self::elements).collect())
+    }
+}
