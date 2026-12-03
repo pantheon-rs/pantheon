@@ -1,5 +1,5 @@
 {
-  description = "pantheon-rs workspace: cross-repo docs and checkout tooling";
+  description = "pantheon: Rust monorepo for pantheon-rs";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -24,15 +24,6 @@
           src = ./.;
           hooks = {
             nixfmt.enable = true;
-            shellcheck.enable = true;
-            shfmt = {
-              enable = true;
-              settings.indent = 2;
-            };
-            lychee = {
-              enable = true;
-              settings.flags = "--offline --include-fragments";
-            };
             check-merge-conflicts.enable = true;
             detect-private-keys.enable = true;
             end-of-file-fixer.enable = true;
@@ -48,7 +39,6 @@
             ++ (with pkgs; [
               git
               gh
-              jq
             ]);
         };
         checks.hooks = hooks;
