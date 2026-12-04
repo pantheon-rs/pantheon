@@ -2,9 +2,10 @@
 //!
 //! This is the only module with `unsafe` code. The contract it relies on is
 //! CasADi's generated-code ABI: `name(arg, res, iw, w, mem)` reads `arg[i]`
-//! (dense input `i`), writes `res[i]` (dense output `i`, because the function
-//! was densified before generation) and uses `iw`/`w` as scratch of the sizes
-//! `name_work` reports. Mercury owns all of those buffers.
+//! (dense input `i`), writes `res[i]` (the nonzeros of output `i` in storage
+//! order: every element for a densified function) and uses `iw`/`w` as
+//! scratch of the sizes `name_work` reports. Mercury owns all of those
+//! buffers.
 #![allow(unsafe_code)]
 
 use std::os::unix::fs::DirBuilderExt;
@@ -16,7 +17,7 @@ use libloading::Library;
 
 use crate::error::expect_len;
 use crate::function::to_usize;
-use crate::{Error, Function, Matrix, Result};
+use crate::{Error, Function, Matrix, Result, Sparsity};
 
 type CasadiInt = i64;
 type EvalFn = unsafe extern "C" fn(
@@ -44,7 +45,7 @@ type ReleaseFn = unsafe extern "C" fn(std::ffi::c_int);
 pub struct CompiledFunction {
     name: String,
     input_shapes: Vec<(usize, usize)>,
-    output_shapes: Vec<(usize, usize)>,
+    outputs: Vec<Sparsity>,
     eval: EvalFn,
     release: ReleaseFn,
     mem: std::ffi::c_int,
@@ -65,14 +66,14 @@ impl std::fmt::Debug for CompiledFunction {
         f.debug_struct("CompiledFunction")
             .field("name", &self.name)
             .field("input_shapes", &self.input_shapes)
-            .field("output_shapes", &self.output_shapes)
+            .field("outputs", &self.outputs)
             .finish_non_exhaustive()
     }
 }
 
 impl CompiledFunction {
     pub(crate) fn new(f: &Function) -> Result<Self> {
-        let source = f.c_source()?;
+        let source = f.generate()?;
         let dir = BuildDir::new()?;
         let c_file = dir.path().join(format!("{}.c", f.name()));
         let so_file = dir.path().join(format!("lib{}.so", f.name()));
@@ -129,11 +130,11 @@ impl CompiledFunction {
             return Err(Error::Compile(format!("{name}_checkout returned {mem}")));
         }
         let input_shapes = (0..f.n_in()).map(|i| f.input_shape(i)).collect();
-        let output_shapes = (0..f.n_out()).map(|i| f.output_shape(i)).collect();
+        let outputs = (0..f.n_out()).map(|i| f.sparsity_out(i)).collect();
         Ok(Self {
             name: name.to_owned(),
             input_shapes,
-            output_shapes,
+            outputs,
             eval,
             release,
             mem,
@@ -160,20 +161,31 @@ impl CompiledFunction {
 
     /// Number of outputs.
     pub const fn n_out(&self) -> usize {
-        self.output_shapes.len()
+        self.outputs.len()
     }
 
-    /// `(rows, cols)` of output `i`; it is written column-major.
+    /// `(rows, cols)` of output `i`.
     ///
     /// # Panics
     /// If `i >= n_out()`.
     pub fn output_shape(&self, i: usize) -> (usize, usize) {
-        self.output_shapes[i]
+        (self.outputs[i].rows(), self.outputs[i].cols())
     }
 
-    /// Evaluates into caller-owned buffers, one per output, each of length
-    /// `rows * cols` (column-major). Each argument holds its input's
-    /// `rows * cols` elements column-major. Does not allocate.
+    /// Pattern of output `i`: dense after [`Function::compile`], the
+    /// function's own after [`Function::compile_sparse`].
+    ///
+    /// # Panics
+    /// If `i >= n_out()`.
+    pub fn output_sparsity(&self, i: usize) -> &Sparsity {
+        &self.outputs[i]
+    }
+
+    /// Evaluates into caller-owned buffers, one per output, each holding
+    /// that output's [`output_sparsity`](Self::output_sparsity) nonzeros in
+    /// storage order: all `rows * cols` elements column-major for a dense
+    /// output. Each argument holds its input's `rows * cols` elements
+    /// column-major. Does not allocate.
     ///
     /// # Errors
     /// [`Error::Shape`] for wrong counts or lengths, [`Error::Invalid`] if the
@@ -197,10 +209,17 @@ impl CompiledFunction {
             )?;
             self.arg[i] = a.as_ptr();
         }
-        for (i, (o, (r, c))) in outputs.iter_mut().zip(&self.output_shapes).enumerate() {
+        for (i, (o, sp)) in outputs.iter_mut().zip(&self.outputs).enumerate() {
             expect_len(
-                || format!("elements of {r}x{c} output {i} of '{}'", self.name),
-                r * c,
+                || {
+                    format!(
+                        "nonzeros of {}x{} output {i} of '{}'",
+                        sp.rows(),
+                        sp.cols(),
+                        self.name
+                    )
+                },
+                sp.nnz(),
                 o.len(),
             )?;
             self.res[i] = o.as_mut_ptr();
@@ -227,21 +246,18 @@ impl CompiledFunction {
         }
     }
 
-    /// Evaluates and returns freshly allocated outputs.
+    /// Evaluates and returns freshly allocated dense outputs, with zeros at
+    /// the structural zeros of a sparse output.
     ///
     /// # Errors
     /// As [`eval_into`](Self::eval_into).
     pub fn eval(&mut self, args: &[&[f64]]) -> Result<Vec<Matrix>> {
-        let mut data: Vec<Vec<f64>> = self
-            .output_shapes
-            .iter()
-            .map(|(r, c)| vec![0.0; r * c])
-            .collect();
+        let mut data: Vec<Vec<f64>> = self.outputs.iter().map(|sp| vec![0.0; sp.nnz()]).collect();
         let mut views: Vec<&mut [f64]> = data.iter_mut().map(Vec::as_mut_slice).collect();
         self.eval_into(args, &mut views)?;
-        data.into_iter()
-            .zip(&self.output_shapes)
-            .map(|(d, (r, c))| Matrix::from_column_major(*r, *c, d))
+        data.iter()
+            .zip(&self.outputs)
+            .map(|(d, sp)| sp.to_dense(d))
             .collect()
     }
 }

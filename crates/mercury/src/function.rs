@@ -59,6 +59,13 @@ impl std::fmt::Debug for Function {
     }
 }
 
+/// CasADi's one-line summary, e.g. `drag:(v[2],rho)->(f[2],q) SXFunction`.
+impl std::fmt::Display for Function {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.inner.str())
+    }
+}
+
 impl Function {
     /// Traces `body` into a function.
     ///
@@ -177,7 +184,7 @@ impl Function {
         Self::from_parts(name, symbols, exprs, &input_names, outputs)
     }
 
-    fn from_parts(
+    pub(crate) fn from_parts(
         name: &str,
         inputs: Vec<ca::SX>,
         outputs: Vec<ca::SX>,
@@ -245,6 +252,14 @@ impl Function {
         shape(&self.outputs[i])
     }
 
+    pub(crate) fn input_expr(&self, i: usize) -> &ca::SX {
+        &self.inputs[i]
+    }
+
+    pub(crate) fn output_expr(&self, i: usize) -> &ca::SX {
+        &self.outputs[i]
+    }
+
     /// Input names, in order.
     pub fn input_names(&self) -> &[String] {
         &self.input_names
@@ -253,6 +268,19 @@ impl Function {
     /// Output names, in order.
     pub fn output_names(&self) -> &[String] {
         &self.output_names
+    }
+
+    /// CasADi's printed form of output `i` in terms of the input names, e.g.
+    /// `[(rho*sq(v_0)), (2*v_1)]`, column-major.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if there is no output `i`.
+    pub fn expression(&self, i: usize) -> Result<String> {
+        let _lock = casadi_lock();
+        self.outputs
+            .get(i)
+            .map(ca::SX::str)
+            .ok_or_else(|| Error::Invalid(format!("'{}' has no output {i}", self.name)))
     }
 
     /// The underlying CasADi function, for capabilities Mercury does not wrap.
@@ -492,6 +520,150 @@ impl Function {
         self.extended(&out, &[lam, (dir_name, v)], hv)
     }
 
+    /// The function evaluated on `n` independent cases at once: each input
+    /// of shape `(rows, cols)` becomes `(rows, cols * n)`, case `k` in
+    /// columns `k * cols ..`, and each output likewise.
+    ///
+    /// `mode` chooses how [`eval`](Self::eval) runs the cases on CasADi's
+    /// virtual machine. Derivatives, [`call`](Self::call) inside a trace and
+    /// [`compile`](Self::compile) use the expanded graph, whose Jacobians are
+    /// block diagonal across cases.
+    ///
+    /// ```
+    /// use mercury::{Function, Parallelization};
+    ///
+    /// let sq = Function::trace("sq", &[("x", 1)], &["y"], |x| vec![vec![x[0][0] * x[0][0]]])?;
+    /// let many = sq.map(3, Parallelization::Serial)?;
+    /// assert_eq!(many.eval(&[&[1.0, 2.0, 3.0]])?[0].as_slice(), &[1.0, 4.0, 9.0]);
+    /// # Ok::<(), mercury::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if `n` is zero, [`Error::Casadi`] if CasADi
+    /// rejects the map.
+    pub fn map(&self, n: usize, mode: Parallelization) -> Result<Self> {
+        let _lock = casadi_lock();
+        if n == 0 {
+            return Err(Error::Invalid(format!(
+                "map of '{}': the number of cases must be positive",
+                self.name
+            )));
+        }
+        let mapped = ca::catch(|| self.inner.map_with(to_i64(n), mode.casadi_name()))?;
+        let inputs: Vec<ca::SX> = self
+            .inputs
+            .iter()
+            .zip(&self.input_names)
+            .map(|(x, name)| ca::SX::sym_with(name.as_str(), x.size1(), x.size2() * to_i64(n)))
+            .collect();
+        let outputs: Vec<ca::SX> = ca::catch(|| mapped.eval(inputs.clone()))?;
+        Ok(Self {
+            name: mapped.name(),
+            inner: mapped,
+            inputs,
+            outputs,
+            input_names: self.input_names.clone(),
+            output_names: self.output_names.clone(),
+        })
+    }
+
+    /// The function in CasADi's serialized form (graph, shapes and names)
+    /// behind a header with its length and checksum, so
+    /// [`from_bytes`](Self::from_bytes) rejects truncated or altered data
+    /// before CasADi parses it.
+    ///
+    /// # Errors
+    /// [`Error::Casadi`] if CasADi cannot serialize the function.
+    pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        let _lock = casadi_lock();
+        let payload = ca::catch(|| self.inner.serialize())?.into_bytes();
+        let mut out = format!("{MAGIC} {} {:016x}\n", payload.len(), fnv1a(&payload)).into_bytes();
+        out.extend(payload);
+        Ok(out)
+    }
+
+    /// Reads a function written by [`to_bytes`](Self::to_bytes). Bytes
+    /// without Mercury's header are read as a bare CasADi serialization
+    /// (such as Metis or CasADi's own `Function::save` writes), with only
+    /// CasADi's own checks. The function must evaluate on SX symbols and
+    /// use C-identifier names; the result supports everything a traced
+    /// function does.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a header whose length or checksum does not
+    /// match, or names that are not C identifiers; [`Error::Casadi`] for
+    /// data CasADi cannot read or a function it cannot evaluate on SX.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let _lock = casadi_lock();
+        let payload = match bytes.strip_prefix(MAGIC.as_bytes()) {
+            Some(rest) => unframe(rest)?,
+            None => bytes,
+        };
+        let text = std::str::from_utf8(payload)
+            .map_err(|e| Error::Casadi(format!("not a serialized CasADi function: {e}")))?;
+        let inner = ca::catch(|| ca::Function::deserialize(text))?;
+        Self::from_casadi(inner)
+    }
+
+    /// Writes [`to_bytes`](Self::to_bytes) to `path`.
+    ///
+    /// # Errors
+    /// As [`to_bytes`](Self::to_bytes), plus [`Error::Io`] if the file
+    /// cannot be written.
+    pub fn save(&self, path: impl AsRef<std::path::Path>) -> Result<()> {
+        let path = path.as_ref();
+        std::fs::write(path, self.to_bytes()?)
+            .map_err(|e| Error::Io(format!("writing {}: {e}", path.display())))
+    }
+
+    /// Reads a function saved by [`save`](Self::save).
+    ///
+    /// # Errors
+    /// As [`from_bytes`](Self::from_bytes), plus [`Error::Io`] if the file
+    /// cannot be read.
+    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path)
+            .map_err(|e| Error::Io(format!("reading {}: {e}", path.display())))?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// Wraps a CasADi function, rebuilding its SX expressions by evaluating
+    /// it on fresh input symbols.
+    fn from_casadi(inner: ca::Function) -> Result<Self> {
+        if inner.is_null() {
+            return Err(Error::Casadi("no function in the input".to_owned()));
+        }
+        let name = ca::catch(|| inner.name())?;
+        check_identifier("function name", &name)?;
+        let input_names = inner.name_in();
+        let output_names = inner.name_out();
+        check_names(&input_names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        check_names(&output_names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        let inputs: Vec<ca::SX> = input_names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let i = to_i64(i);
+                ca::SX::sym_with(n.as_str(), inner.size1_in(i), inner.size2_in(i))
+            })
+            .collect();
+        if ca::catch(|| inner.has_free())? {
+            return Err(Error::Invalid(format!(
+                "'{name}' has free variables and cannot be evaluated"
+            )));
+        }
+        let outputs: Vec<ca::SX> = ca::catch(|| inner.eval(inputs.clone()))?;
+        Ok(Self {
+            name,
+            inner,
+            inputs,
+            outputs,
+            input_names,
+            output_names,
+        })
+    }
+
     /// Compiles the function to native code with the system C compiler and
     /// loads it. Outputs are dense. Compilation takes tens to hundreds of
     /// milliseconds, so do it once at setup.
@@ -499,6 +671,17 @@ impl Function {
     /// # Errors
     /// [`Error::Compile`] if code generation, compilation or loading fails.
     pub fn compile(&self) -> Result<CompiledFunction> {
+        CompiledFunction::new(&self.densified()?)
+    }
+
+    /// Compiles like [`compile`](Self::compile), but keeps each output's
+    /// [`sparsity_out`](Self::sparsity_out): the compiled function writes
+    /// only the structural nonzeros, in storage order. Use it for derivative
+    /// functions, whose outputs are mostly structural zeros.
+    ///
+    /// # Errors
+    /// [`Error::Compile`] if code generation, compilation or loading fails.
+    pub fn compile_sparse(&self) -> Result<CompiledFunction> {
         CompiledFunction::new(self)
     }
 
@@ -509,10 +692,15 @@ impl Function {
     /// [`Error::Casadi`] if code generation fails.
     pub fn c_source(&self) -> Result<String> {
         let _lock = casadi_lock();
-        let dense = self.densified()?;
+        self.densified()?.generate()
+    }
+
+    /// C source of this function with its outputs as they are.
+    pub(crate) fn generate(&self) -> Result<String> {
+        let _lock = casadi_lock();
         let source = ca::catch(|| {
             let cg = ca::CodeGenerator::new(format!("{}.c", self.name));
-            cg.add(&dense.inner);
+            cg.add(&self.inner);
             cg.dump()
         })?;
         Ok(source)
@@ -567,7 +755,7 @@ impl Function {
         )
     }
 
-    fn pair(&self, output: usize, input: usize) -> Result<(&ca::SX, &ca::SX)> {
+    pub(crate) fn pair(&self, output: usize, input: usize) -> Result<(&ca::SX, &ca::SX)> {
         let y = self
             .outputs
             .get(output)
@@ -579,7 +767,7 @@ impl Function {
         Ok((y, x))
     }
 
-    fn require_scalar(&self, output: usize) -> Result<()> {
+    pub(crate) fn require_scalar(&self, output: usize) -> Result<()> {
         if self.output_shape(output) == (1, 1) {
             Ok(())
         } else {
@@ -608,7 +796,13 @@ impl Function {
         Ok((lagrangian, x, (lam_name, lam)))
     }
 
-    fn derived(&self, kind: &str, output: usize, input: usize, expr: ca::SX) -> Result<Self> {
+    pub(crate) fn derived(
+        &self,
+        kind: &str,
+        output: usize,
+        input: usize,
+        expr: ca::SX,
+    ) -> Result<Self> {
         self.derived_with(kind, output, input, &[], expr)
     }
 
@@ -647,6 +841,28 @@ impl Function {
     }
 }
 
+/// How [`Function::map`] evaluates its cases on CasADi's virtual machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parallelization {
+    /// One case after another in a loop.
+    Serial,
+    /// Cases spread over threads (CasADi's `thread` map, which needs no
+    /// OpenMP).
+    Parallel,
+    /// Every case copied into one flat graph.
+    Unroll,
+}
+
+impl Parallelization {
+    const fn casadi_name(self) -> &'static str {
+        match self {
+            Self::Serial => "serial",
+            Self::Parallel => "thread",
+            Self::Unroll => "unroll",
+        }
+    }
+}
+
 /// How a Jacobian is assembled from directional derivatives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdMode {
@@ -669,6 +885,47 @@ impl AdMode {
     }
 }
 
+/// First token of the header [`Function::to_bytes`] writes.
+const MAGIC: &str = "mercury-function-v1";
+
+/// The payload after `MAGIC`, once its length and checksum match the
+/// header ` <len> <fnv1a hex>\n`.
+fn unframe(rest: &[u8]) -> Result<&[u8]> {
+    let corrupt = |why: &str| Error::Invalid(format!("corrupt saved function: {why}"));
+    let end = rest
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or_else(|| corrupt("no header line"))?;
+    let header = std::str::from_utf8(&rest[..end]).map_err(|_| corrupt("header is not text"))?;
+    let mut fields = header.split_ascii_whitespace();
+    let len: usize = fields
+        .next()
+        .and_then(|f| f.parse().ok())
+        .ok_or_else(|| corrupt("no length"))?;
+    let hash = fields
+        .next()
+        .and_then(|f| u64::from_str_radix(f, 16).ok())
+        .ok_or_else(|| corrupt("no checksum"))?;
+    let payload = &rest[end + 1..];
+    if payload.len() != len {
+        return Err(corrupt(&format!(
+            "{} bytes after the header, expected {len}",
+            payload.len()
+        )));
+    }
+    if fnv1a(payload) != hash {
+        return Err(corrupt("checksum mismatch"));
+    }
+    Ok(payload)
+}
+
+/// 64-bit FNV-1a: detects truncation and accidental corruption, not tampering.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
 /// `∇²y v` for scalar `y`, shaped like `x`: forward over reverse.
 fn hvp(y: &ca::SX, x: &ca::SX, v: &ca::SX) -> ca::SX {
     ca::jtimes(&ca::gradient(y, x), x, v)
@@ -683,7 +940,7 @@ fn dm_to_matrix(dm: &ca::DM) -> Result<Matrix> {
     )
 }
 
-fn check_identifier(what: &str, name: &str) -> Result<()> {
+pub(crate) fn check_identifier(what: &str, name: &str) -> Result<()> {
     let mut chars = name.chars();
     let valid = chars
         .next()

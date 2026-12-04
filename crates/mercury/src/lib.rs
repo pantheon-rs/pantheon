@@ -28,14 +28,17 @@ mod compiled;
 mod error;
 mod finite_difference;
 mod function;
+mod graph;
 mod integrate_discrete;
 pub mod integrator;
 pub mod interp;
 mod lock;
 mod logic;
 mod matrix;
+mod ode;
 mod scalar;
 mod spacing;
+mod sparsity;
 pub mod spectral;
 mod sym;
 #[cfg(feature = "testing")]
@@ -48,15 +51,17 @@ pub use finite_difference::{
     IntegrationMethod, backward_difference, central_difference, finite_difference_coefficients,
     forward_difference, integration_defects,
 };
-pub use function::{AdMode, Function};
+pub use function::{AdMode, Function, Parallelization};
 pub use integrate_discrete::{
     CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
     integrate_discrete_squared_curvature,
 };
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
+pub use ode::{OdeOptions, OdeSolver};
 pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
+pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
