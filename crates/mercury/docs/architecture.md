@@ -78,6 +78,14 @@ or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
 current trace. Models can therefore be assembled from functions without
 writing the code twice.
 
+`Function::save` and `to_bytes` write CasADi's serialization behind a
+`mercury-function-v1` header with its length and FNV-1a checksum, so a
+truncated or altered file is rejected before CasADi parses it. Loading
+evaluates the CasADi function on fresh SX symbols to rebuild the output
+expressions, so a loaded function differentiates, composes and compiles
+like a traced one. Bytes without the header load as a bare CasADi
+serialization.
+
 Names are validated as C identifiers at the boundary, because they become
 symbols in generated code.
 
