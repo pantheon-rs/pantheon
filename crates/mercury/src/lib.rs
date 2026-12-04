@@ -35,6 +35,7 @@ mod matrix;
 mod ode;
 mod scalar;
 mod spacing;
+mod sparsity;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -56,6 +57,7 @@ pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
 pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
+pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
