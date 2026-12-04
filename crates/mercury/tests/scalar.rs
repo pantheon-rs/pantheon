@@ -1,133 +1,115 @@
 //! The write-once contract: every `Scalar` operation gives the same value
-//! natively and through a traced CasADi function.
+//! natively and through a traced CasADi function, and its CasADi derivative
+//! matches finite differences where it is smooth.
 
-#![allow(clippy::float_cmp)] // Bit-for-bit agreement is the property under test.
+use mercury::model;
+use mercury::testing::{Model, Options, Tolerance, verify_differentiable, verify_dual_mode};
 
-use mercury::{Function, Scalar, Sym};
+const UNARY: [&[f64]; 7] = [&[-2.5], &[-1.0], &[-0.0], &[0.0], &[0.4], &[1.0], &[3.75]];
+/// Away from kinks, jumps and domain edges of every unary case.
+const UNARY_SMOOTH: [&[f64]; 4] = [&[-0.9], &[-0.3], &[0.4], &[0.8]];
+const BINARY_AXIS: [f64; 5] = [-2.0, -0.5, 0.0, 0.5, 2.0];
+/// Away from `a == b`, `b == 0` and the clamp bounds.
+const BINARY_SMOOTH: [&[f64]; 4] = [&[-1.3, 0.7], &[0.6, -0.4], &[1.7, 2.2], &[2.5, 1.1]];
 
-type Unary = (&'static str, fn(f64) -> f64, fn(Sym) -> Sym);
-type Binary = (&'static str, fn(f64, f64) -> f64, fn(Sym, Sym) -> Sym);
-
-fn assert_close(what: &str, native: f64, traced: f64) {
-    let ok = if native.is_nan() {
-        traced.is_nan()
-    } else if native.is_infinite() {
-        native == traced
-    } else {
-        (native - traced).abs() <= 1e-14 * native.abs().max(1.0)
-    };
-    assert!(ok, "{what}: native {native} vs traced {traced}");
+/// Native and traced agree to rounding: `1e-14` absolute and relative.
+fn exact() -> Options {
+    Options {
+        values: Tolerance {
+            abs: 1e-14,
+            rel: 1e-14,
+        },
+        ..Options::default()
+    }
 }
 
-#[test]
-fn unary_operations_match_native() {
-    let ops: Vec<Unary> = vec![
-        ("sin", |x| x.sin(), |x| x.sin()),
-        ("cos", |x| x.cos(), |x| x.cos()),
-        ("tan", |x| x.tan(), |x| x.tan()),
-        ("asin", |x| Scalar::asin(x * 0.3), |x| (x * 0.3).asin()),
-        ("acos", |x| Scalar::acos(x * 0.3), |x| (x * 0.3).acos()),
-        ("atan", |x| x.atan(), |x| x.atan()),
-        ("sinh", |x| x.sinh(), |x| x.sinh()),
-        ("cosh", |x| x.cosh(), |x| x.cosh()),
-        ("tanh", |x| x.tanh(), |x| x.tanh()),
-        ("asinh", |x| x.asinh(), |x| x.asinh()),
-        (
-            "acosh",
-            |x| Scalar::acosh(x.abs() + 1.0),
-            |x| (x.abs() + 1.0).acosh(),
-        ),
-        ("atanh", |x| Scalar::atanh(x * 0.3), |x| (x * 0.3).atanh()),
-        ("exp", |x| x.exp(), |x| x.exp()),
-        ("ln", |x| Scalar::ln(x.abs()), |x| x.abs().ln()),
-        ("log10", |x| Scalar::log10(x.abs()), |x| x.abs().log10()),
-        ("sqrt", |x| Scalar::sqrt(x.abs()), |x| x.abs().sqrt()),
-        ("abs", |x| x.abs(), |x| x.abs()),
-        ("sign", Scalar::sign, Scalar::sign),
-        ("floor", |x| x.floor(), |x| x.floor()),
-        ("ceil", |x| x.ceil(), |x| x.ceil()),
-        ("powi3", |x| x.powi(3), |x| x.powi(3)),
-        ("powi-2", |x| x.powi(-2), |x| x.powi(-2)),
-        ("neg", |x| -x, |x| -x),
-        ("affine", |x| 2.0 * x - 1.0 / 3.0, |x| 2.0 * x - 1.0 / 3.0),
-    ];
-    let points = [-2.5, -1.0, -0.0, 0.0, 0.4, 1.0, 3.75];
-    for (name, native, symbolic) in ops {
-        let f =
-            Function::trace("f", &[("x", 1)], &["y"], |x| vec![vec![symbolic(x[0][0])]]).unwrap();
-        for p in points {
-            assert_close(
-                &format!("{name}({p})"),
-                native(p),
-                f.eval(&[&[p]]).unwrap()[0][0],
-            );
-        }
+fn check(name: &str, m: &impl Model, points: &[&[f64]], smooth: &[&[f64]]) {
+    if let Err(failure) = verify_dual_mode(m, points, &exact()) {
+        panic!("{name}: {failure}");
+    }
+    if let Err(failure) = verify_differentiable(m, smooth, &exact()) {
+        panic!("{name}: {failure}");
     }
 }
 
 #[test]
-fn binary_operations_match_native() {
-    let ops: Vec<Binary> = vec![
-        ("add", |a, b| a + b, |a, b| a + b),
-        ("sub", |a, b| a - b, |a, b| a - b),
-        ("mul", |a, b| a * b, |a, b| a * b),
-        ("div", |a, b| a / b, |a, b| a / b),
-        ("atan2", f64::atan2, Scalar::atan2),
-        ("powf", |a, b| a.abs().powf(b), |a, b| a.abs().powf(b)),
-        ("hypot", f64::hypot, Scalar::hypot),
-        ("min", f64::min, Scalar::min),
-        ("max", f64::max, Scalar::max),
-        ("lt", mercury::lt, mercury::lt),
-        ("le", mercury::le, mercury::le),
-        ("gt", mercury::gt, mercury::gt),
-        ("ge", mercury::ge, mercury::ge),
-        ("eq", mercury::eq, mercury::eq),
-        ("ne", mercury::ne, mercury::ne),
-        ("and", mercury::and, mercury::and),
-        ("or", mercury::or, mercury::or),
-        (
-            "if_else",
-            |a, b| mercury::if_else(mercury::lt(a, b), a * b, a - b),
-            |a, b| mercury::if_else(mercury::lt(a, b), a * b, a - b),
-        ),
-        (
-            "clamp",
-            |a, b| mercury::clamp(a, b, b + 1.0),
-            |a, b| mercury::clamp(a, b, b + 1.0),
-        ),
-    ];
-    let points = [-2.0, -0.5, 0.0, 0.5, 2.0];
-    for (name, native, symbolic) in ops {
-        let f = Function::trace("f", &[("a", 1), ("b", 1)], &["y"], |x| {
-            vec![vec![symbolic(x[0][0], x[1][0])]]
-        })
-        .unwrap();
-        for a in points {
-            for b in points {
-                let traced = f.eval(&[&[a], &[b]]).unwrap()[0][0];
-                assert_close(&format!("{name}({a}, {b})"), native(a, b), traced);
-            }
-        }
+fn unary_operations() {
+    macro_rules! unary {
+        ($($name:literal: |$x:ident| $body:expr),* $(,)?) => {$(
+            check($name, &model!(|$x| vec![$body]), &UNARY, &UNARY_SMOOTH);
+        )*};
+    }
+    unary! {
+        "sin": |x| x[0].sin(),
+        "cos": |x| x[0].cos(),
+        "tan": |x| x[0].tan(),
+        "asin": |x| (x[0] * 0.3).asin(),
+        "acos": |x| (x[0] * 0.3).acos(),
+        "atan": |x| x[0].atan(),
+        "sinh": |x| x[0].sinh(),
+        "cosh": |x| x[0].cosh(),
+        "tanh": |x| x[0].tanh(),
+        "asinh": |x| x[0].asinh(),
+        "acosh": |x| (x[0].abs() + 1.0).acosh(),
+        "atanh": |x| (x[0] * 0.3).atanh(),
+        "exp": |x| x[0].exp(),
+        "ln": |x| x[0].abs().ln(),
+        "log10": |x| x[0].abs().log10(),
+        "sqrt": |x| x[0].abs().sqrt(),
+        "abs": |x| x[0].abs(),
+        "sign": |x| x[0].sign(),
+        "floor": |x| x[0].floor(),
+        "ceil": |x| x[0].ceil(),
+        "powi3": |x| x[0].powi(3),
+        "powi-2": |x| x[0].powi(-2),
+        "neg": |x| -x[0],
+        "affine": |x| x[0] * 2.0 - 1.0 / 3.0,
+    }
+}
+
+#[test]
+fn binary_operations() {
+    let grid: Vec<[f64; 2]> = BINARY_AXIS
+        .iter()
+        .flat_map(|&a| BINARY_AXIS.iter().map(move |&b| [a, b]))
+        .collect();
+    let grid: Vec<&[f64]> = grid.iter().map(<[f64; 2]>::as_slice).collect();
+    macro_rules! binary {
+        ($($name:literal: |$x:ident| $body:expr),* $(,)?) => {$(
+            check($name, &model!(|$x| vec![$body]), &grid, &BINARY_SMOOTH);
+        )*};
+    }
+    binary! {
+        "add": |x| x[0] + x[1],
+        "sub": |x| x[0] - x[1],
+        "mul": |x| x[0] * x[1],
+        "div": |x| x[0] / x[1],
+        "atan2": |x| x[0].atan2(x[1]),
+        "powf": |x| x[0].abs().powf(x[1]),
+        "hypot": |x| x[0].hypot(x[1]),
+        "min": |x| x[0].min(x[1]),
+        "max": |x| x[0].max(x[1]),
+        "lt": |x| mercury::lt(x[0], x[1]),
+        "le": |x| mercury::le(x[0], x[1]),
+        "gt": |x| mercury::gt(x[0], x[1]),
+        "ge": |x| mercury::ge(x[0], x[1]),
+        "eq": |x| mercury::eq(x[0], x[1]),
+        "ne": |x| mercury::ne(x[0], x[1]),
+        "and": |x| mercury::and(x[0], x[1]),
+        "or": |x| mercury::or(x[0], x[1]),
+        "if_else": |x| mercury::if_else(mercury::lt(x[0], x[1]), x[0] * x[1], x[0] - x[1]),
+        "clamp": |x| mercury::clamp(x[0], x[1], x[1] + 1.0),
     }
 }
 
 #[test]
 fn nan_propagation_matches_native() {
-    let f = Function::trace("f", &[("x", 1)], &["s", "m", "c"], |x| {
-        let v = x[0][0];
-        vec![
-            vec![v.sign()],
-            vec![v.min(Sym::from(1.0))],
-            vec![mercury::if_else(v, Sym::from(1.0), Sym::from(2.0))],
-        ]
-    })
-    .unwrap();
-    let out = f.eval(&[&[f64::NAN]]).unwrap();
-    assert_close("sign(NaN)", f64::NAN.sign(), out[0][0]);
-    assert_close("min(NaN, 1)", Scalar::min(f64::NAN, 1.0), out[1][0]);
-    assert_close(
-        "if_else(NaN)",
-        mercury::if_else(f64::NAN, 1.0, 2.0),
-        out[2][0],
-    );
+    let m = model!(|x| vec![
+        x[0].sign(),
+        x[0].min(T::from(1.0)),
+        mercury::if_else(x[0], T::from(1.0), T::from(2.0)),
+    ]);
+    if let Err(failure) = verify_dual_mode(&m, &[&[f64::NAN]], &exact()) {
+        panic!("{failure}");
+    }
 }

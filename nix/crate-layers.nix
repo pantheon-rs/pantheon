@@ -1,5 +1,6 @@
 # Enforces the dependency direction between workspace crates: a crate may
-# depend only on crates earlier in `layers`. Evaluated from the Cargo.toml
+# depend only on crates earlier in `layers`, or on itself (a dev-dependency
+# that turns on its own test features). Evaluated from the Cargo.toml
 # files, so it runs on every system without building anything.
 { pkgs, root }:
 
@@ -41,7 +42,9 @@ let
       [ "crates/${name} is not listed in `layers` in nix/crate-layers.nix" ]
     else
       map (dep: "crates/${name} depends on ${dep}, which is not below it in nix/crate-layers.nix") (
-        builtins.filter (dep: rank dep == null || rank dep >= rank name) (workspaceDependencies name)
+        builtins.filter (dep: dep != name && (rank dep == null || rank dep >= rank name)) (
+          workspaceDependencies name
+        )
       )
   ) crates;
 in
