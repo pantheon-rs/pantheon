@@ -24,6 +24,8 @@ pub enum Error {
     Invalid(String),
     /// Generating, compiling or loading native code failed.
     Compile(String),
+    /// Reading or writing a file failed; the message names the file.
+    Io(String),
 }
 
 impl fmt::Display for Error {
@@ -37,6 +39,7 @@ impl fmt::Display for Error {
             } => write!(f, "{what}: expected {expected}, got {got}"),
             Self::Invalid(m) => f.write_str(m),
             Self::Compile(m) => write!(f, "compile: {m}"),
+            Self::Io(m) => write!(f, "io: {m}"),
         }
     }
 }

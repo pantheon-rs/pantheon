@@ -28,6 +28,7 @@ mod compiled;
 mod error;
 mod finite_difference;
 mod function;
+mod graph;
 mod integrate_discrete;
 mod logic;
 mod matrix;
@@ -44,7 +45,7 @@ pub use finite_difference::{
     IntegrationMethod, backward_difference, central_difference, finite_difference_coefficients,
     forward_difference, integration_defects,
 };
-pub use function::{AdMode, Function};
+pub use function::{AdMode, Function, Parallelization};
 pub use integrate_discrete::{
     CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
     integrate_discrete_squared_curvature,
