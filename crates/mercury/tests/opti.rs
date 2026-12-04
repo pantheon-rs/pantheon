@@ -339,6 +339,15 @@ fn invalid_requests_are_errors() {
     assert!(invalid(
         opti.variable(Var::new(0.0).bounds(1.0, -1.0)).map(|_| ())
     ));
+    for (lower, upper) in [
+        (f64::INFINITY, f64::INFINITY),
+        (f64::NEG_INFINITY, f64::NEG_INFINITY),
+    ] {
+        assert!(invalid(
+            opti.variable(Var::new(0.0).bounds(lower, upper))
+                .map(|_| ())
+        ));
+    }
     assert!(invalid(
         opti.variable(Var::new(5.0).upper(1.0).freeze()).map(|_| ())
     ));
