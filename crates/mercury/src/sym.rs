@@ -15,6 +15,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 use casadi as ca;
 use casadi::Matrix as _;
 
+use crate::function::to_i64;
 use crate::{Function, Result, Scalar, error::expect_len};
 
 /// A symbolic scalar: one node of the CasADi SX graph being traced.
@@ -291,12 +292,9 @@ impl Scalar for Sym {
         )?;
         let mut columns = Vec::with_capacity(args.len());
         for (i, arg) in args.iter().enumerate() {
-            expect_len(
-                || format!("input {i} of '{}'", f.name()),
-                f.input_len(i),
-                arg.len(),
-            )?;
-            columns.push(Self::column(arg));
+            f.check_input(i, arg.len())?;
+            let (r, c) = f.input_shape(i);
+            columns.push(Self::column(arg).reshape(to_i64(r), to_i64(c)));
         }
         let outputs: Vec<ca::SX> = f.casadi().eval(columns);
         Ok(outputs.iter().map(Self::elements).collect())
