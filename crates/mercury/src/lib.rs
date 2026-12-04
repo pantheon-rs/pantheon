@@ -44,6 +44,7 @@ pub mod spectral;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
+mod transforms;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
@@ -68,6 +69,7 @@ pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
+pub use transforms::{Alias, AliasElimination, Block, Blt, StructuralAnalysis};
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
 ///
