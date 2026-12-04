@@ -8,6 +8,7 @@
 //! sensitivities. Code generation does not cover CasADi's integrators, so
 //! [`Function::compile`] on it fails with [`Error::Compile`].
 
+use crate::lock::casadi_lock;
 use std::collections::BTreeMap;
 
 use casadi as ca;
@@ -146,6 +147,7 @@ impl Function {
         grid: &[f64],
         options: &OdeOptions,
     ) -> Result<Self> {
+        let _lock = casadi_lock();
         check_identifier("function name", name)?;
         let invalid = |what: String| Err(Error::Invalid(format!("integrator '{name}': {what}")));
         if grid.is_empty() {

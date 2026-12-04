@@ -1,0 +1,382 @@
+//! Gridded N-D interpolation over [`Scalar`]: one table, the same answer
+//! natively and traced.
+//!
+//! An [`Interpolator`] is built once from strictly increasing grids and a
+//! table of values. [`Interpolator::eval`] then works in generic model code:
+//!
+//! - **`f64`** finds the cell by binary search and touches only the `2^N`
+//!   corners of that cell. It never calls CasADi.
+//! - **[`Sym`](crate::Sym)** builds the same arithmetic as a branch-free SX
+//!   expression: per-dimension cell selection with comparisons and
+//!   [`if_else`], then a contraction over the whole table.
+//!   The graph grows with the table size, so traced lookups suit tables of
+//!   up to a few thousand entries.
+//!
+//! Both lanes choose cells with the same comparisons and combine values in
+//! the same order, so they agree to the last bit, including outside the
+//! grid and on grid lines. A NaN coordinate gives NaN, as does an infinite
+//! one under [`Extrapolation::Linear`]; under the other modes an infinite
+//! coordinate is outside the grid like any other.
+//!
+//! ```
+//! use mercury::interp::{Extrapolation, Interpolator, Method};
+//!
+//! // f(x, y) = x + 10 y on a 3 × 2 grid; values run fastest along x.
+//! let table = Interpolator::new(
+//!     vec![vec![0.0, 1.0, 2.0], vec![0.0, 1.0]],
+//!     vec![0.0, 1.0, 2.0, 10.0, 11.0, 12.0],
+//!     Method::Linear,
+//! )?
+//! .with_extrapolation(Extrapolation::Linear)?;
+//! assert!((table.eval(&[1.5, 0.25])? - 4.0).abs() < 1e-12);
+//! assert!((table.eval(&[3.0, 2.0])? - 23.0).abs() < 1e-12); // extrapolated
+//! # Ok::<(), mercury::Error>(())
+//! ```
+
+use crate::error::expect_len;
+use crate::{Error, Result, Scalar, and, ge, gt, if_else, le, lt, or};
+
+/// How values between grid points are computed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// Multilinear: linear along each dimension within the enclosing cell.
+    Linear,
+    /// The value at the nearest grid point, chosen per dimension; a query
+    /// exactly halfway between two points takes the upper one. Piecewise
+    /// constant, so its derivative is zero.
+    Nearest,
+}
+
+/// What a query outside the grid returns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Extrapolation {
+    /// Each coordinate is clamped to its grid's range first (the default).
+    Clamp,
+    /// The boundary cell's multilinear function is continued outward along
+    /// every dimension. In one dimension this continues the end segment's
+    /// slope; in N dimensions it is exact for multilinear data. Only for
+    /// [`Method::Linear`].
+    Linear,
+    /// Any coordinate outside its grid's range gives this value.
+    Fill(f64),
+}
+
+/// A gridded table with an interpolation method, an extrapolation mode and
+/// optional output bounds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Interpolator {
+    grids: Vec<Vec<f64>>,
+    values: Vec<f64>,
+    method: Method,
+    extrapolation: Extrapolation,
+    lower: Option<f64>,
+    upper: Option<f64>,
+}
+
+impl Interpolator {
+    /// Builds a table over `grids`, one strictly increasing grid per
+    /// dimension, with `values` in column-major (Fortran) order: the index
+    /// along the first dimension varies fastest, as in CasADi and Metis.
+    /// Extrapolation starts as [`Extrapolation::Clamp`] with no bounds.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if there are no grids, a grid has fewer than two
+    /// points, is not strictly increasing or is not finite, or a value is
+    /// not finite. [`Error::Shape`] if `values.len()` is not the product of
+    /// the grid sizes.
+    pub fn new(grids: Vec<Vec<f64>>, values: Vec<f64>, method: Method) -> Result<Self> {
+        if grids.is_empty() {
+            return Err(Error::Invalid(
+                "Interpolator: need at least one grid".to_owned(),
+            ));
+        }
+        for (d, grid) in grids.iter().enumerate() {
+            if grid.len() < 2 {
+                return Err(Error::Invalid(format!(
+                    "Interpolator: grid {d} needs at least 2 points, got {}",
+                    grid.len()
+                )));
+            }
+            if grid.iter().any(|g| !g.is_finite()) {
+                return Err(Error::Invalid(format!(
+                    "Interpolator: grid {d} is not finite"
+                )));
+            }
+            if grid.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err(Error::Invalid(format!(
+                    "Interpolator: grid {d} is not strictly increasing"
+                )));
+            }
+        }
+        let size = grids.iter().map(Vec::len).product();
+        expect_len(|| "Interpolator values".to_owned(), size, values.len())?;
+        if values.iter().any(|v| !v.is_finite()) {
+            return Err(Error::Invalid(
+                "Interpolator: values must be finite".to_owned(),
+            ));
+        }
+        Ok(Self {
+            grids,
+            values,
+            method,
+            extrapolation: Extrapolation::Clamp,
+            lower: None,
+            upper: None,
+        })
+    }
+
+    /// Sets what queries outside the grid return.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for [`Extrapolation::Linear`] with
+    /// [`Method::Nearest`], which has no slope to continue.
+    pub fn with_extrapolation(mut self, extrapolation: Extrapolation) -> Result<Self> {
+        if extrapolation == Extrapolation::Linear && self.method == Method::Nearest {
+            return Err(Error::Invalid(
+                "Interpolator: linear extrapolation needs Method::Linear".to_owned(),
+            ));
+        }
+        self.extrapolation = extrapolation;
+        Ok(self)
+    }
+
+    /// Limits interpolated and extrapolated results to `[lower, upper]`;
+    /// `None` leaves that side open. A [`Extrapolation::Fill`] value is
+    /// returned as given. A NaN result stays NaN.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if a bound is NaN or `lower > upper`.
+    pub fn with_output_bounds(mut self, lower: Option<f64>, upper: Option<f64>) -> Result<Self> {
+        if lower.is_some_and(f64::is_nan) || upper.is_some_and(f64::is_nan) {
+            return Err(Error::Invalid(
+                "Interpolator: output bounds must not be NaN".to_owned(),
+            ));
+        }
+        if let (Some(lo), Some(hi)) = (lower, upper)
+            && lo > hi
+        {
+            return Err(Error::Invalid(format!(
+                "Interpolator: lower bound {lo} exceeds upper bound {hi}"
+            )));
+        }
+        self.lower = lower;
+        self.upper = upper;
+        Ok(self)
+    }
+
+    /// Number of dimensions.
+    pub const fn dims(&self) -> usize {
+        self.grids.len()
+    }
+
+    /// The grid of each dimension.
+    pub fn grids(&self) -> &[Vec<f64>] {
+        &self.grids
+    }
+
+    /// The table, column-major.
+    pub fn values(&self) -> &[f64] {
+        &self.values
+    }
+
+    /// The interpolation method.
+    pub const fn method(&self) -> Method {
+        self.method
+    }
+
+    /// The extrapolation mode.
+    pub const fn extrapolation(&self) -> Extrapolation {
+        self.extrapolation
+    }
+
+    /// Interpolates at the point `x`, one coordinate per dimension.
+    ///
+    /// # Errors
+    /// [`Error::Shape`] if `x.len() != self.dims()`.
+    pub fn eval<T: Scalar>(&self, x: &[T]) -> Result<T> {
+        expect_len(|| "Interpolator query".to_owned(), self.dims(), x.len())?;
+        Ok(T::interpolate(self, x))
+    }
+
+    /// The `f64` lane: binary search, then the cell's `2^N` corners.
+    pub(crate) fn eval_native(&self, x: &[f64]) -> f64 {
+        let mut cells = Vec::with_capacity(self.dims());
+        for (grid, &xd) in self.grids.iter().zip(x) {
+            let q = self.query(grid, xd);
+            cells.push(match self.method {
+                Method::Linear => {
+                    // Cell j = #{k in 1..=n-2 : g_k <= q}, as the traced lane.
+                    let j = grid[1..grid.len() - 1].partition_point(|&g| g <= q);
+                    let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
+                    (j, [1.0 - t, t], 2)
+                }
+                Method::Nearest => (nearest(grid, q), [1.0, 0.0], 1),
+            });
+        }
+        // Contract dimension by dimension over the active block, in the
+        // same order as the traced lane's contraction over the full table.
+        let mut stride = 1;
+        let mut offsets = vec![0_usize];
+        for (grid, &(j, _, width)) in self.grids.iter().zip(&cells) {
+            offsets = (0..width)
+                .flat_map(|i| offsets.iter().map(move |o| o + (j + i) * stride))
+                .collect();
+            stride *= grid.len();
+        }
+        let mut block: Vec<f64> = offsets.iter().map(|&o| self.values[o]).collect();
+        for &(_, weights, width) in &cells {
+            let rest = block.len() / width;
+            block = (0..rest)
+                .map(|s| {
+                    (0..width)
+                        .map(|i| weights[i] * block[s * width + i])
+                        .fold(0.0, |acc, term| acc + term)
+                })
+                .collect();
+        }
+        self.finish(x, block[0])
+    }
+
+    /// The traced lane, written over [`Scalar`] without value branches; with
+    /// `f64` it is a slow reference for the native lane.
+    pub(crate) fn eval_dense<T: Scalar>(&self, x: &[T]) -> T {
+        let zero = T::from(0.0);
+        let mut table: Vec<T> = self.values.iter().map(|&v| T::from(v)).collect();
+        for (grid, &xd) in self.grids.iter().zip(x) {
+            let q = self.query(grid, xd);
+            let weights = match self.method {
+                Method::Linear => linear_weights(grid, q),
+                Method::Nearest => nearest_weights(grid, q),
+            };
+            let n = grid.len();
+            table = table
+                .chunks(n)
+                .map(|slice| {
+                    slice
+                        .iter()
+                        .zip(&weights)
+                        .fold(zero, |acc, (&v, &w)| acc + w * v)
+                })
+                .collect();
+            // The contracted dimension was the fastest; the next one is now.
+        }
+        self.finish(x, table[0])
+    }
+
+    /// The coordinate the interpolation uses: clamped unless extrapolating
+    /// linearly. Clamping by comparison keeps NaN as NaN.
+    fn query<T: Scalar>(&self, grid: &[f64], x: T) -> T {
+        if self.extrapolation == Extrapolation::Linear {
+            return x;
+        }
+        let (lo, hi) = (T::from(grid[0]), T::from(grid[grid.len() - 1]));
+        if_else(lt(x, lo), lo, if_else(gt(x, hi), hi, x))
+    }
+
+    /// NaN for undefined queries, then output bounds, then the fill value
+    /// outside the grid.
+    fn finish<T: Scalar>(&self, x: &[T], mut value: T) -> T {
+        // A NaN coordinate, or an infinite one when extrapolating linearly,
+        // has no defined value. Deciding it explicitly keeps the lanes
+        // equal: otherwise `inf · 0` is NaN natively but folded away when a
+        // table entry is a constant zero in the graph.
+        let inf = T::from(f64::INFINITY);
+        let defined = x.iter().fold(T::from(1.0), |acc, &xd| {
+            let ok = if self.extrapolation == Extrapolation::Linear {
+                lt(xd.abs(), inf)
+            } else {
+                le(xd, inf)
+            };
+            and(acc, ok)
+        });
+        value = if_else(defined, value, T::from(f64::NAN));
+        if let Some(lo) = self.lower {
+            let lo = T::from(lo);
+            value = if_else(lt(value, lo), lo, value);
+        }
+        if let Some(hi) = self.upper {
+            let hi = T::from(hi);
+            value = if_else(gt(value, hi), hi, value);
+        }
+        if let Extrapolation::Fill(fill) = self.extrapolation {
+            let outside = self
+                .grids
+                .iter()
+                .zip(x)
+                .fold(T::from(0.0), |acc, (grid, &xd)| {
+                    let below = lt(xd, T::from(grid[0]));
+                    let above = gt(xd, T::from(grid[grid.len() - 1]));
+                    or(acc, or(below, above))
+                });
+            value = if_else(outside, T::from(fill), value);
+        }
+        value
+    }
+}
+
+/// Index of the nearest grid point: the number of midpoints at or below
+/// `q`.
+fn nearest(grid: &[f64], q: f64) -> usize {
+    grid.windows(2)
+        .take_while(|pair| 0.5 * (pair[0] + pair[1]) <= q)
+        .count()
+}
+
+/// Weights on every grid point for linear interpolation at `q`: `1 - t` and
+/// `t` on the cell's ends, zero elsewhere. Cell `j` is selected by
+/// `step_j - step_{j+1}`, where `step_k = (q >= g_k)` for interior points.
+fn linear_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+    let n = grid.len();
+    let zero = T::from(0.0);
+    let one = T::from(1.0);
+    // step[k] for k = 0..n-1: 1 at k = 0, (q >= g_k) inside, 0 at k = n-1.
+    let step: Vec<T> = (0..n)
+        .map(|k| match k {
+            0 => one,
+            k if k == n - 1 => zero,
+            k => ge(q, T::from(grid[k])),
+        })
+        .collect();
+    let mut weights = vec![zero; n];
+    for j in 0..n - 1 {
+        let in_cell = step[j] - step[j + 1];
+        let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
+        weights[j] = weights[j] + if_else(in_cell, one - t, zero);
+        weights[j + 1] = if_else(in_cell, t, zero);
+    }
+    weights
+}
+
+/// One-hot weights on the nearest grid point, by the same midpoint rule as
+/// [`nearest`].
+fn nearest_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+    let n = grid.len();
+    let at_or_above: Vec<T> = (0..=n)
+        .map(|k| match k {
+            0 => T::from(1.0),
+            k if k == n => T::from(0.0),
+            k => ge(q, T::from(0.5 * (grid[k - 1] + grid[k]))),
+        })
+        .collect();
+    (0..n)
+        .map(|i| at_or_above[i] - at_or_above[i + 1])
+        .collect()
+}
+
+/// Interpolates `points`, each with one coordinate per dimension, in the
+/// table `values` over `grids` (column-major, as [`Interpolator::new`]).
+///
+/// # Errors
+/// As [`Interpolator::new`] and [`Interpolator::with_extrapolation`];
+/// [`Error::Shape`] if a point has the wrong number of coordinates. Nothing
+/// is returned for any point if one fails.
+pub fn interpn<T: Scalar>(
+    grids: Vec<Vec<f64>>,
+    values: Vec<f64>,
+    points: &[&[T]],
+    method: Method,
+    extrapolation: Extrapolation,
+) -> Result<Vec<T>> {
+    let table = Interpolator::new(grids, values, method)?.with_extrapolation(extrapolation)?;
+    points.iter().map(|p| table.eval(p)).collect()
+}

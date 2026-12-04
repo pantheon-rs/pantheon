@@ -135,6 +135,20 @@ after checking every length against the function's signature. A
 `CompiledFunction` is `Send` but not `Sync`: compile one per thread.
 `Function::c_source` returns the same C for ahead-of-time builds.
 
+## Threads
+
+CasADi is not safe to call from two threads at once, even on unrelated
+graphs: building or dropping SX and DM matrices updates its process-wide
+sparsity cache and non-atomic reference counts on shared nodes. Mercury
+holds one process-wide lock (`lock.rs`, reentrant on a thread) on every
+path into CasADi: a whole `Function::trace`, every `Function` method that
+builds or evaluates CasADi objects (including
+sparsity, sparse derivatives, `map`, serialization, graph export and ODE
+integrators), and cloning and dropping a `Function`.
+Tracing and VM evaluation therefore run one thread at a time;
+`CompiledFunction` calls generated C, not CasADi, and runs in parallel.
+Code that uses the re-exported `casadi` crate directly bypasses the lock.
+
 ## Errors
 
 Boundary failures are values (`Error`): `Shape` for wrong counts or lengths,
