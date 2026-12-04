@@ -283,6 +283,9 @@ impl Scalar for Sym {
         let t = if_true.node();
         push(if_false.with(|e| ca::if_else(&c, &t, e)))
     }
+    fn constant(self) -> Option<f64> {
+        self.with(|n| n.is_constant().then(|| n.to_double()))
+    }
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
         expect_len(
             || format!("arguments of '{}'", f.name()),
