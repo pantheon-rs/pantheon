@@ -1,14 +1,15 @@
 //! `Function`: a traced model as a CasADi SX function.
 
 use casadi as ca;
+use casadi::Matrix as _;
 
 use crate::error::expect_len;
 use crate::{CompiledFunction, Error, Matrix, Result, Scalar, Sym, sym};
 
 /// A model traced once into a CasADi SX graph.
 ///
-/// Inputs are named column vectors; outputs are named matrices (vectors for
-/// traced functions, matrices for derivatives). Evaluating it through CasADi's
+/// Inputs and outputs are named matrices, passed and returned column-major;
+/// a column vector is the `rows × 1` case. Evaluating it through CasADi's
 /// virtual machine ([`eval`](Self::eval)) needs no setup; for repeated
 /// evaluation, [`compile`](Self::compile) it to native code.
 #[derive(Clone)]
@@ -64,16 +65,68 @@ impl Function {
         outputs: &[&str],
         body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
     ) -> Result<Self> {
+        let shapes: Vec<(&str, (usize, usize))> =
+            inputs.iter().map(|(n, len)| (*n, (*len, 1))).collect();
+        Self::trace_impl(name, &shapes, outputs, None, body)
+    }
+
+    /// Traces `body` into a function with matrix-shaped inputs and outputs.
+    ///
+    /// Each input and output is named with its `(rows, cols)`. `body`
+    /// receives each input's elements column-major and returns each output's
+    /// elements column-major, `rows * cols` of them. [`trace`](Self::trace) is
+    /// the column-vector case with output lengths taken from `body`.
+    ///
+    /// ```
+    /// use mercury::{Function, Scalar};
+    ///
+    /// // Trace of a 2x2 matrix and its transpose.
+    /// let f = Function::trace_shaped(
+    ///     "tr",
+    ///     &[("m", (2, 2))],
+    ///     &[("t", (1, 1)), ("mt", (2, 2))],
+    ///     |x| {
+    ///         let m = &x[0];
+    ///         vec![vec![m[0] + m[3]], vec![m[0], m[2], m[1], m[3]]]
+    ///     },
+    /// )?;
+    /// let out = f.eval(&[&[1.0, 2.0, 3.0, 4.0]])?;
+    /// assert_eq!(out[0][0], 5.0);
+    /// assert_eq!(out[1][(0, 1)], 2.0);
+    /// # Ok::<(), mercury::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`trace`](Self::trace), plus [`Error::Shape`] if `body` returns an
+    /// output with the wrong number of elements.
+    pub fn trace_shaped(
+        name: &str,
+        inputs: &[(&str, (usize, usize))],
+        outputs: &[(&str, (usize, usize))],
+        body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
+    ) -> Result<Self> {
+        let names: Vec<&str> = outputs.iter().map(|(n, _)| *n).collect();
+        let shapes: Vec<(usize, usize)> = outputs.iter().map(|(_, s)| *s).collect();
+        Self::trace_impl(name, inputs, &names, Some(&shapes), body)
+    }
+
+    fn trace_impl(
+        name: &str,
+        inputs: &[(&str, (usize, usize))],
+        outputs: &[&str],
+        output_shapes: Option<&[(usize, usize)]>,
+        body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
+    ) -> Result<Self> {
         check_identifier("function name", name)?;
         let input_names: Vec<&str> = inputs.iter().map(|(n, _)| *n).collect();
         check_names(&input_names)?;
         check_names(outputs)?;
         let symbols: Vec<ca::SX> = inputs
             .iter()
-            .map(|(n, len)| ca::SX::sym_with(*n, to_i64(*len), 1))
+            .map(|(n, (r, c))| ca::SX::sym_with(*n, to_i64(*r), to_i64(*c)))
             .collect();
         let mut produced = 0;
-        let exprs = sym::trace(&symbols, |leaves| {
+        let mut exprs = sym::trace(&symbols, |leaves| {
             let out = body(leaves);
             produced = out.len();
             out
@@ -83,6 +136,16 @@ impl Function {
             outputs.len(),
             produced,
         )?;
+        if let Some(shapes) = output_shapes {
+            for ((expr, (r, c)), out) in exprs.iter_mut().zip(shapes).zip(outputs) {
+                expect_len(
+                    || format!("elements of {r}x{c} output '{out}' of '{name}'"),
+                    r * c,
+                    to_usize(expr.numel()),
+                )?;
+                *expr = expr.reshape(to_i64(*r), to_i64(*c));
+            }
+        }
         Self::from_parts(name, symbols, exprs, &input_names, outputs)
     }
 
@@ -127,7 +190,7 @@ impl Function {
         self.outputs.len()
     }
 
-    /// Length of input `i`.
+    /// Number of elements of input `i`, `rows * cols`.
     ///
     /// # Panics
     /// If `i >= n_in()`.
@@ -135,13 +198,20 @@ impl Function {
         to_usize(self.inputs[i].numel())
     }
 
+    /// `(rows, cols)` of input `i`.
+    ///
+    /// # Panics
+    /// If `i >= n_in()`.
+    pub fn input_shape(&self, i: usize) -> (usize, usize) {
+        shape(&self.inputs[i])
+    }
+
     /// `(rows, cols)` of output `i`.
     ///
     /// # Panics
     /// If `i >= n_out()`.
     pub fn output_shape(&self, i: usize) -> (usize, usize) {
-        let o = &self.outputs[i];
-        (to_usize(o.size1()), to_usize(o.size2()))
+        shape(&self.outputs[i])
     }
 
     /// Input names, in order.
@@ -159,21 +229,28 @@ impl Function {
         &self.inner
     }
 
-    /// Evaluates numerically through CasADi's virtual machine.
+    /// Evaluates numerically through CasADi's virtual machine. Each argument
+    /// holds its input's elements column-major.
     ///
     /// # Errors
-    /// [`Error::Shape`] for a wrong argument count or length,
-    /// [`Error::Casadi`] if evaluation fails.
+    /// [`Error::Shape`] for a wrong argument count, or an argument whose
+    /// length is not its input's `rows * cols`; [`Error::Casadi`] if
+    /// evaluation fails.
     pub fn eval(&self, args: &[&[f64]]) -> Result<Vec<Matrix>> {
         self.check_args(args)?;
-        let args: Vec<ca::DM> = args.iter().map(|a| ca::DM::from(a.to_vec())).collect();
+        let args: Vec<ca::DM> = args
+            .iter()
+            .zip(&self.inputs)
+            .map(|(a, x)| ca::DM::from(a.to_vec()).reshape(x.size1(), x.size2()))
+            .collect();
         let out: Vec<ca::DM> = self.inner.call(args)?;
         out.iter().map(dm_to_matrix).collect()
     }
 
     /// Evaluates on any [`Scalar`]: numerically for `f64`, or as a call node
     /// in the current trace for [`Sym`], so models can be built from
-    /// functions without duplicating code. Outputs are flattened column-major.
+    /// functions without duplicating code. Arguments and outputs are
+    /// flattened column-major.
     ///
     /// # Errors
     /// As [`eval`](Self::eval).
@@ -193,7 +270,7 @@ impl Function {
     }
 
     /// Gradient of the scalar output `output` with respect to input `input`,
-    /// as a column, as a function of the same inputs.
+    /// shaped like that input, as a function of the same inputs.
     ///
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices or a non-scalar output.
@@ -214,6 +291,160 @@ impl Function {
         self.require_scalar(output)?;
         let (h, _gradient) = ca::catch(|| ca::hessian(y, x))?;
         self.derived("hess", output, input, h)
+    }
+
+    /// Jacobian of output `output` with respect to input `input`, built
+    /// from directional derivatives in the given [`AdMode`]: one forward
+    /// sweep per input element, or one reverse sweep per output element.
+    /// [`ad_mode`](Self::ad_mode) picks the cheaper one. The result is
+    /// dense-shaped like [`jacobian`](Self::jacobian): `numel(output) ×
+    /// numel(input)`, both vectorized column-major.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices.
+    pub fn jacobian_with(&self, output: usize, input: usize, mode: AdMode) -> Result<Self> {
+        let (y, x) = self.pair(output, input)?;
+        let (n_in, n_out) = (x.numel(), y.numel());
+        // Seed k is the k-th unit vector shaped like the seeded side; CasADi
+        // returns the sensitivities side by side, which vectorize column-major.
+        let jac = ca::catch(|| match mode {
+            AdMode::Forward => {
+                let seeds = ca::SX::eye(n_in).reshape(x.size1(), x.size2() * n_in);
+                ca::jtimes(y, x, &seeds).reshape(n_out, n_in)
+            }
+            AdMode::Reverse => {
+                let seeds = ca::SX::eye(n_out).reshape(y.size1(), y.size2() * n_out);
+                ca::jtimes_with(y, x, &seeds, true, ca::Dict(Vec::new()))
+                    .reshape(n_in, n_out)
+                    .T()
+            }
+        })?;
+        let kind = match mode {
+            AdMode::Forward => "fwd_jac",
+            AdMode::Reverse => "adj_jac",
+        };
+        self.derived(kind, output, input, jac)
+    }
+
+    /// The [`AdMode`] that builds the Jacobian of output `output` with
+    /// respect to input `input` in fewer sweeps; see [`AdMode::for_block`].
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices.
+    pub fn ad_mode(&self, output: usize, input: usize) -> Result<AdMode> {
+        let (y, x) = self.pair(output, input)?;
+        Ok(AdMode::for_block(to_usize(x.numel()), to_usize(y.numel())))
+    }
+
+    /// Jacobian-vector product (forward mode) of output `output` with
+    /// respect to input `input`, without forming the Jacobian.
+    ///
+    /// The result takes the original inputs followed by a seed `v` shaped
+    /// like input `input` (named `seed_<input>`) and returns `J v` shaped
+    /// like output `output`.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices or if `seed_<input>`
+    /// collides with an existing input name.
+    pub fn jvp(&self, output: usize, input: usize) -> Result<Self> {
+        let (y, x) = self.pair(output, input)?;
+        let seed_name = format!("seed_{}", self.input_names[input]);
+        let v = ca::SX::sym_with(seed_name.as_str(), x.size1(), x.size2());
+        let jv = ca::catch(|| ca::jtimes(y, x, &v))?;
+        self.derived_with("jvp", output, input, &[(seed_name, v)], jv)
+    }
+
+    /// Vector-Jacobian product (reverse mode) of output `output` with
+    /// respect to input `input`, without forming the Jacobian.
+    ///
+    /// The result takes the original inputs followed by a seed `w` shaped
+    /// like output `output` (named `seed_<output>`) and returns `Jᵀ w`
+    /// shaped like input `input`.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices or if `seed_<output>`
+    /// collides with an existing input name.
+    pub fn vjp(&self, output: usize, input: usize) -> Result<Self> {
+        let (y, x) = self.pair(output, input)?;
+        let seed_name = format!("seed_{}", self.output_names[output]);
+        let w = ca::SX::sym_with(seed_name.as_str(), y.size1(), y.size2());
+        let jtw = ca::catch(|| ca::jtimes_with(y, x, &w, true, ca::Dict(Vec::new())))?;
+        self.derived_with("vjp", output, input, &[(seed_name, w)], jtw)
+    }
+
+    /// Hessian-vector product of the scalar output `output` with respect to
+    /// input `input`, by forward-over-reverse differentiation, without
+    /// forming the Hessian.
+    ///
+    /// The result takes the original inputs followed by a direction `v`
+    /// shaped like input `input` (named `dir_<input>`) and returns `∇²y v`
+    /// shaped like input `input`.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices, a non-scalar output, or
+    /// if `dir_<input>` collides with an existing input name.
+    pub fn hessian_vector_product(&self, output: usize, input: usize) -> Result<Self> {
+        let (y, x) = self.pair(output, input)?;
+        self.require_scalar(output)?;
+        let dir_name = format!("dir_{}", self.input_names[input]);
+        let v = ca::SX::sym_with(dir_name.as_str(), x.size1(), x.size2());
+        let hv = ca::catch(|| hvp(y, x, &v))?;
+        self.derived_with("hvp", output, input, &[(dir_name, v)], hv)
+    }
+
+    /// Hessian of the Lagrangian `L = f + λᵀ g` with respect to input
+    /// `input`, where `f` is the scalar output `objective` and `g` the output
+    /// `constraints`: the matrix an NLP solver asks for.
+    ///
+    /// The result takes the original inputs followed by multipliers `λ`
+    /// shaped like output `constraints` (named `lam_<constraints>`) and
+    /// returns the `numel(input) × numel(input)` Hessian.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for out-of-range indices, a non-scalar objective,
+    /// or if `lam_<constraints>` collides with an existing input name.
+    pub fn hessian_lagrangian(
+        &self,
+        objective: usize,
+        constraints: usize,
+        input: usize,
+    ) -> Result<Self> {
+        let (lagrangian, x, lam) = self.lagrangian(objective, constraints, input)?;
+        let (h, _gradient) = ca::catch(|| ca::hessian(&lagrangian, x))?;
+        let out = format!(
+            "hess_lag_{}_{}_{}",
+            self.output_names[objective], self.output_names[constraints], self.input_names[input]
+        );
+        self.extended(&out, &[lam], h)
+    }
+
+    /// Hessian-vector product of the Lagrangian `L = f + λᵀ g` (see
+    /// [`hessian_lagrangian`](Self::hessian_lagrangian)) without forming the
+    /// Hessian.
+    ///
+    /// The result takes the original inputs, then multipliers `λ` shaped
+    /// like output `constraints` (named `lam_<constraints>`), then a
+    /// direction `v` shaped like input `input` (named `dir_<input>`), and
+    /// returns `∇²L v` shaped like input `input`.
+    ///
+    /// # Errors
+    /// As [`hessian_lagrangian`](Self::hessian_lagrangian), and also if
+    /// `dir_<input>` collides with an existing input name.
+    pub fn lagrangian_hessian_vector_product(
+        &self,
+        objective: usize,
+        constraints: usize,
+        input: usize,
+    ) -> Result<Self> {
+        let (lagrangian, x, lam) = self.lagrangian(objective, constraints, input)?;
+        let dir_name = format!("dir_{}", self.input_names[input]);
+        let v = ca::SX::sym_with(dir_name.as_str(), x.size1(), x.size2());
+        let hv = ca::catch(|| hvp(&lagrangian, x, &v))?;
+        let out = format!(
+            "lag_hvp_{}_{}_{}",
+            self.output_names[objective], self.output_names[constraints], self.input_names[input]
+        );
+        self.extended(&out, &[lam, (dir_name, v)], hv)
     }
 
     /// Compiles the function to native code with the system C compiler and
@@ -269,13 +500,24 @@ impl Function {
             args.len(),
         )?;
         for (i, a) in args.iter().enumerate() {
-            expect_len(
-                || format!("input '{}' of '{}'", self.input_names[i], self.name),
-                self.input_len(i),
-                a.len(),
-            )?;
+            self.check_input(i, a.len())?;
         }
         Ok(())
+    }
+
+    /// Checks that `len` elements fill input `i`.
+    pub(crate) fn check_input(&self, i: usize, len: usize) -> Result<()> {
+        let (r, c) = self.input_shape(i);
+        expect_len(
+            || {
+                format!(
+                    "elements of {r}x{c} input '{}' of '{}'",
+                    self.input_names[i], self.name
+                )
+            },
+            r * c,
+            len,
+        )
     }
 
     fn pair(&self, output: usize, input: usize) -> Result<(&ca::SX, &ca::SX)> {
@@ -302,23 +544,87 @@ impl Function {
         }
     }
 
+    /// `f + λᵀ g` for objective `f` and constraints `g`, with `λ` a new
+    /// symbol named `lam_<constraints>` shaped like `g`.
+    fn lagrangian(
+        &self,
+        objective: usize,
+        constraints: usize,
+        input: usize,
+    ) -> Result<(ca::SX, &ca::SX, (String, ca::SX))> {
+        let (f, x) = self.pair(objective, input)?;
+        let (g, _) = self.pair(constraints, input)?;
+        self.require_scalar(objective)?;
+        let lam_name = format!("lam_{}", self.output_names[constraints]);
+        let lam = ca::SX::sym_with(lam_name.as_str(), g.size1(), g.size2());
+        let lagrangian = ca::catch(|| f + &lam.dot(g))?;
+        Ok((lagrangian, x, (lam_name, lam)))
+    }
+
     fn derived(&self, kind: &str, output: usize, input: usize, expr: ca::SX) -> Result<Self> {
+        self.derived_with(kind, output, input, &[], expr)
+    }
+
+    fn derived_with(
+        &self,
+        kind: &str,
+        output: usize,
+        input: usize,
+        extra_inputs: &[(String, ca::SX)],
+        expr: ca::SX,
+    ) -> Result<Self> {
         let out = format!(
             "{kind}_{}_{}",
             self.output_names[output], self.input_names[input]
         );
+        self.extended(&out, extra_inputs, expr)
+    }
+
+    /// A function of this function's inputs followed by `extra_inputs`, with
+    /// the single output `expr` named `out`.
+    fn extended(&self, out: &str, extra_inputs: &[(String, ca::SX)], expr: ca::SX) -> Result<Self> {
+        let mut inputs = self.inputs.clone();
+        let mut names: Vec<&str> = self.input_names.iter().map(String::as_str).collect();
+        for (name, symbol) in extra_inputs {
+            names.push(name);
+            inputs.push(symbol.clone());
+        }
+        check_names(&names)?;
         Self::from_parts(
             &format!("{}_{out}", self.name),
-            self.inputs.clone(),
+            inputs,
             vec![expr],
-            &self
-                .input_names
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
-            &[out.as_str()],
+            &names,
+            &[out],
         )
     }
+}
+
+/// How a Jacobian is assembled from directional derivatives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdMode {
+    /// One forward (tangent) sweep per input element.
+    Forward,
+    /// One reverse (adjoint) sweep per output element.
+    Reverse,
+}
+
+impl AdMode {
+    /// The mode with fewer sweeps for a block with `inputs` input elements
+    /// and `outputs` output elements: forward when `inputs <= outputs`,
+    /// reverse otherwise.
+    pub const fn for_block(inputs: usize, outputs: usize) -> Self {
+        if inputs <= outputs {
+            Self::Forward
+        } else {
+            Self::Reverse
+        }
+    }
+}
+
+/// `∇²y v` for scalar `y`, shaped like `x`: forward over reverse.
+fn hvp(y: &ca::SX, x: &ca::SX, v: &ca::SX) -> ca::SX {
+    ca::jtimes(&ca::gradient(y, x), x, v)
 }
 
 fn dm_to_matrix(dm: &ca::DM) -> Result<Matrix> {
@@ -355,7 +661,11 @@ fn check_names(names: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn to_i64(n: usize) -> i64 {
+fn shape(x: &ca::SX) -> (usize, usize) {
+    (to_usize(x.size1()), to_usize(x.size2()))
+}
+
+pub(crate) fn to_i64(n: usize) -> i64 {
     i64::try_from(n).expect("length exceeds i64::MAX")
 }
 

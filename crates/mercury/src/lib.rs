@@ -33,7 +33,7 @@ mod sym;
 
 pub use compiled::CompiledFunction;
 pub use error::{Error, Result};
-pub use function::Function;
+pub use function::{AdMode, Function};
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
 pub use scalar::Scalar;
