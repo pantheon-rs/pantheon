@@ -493,6 +493,101 @@ impl Function {
         })
     }
 
+    /// The function in CasADi's serialized form (graph, shapes and names)
+    /// behind a header with its length and checksum, so
+    /// [`from_bytes`](Self::from_bytes) rejects truncated or altered data
+    /// before CasADi parses it.
+    ///
+    /// # Errors
+    /// [`Error::Casadi`] if CasADi cannot serialize the function.
+    pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        let payload = ca::catch(|| self.inner.serialize())?.into_bytes();
+        let mut out = format!("{MAGIC} {} {:016x}\n", payload.len(), fnv1a(&payload)).into_bytes();
+        out.extend(payload);
+        Ok(out)
+    }
+
+    /// Reads a function written by [`to_bytes`](Self::to_bytes). Bytes
+    /// without Mercury's header are read as a bare CasADi serialization
+    /// (such as Metis or CasADi's own `Function::save` writes), with only
+    /// CasADi's own checks. The function must evaluate on SX symbols and
+    /// use C-identifier names; the result supports everything a traced
+    /// function does.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a header whose length or checksum does not
+    /// match, or names that are not C identifiers; [`Error::Casadi`] for
+    /// data CasADi cannot read or a function it cannot evaluate on SX.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let payload = match bytes.strip_prefix(MAGIC.as_bytes()) {
+            Some(rest) => unframe(rest)?,
+            None => bytes,
+        };
+        let text = std::str::from_utf8(payload)
+            .map_err(|e| Error::Casadi(format!("not a serialized CasADi function: {e}")))?;
+        let inner = ca::catch(|| ca::Function::deserialize(text))?;
+        Self::from_casadi(inner)
+    }
+
+    /// Writes [`to_bytes`](Self::to_bytes) to `path`.
+    ///
+    /// # Errors
+    /// As [`to_bytes`](Self::to_bytes), plus [`Error::Io`] if the file
+    /// cannot be written.
+    pub fn save(&self, path: impl AsRef<std::path::Path>) -> Result<()> {
+        let path = path.as_ref();
+        std::fs::write(path, self.to_bytes()?)
+            .map_err(|e| Error::Io(format!("writing {}: {e}", path.display())))
+    }
+
+    /// Reads a function saved by [`save`](Self::save).
+    ///
+    /// # Errors
+    /// As [`from_bytes`](Self::from_bytes), plus [`Error::Io`] if the file
+    /// cannot be read.
+    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path)
+            .map_err(|e| Error::Io(format!("reading {}: {e}", path.display())))?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// Wraps a CasADi function, rebuilding its SX expressions by evaluating
+    /// it on fresh input symbols.
+    fn from_casadi(inner: ca::Function) -> Result<Self> {
+        if inner.is_null() {
+            return Err(Error::Casadi("no function in the input".to_owned()));
+        }
+        let name = ca::catch(|| inner.name())?;
+        check_identifier("function name", &name)?;
+        let input_names = inner.name_in();
+        let output_names = inner.name_out();
+        check_names(&input_names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        check_names(&output_names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        let inputs: Vec<ca::SX> = input_names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let i = to_i64(i);
+                ca::SX::sym_with(n.as_str(), inner.size1_in(i), inner.size2_in(i))
+            })
+            .collect();
+        if ca::catch(|| inner.has_free())? {
+            return Err(Error::Invalid(format!(
+                "'{name}' has free variables and cannot be evaluated"
+            )));
+        }
+        let outputs: Vec<ca::SX> = ca::catch(|| inner.eval(inputs.clone()))?;
+        Ok(Self {
+            name,
+            inner,
+            inputs,
+            outputs,
+            input_names,
+            output_names,
+        })
+    }
+
     /// Compiles the function to native code with the system C compiler and
     /// loads it. Outputs are dense. Compilation takes tens to hundreds of
     /// milliseconds, so do it once at setup.
@@ -688,6 +783,47 @@ impl AdMode {
             Self::Reverse
         }
     }
+}
+
+/// First token of the header [`Function::to_bytes`] writes.
+const MAGIC: &str = "mercury-function-v1";
+
+/// The payload after `MAGIC`, once its length and checksum match the
+/// header ` <len> <fnv1a hex>\n`.
+fn unframe(rest: &[u8]) -> Result<&[u8]> {
+    let corrupt = |why: &str| Error::Invalid(format!("corrupt saved function: {why}"));
+    let end = rest
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or_else(|| corrupt("no header line"))?;
+    let header = std::str::from_utf8(&rest[..end]).map_err(|_| corrupt("header is not text"))?;
+    let mut fields = header.split_ascii_whitespace();
+    let len: usize = fields
+        .next()
+        .and_then(|f| f.parse().ok())
+        .ok_or_else(|| corrupt("no length"))?;
+    let hash = fields
+        .next()
+        .and_then(|f| u64::from_str_radix(f, 16).ok())
+        .ok_or_else(|| corrupt("no checksum"))?;
+    let payload = &rest[end + 1..];
+    if payload.len() != len {
+        return Err(corrupt(&format!(
+            "{} bytes after the header, expected {len}",
+            payload.len()
+        )));
+    }
+    if fnv1a(payload) != hash {
+        return Err(corrupt("checksum mismatch"));
+    }
+    Ok(payload)
+}
+
+/// 64-bit FNV-1a: detects truncation and accidental corruption, not tampering.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// `∇²y v` for scalar `y`, shaped like `x`: forward over reverse.
