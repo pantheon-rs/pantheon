@@ -28,6 +28,7 @@ mod error;
 mod function;
 mod logic;
 mod matrix;
+pub mod opti;
 mod scalar;
 mod sym;
 #[cfg(feature = "testing")]
@@ -38,6 +39,7 @@ pub use error::{Error, Result};
 pub use function::{AdMode, Function};
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
+pub use opti::{Opti, Solution};
 pub use scalar::Scalar;
 pub use sym::Sym;
 

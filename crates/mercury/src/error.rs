@@ -24,6 +24,8 @@ pub enum Error {
     Invalid(String),
     /// Generating, compiling or loading native code failed.
     Compile(String),
+    /// A solver ran but did not report success; its statistics say why.
+    Solve(Box<crate::opti::SolveStats>),
 }
 
 impl fmt::Display for Error {
@@ -37,6 +39,13 @@ impl fmt::Display for Error {
             } => write!(f, "{what}: expected {expected}, got {got}"),
             Self::Invalid(m) => f.write_str(m),
             Self::Compile(m) => write!(f, "compile: {m}"),
+            Self::Solve(stats) => {
+                write!(f, "solver failed: {}", stats.return_status)?;
+                if let Some(n) = stats.iterations {
+                    write!(f, " after {n} iterations")?;
+                }
+                Ok(())
+            }
         }
     }
 }

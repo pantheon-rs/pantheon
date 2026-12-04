@@ -40,17 +40,60 @@ thread_local! {
     static NEXT_FRAME: Cell<u64> = const { Cell::new(1) };
 }
 
-/// Pops the frame it pushed, also when the traced closure panics.
-struct FrameGuard {
+/// A frame on this thread's stack, removed when dropped (also when the
+/// traced closure panics). Removal is by id, so frames dropped out of order,
+/// such as two [`Opti`](crate::Opti) problems, leave the others intact.
+pub(crate) struct OwnedFrame {
     id: u64,
+    _thread_bound: PhantomData<*const ()>,
 }
 
-impl Drop for FrameGuard {
-    fn drop(&mut self) {
-        FRAMES.with_borrow_mut(|frames| {
-            debug_assert_eq!(frames.last().map(|f| f.id), Some(self.id));
-            frames.pop();
+impl OwnedFrame {
+    /// Pushes a new, empty frame; it becomes the active frame.
+    pub(crate) fn open() -> Self {
+        let id = NEXT_FRAME.with(|n| {
+            let id = n.get();
+            n.set(id + 1);
+            id
         });
+        FRAMES.with_borrow_mut(|frames| {
+            frames.push(Frame {
+                id,
+                nodes: Vec::new(),
+            });
+        });
+        Self {
+            id,
+            _thread_bound: PhantomData,
+        }
+    }
+
+    /// Adds `node` to this frame, which must be the active one.
+    ///
+    /// # Panics
+    /// If another frame (a trace or a newer `Opti`) is active.
+    pub(crate) fn push(&self, node: ca::SX) -> Sym {
+        let active = FRAMES.with_borrow(|frames| frames.last().map(|f| f.id));
+        assert!(
+            active == Some(self.id),
+            "mercury::Opti used while another trace or Opti is active on this thread"
+        );
+        push(node)
+    }
+
+    pub(crate) const fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// Whether `s` was created in this frame.
+    pub(crate) const fn owns(&self, s: Sym) -> bool {
+        s.frame == self.id
+    }
+}
+
+impl Drop for OwnedFrame {
+    fn drop(&mut self) {
+        FRAMES.with_borrow_mut(|frames| frames.retain(|f| f.id != self.id));
     }
 }
 
@@ -61,18 +104,7 @@ pub(crate) fn trace(
     inputs: &[ca::SX],
     body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
 ) -> Vec<ca::SX> {
-    let id = NEXT_FRAME.with(|n| {
-        let id = n.get();
-        n.set(id + 1);
-        id
-    });
-    FRAMES.with_borrow_mut(|frames| {
-        frames.push(Frame {
-            id,
-            nodes: Vec::new(),
-        });
-    });
-    let _guard = FrameGuard { id };
+    let _frame = OwnedFrame::open();
     let leaves: Vec<Vec<Sym>> = inputs
         .iter()
         .map(|x| (0..x.numel()).map(|i| push(x.at(i))).collect())
@@ -84,7 +116,7 @@ fn push(node: ca::SX) -> Sym {
     FRAMES.with_borrow_mut(|frames| {
         let frame = frames
             .last_mut()
-            .expect("mercury::Sym created outside Function::trace");
+            .expect("mercury::Sym created outside Function::trace or Opti");
         let index = u32::try_from(frame.nodes.len()).expect("trace exceeds u32::MAX nodes");
         frame.nodes.push(node);
         Sym {
@@ -101,13 +133,23 @@ impl Sym {
         FRAMES.with_borrow(|frames| {
             let frame = frames
                 .last()
-                .expect("mercury::Sym used outside Function::trace");
+                .expect("mercury::Sym used outside Function::trace or Opti");
             assert!(
                 frame.id == self.frame,
                 "mercury::Sym used outside the trace that created it"
             );
             f(&frame.nodes[self.index as usize])
         })
+    }
+
+    /// Id of the frame that created this symbol.
+    pub(crate) const fn frame_id(self) -> u64 {
+        self.frame
+    }
+
+    /// Index of this symbol's node in its frame.
+    pub(crate) const fn index(self) -> u32 {
+        self.index
     }
 
     pub(crate) fn node(self) -> ca::SX {
