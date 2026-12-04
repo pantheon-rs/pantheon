@@ -447,6 +447,52 @@ impl Function {
         self.extended(&out, &[lam, (dir_name, v)], hv)
     }
 
+    /// The function evaluated on `n` independent cases at once: each input
+    /// of shape `(rows, cols)` becomes `(rows, cols * n)`, case `k` in
+    /// columns `k * cols ..`, and each output likewise.
+    ///
+    /// `mode` chooses how [`eval`](Self::eval) runs the cases on CasADi's
+    /// virtual machine. Derivatives, [`call`](Self::call) inside a trace and
+    /// [`compile`](Self::compile) use the expanded graph, whose Jacobians are
+    /// block diagonal across cases.
+    ///
+    /// ```
+    /// use mercury::{Function, Parallelization};
+    ///
+    /// let sq = Function::trace("sq", &[("x", 1)], &["y"], |x| vec![vec![x[0][0] * x[0][0]]])?;
+    /// let many = sq.map(3, Parallelization::Serial)?;
+    /// assert_eq!(many.eval(&[&[1.0, 2.0, 3.0]])?[0].as_slice(), &[1.0, 4.0, 9.0]);
+    /// # Ok::<(), mercury::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if `n` is zero, [`Error::Casadi`] if CasADi
+    /// rejects the map.
+    pub fn map(&self, n: usize, mode: Parallelization) -> Result<Self> {
+        if n == 0 {
+            return Err(Error::Invalid(format!(
+                "map of '{}': the number of cases must be positive",
+                self.name
+            )));
+        }
+        let mapped = ca::catch(|| self.inner.map_with(to_i64(n), mode.casadi_name()))?;
+        let inputs: Vec<ca::SX> = self
+            .inputs
+            .iter()
+            .zip(&self.input_names)
+            .map(|(x, name)| ca::SX::sym_with(name.as_str(), x.size1(), x.size2() * to_i64(n)))
+            .collect();
+        let outputs: Vec<ca::SX> = ca::catch(|| mapped.eval(inputs.clone()))?;
+        Ok(Self {
+            name: mapped.name(),
+            inner: mapped,
+            inputs,
+            outputs,
+            input_names: self.input_names.clone(),
+            output_names: self.output_names.clone(),
+        })
+    }
+
     /// Compiles the function to native code with the system C compiler and
     /// loads it. Outputs are dense. Compilation takes tens to hundreds of
     /// milliseconds, so do it once at setup.
@@ -597,6 +643,28 @@ impl Function {
             &names,
             &[out],
         )
+    }
+}
+
+/// How [`Function::map`] evaluates its cases on CasADi's virtual machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parallelization {
+    /// One case after another in a loop.
+    Serial,
+    /// Cases spread over threads (CasADi's `thread` map, which needs no
+    /// OpenMP).
+    Parallel,
+    /// Every case copied into one flat graph.
+    Unroll,
+}
+
+impl Parallelization {
+    const fn casadi_name(self) -> &'static str {
+        match self {
+            Self::Serial => "serial",
+            Self::Parallel => "thread",
+            Self::Unroll => "unroll",
+        }
     }
 }
 
