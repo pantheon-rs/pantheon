@@ -199,6 +199,69 @@ impl Sparsity {
         s
     }
 
+    /// Structural rank: the size of a maximum matching between rows and
+    /// columns, so an upper bound on the numeric rank of any matrix with
+    /// this pattern, reached for generic values.
+    pub fn structural_rank(&self) -> usize {
+        self.matching().iter().flatten().count()
+    }
+
+    /// A maximum matching: entry `c` is the row matched to column `c`.
+    /// Augmenting paths from each column in turn (Kuhn's algorithm).
+    pub(crate) fn matching(&self) -> Vec<Option<usize>> {
+        let mut col_of_row: Vec<Option<usize>> = vec![None; self.rows];
+        let mut row_of_col: Vec<Option<usize>> = vec![None; self.cols];
+        let mut seen = vec![usize::MAX; self.rows];
+        for start in 0..self.cols {
+            self.augment(start, start, &mut seen, &mut col_of_row);
+        }
+        for (r, c) in col_of_row.iter().enumerate() {
+            if let Some(c) = c {
+                row_of_col[*c] = Some(r);
+            }
+        }
+        row_of_col
+    }
+
+    /// Looks for an augmenting path from column `c`, marking rows visited in
+    /// pass `pass`. Iterative so that long chains cannot overflow the stack.
+    fn augment(
+        &self,
+        c: usize,
+        pass: usize,
+        seen: &mut [usize],
+        col_of_row: &mut [Option<usize>],
+    ) -> bool {
+        // Each frame is (column, next position in its row list).
+        let mut stack = vec![(c, 0)];
+        let mut path: Vec<usize> = Vec::new(); // Row taken from each frame.
+        while let Some(&mut (col, ref mut next)) = stack.last_mut() {
+            let rows = self.column(col);
+            let Some(&r) = rows.get(*next) else {
+                stack.pop();
+                path.pop();
+                continue;
+            };
+            *next += 1;
+            if seen[r] == pass {
+                continue;
+            }
+            seen[r] = pass;
+            path.push(r);
+            match col_of_row[r] {
+                None => {
+                    // Flip the path: frame k takes row path[k].
+                    for (&(col, _), &row) in stack.iter().zip(&path) {
+                        col_of_row[row] = Some(col);
+                    }
+                    return true;
+                }
+                Some(mate) => stack.push((mate, 0)),
+            }
+        }
+        false
+    }
+
     fn column(&self, c: usize) -> &[usize] {
         &self.row[self.colind[c]..self.colind[c + 1]]
     }

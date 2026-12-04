@@ -112,6 +112,11 @@ columns, reverse colors group rows, and Hessians get a star coloring.
 never calls CasADi; NaN-discarding code (`max`, comparisons) hides
 dependencies from it, so prefer the traced pattern when there is one.
 
+Structural diagnostics (`diagnostics.rs`) work on patterns alone, in plain
+Rust: a maximum matching gives the structural rank, and the variables a
+`StructuralReport` calls deficient are the Dulmage–Mendelsohn
+underdetermined part, not whole connected components.
+
 ## Evaluation paths
 
 | Path | Use | Cost |
