@@ -214,6 +214,14 @@ impl Function {
         shape(&self.outputs[i])
     }
 
+    pub(crate) fn input_expr(&self, i: usize) -> &ca::SX {
+        &self.inputs[i]
+    }
+
+    pub(crate) fn output_expr(&self, i: usize) -> &ca::SX {
+        &self.outputs[i]
+    }
+
     /// Input names, in order.
     pub fn input_names(&self) -> &[String] {
         &self.input_names
@@ -454,6 +462,17 @@ impl Function {
     /// # Errors
     /// [`Error::Compile`] if code generation, compilation or loading fails.
     pub fn compile(&self) -> Result<CompiledFunction> {
+        CompiledFunction::new(&self.densified()?)
+    }
+
+    /// Compiles like [`compile`](Self::compile), but keeps each output's
+    /// [`sparsity_out`](Self::sparsity_out): the compiled function writes
+    /// only the structural nonzeros, in storage order. Use it for derivative
+    /// functions, whose outputs are mostly structural zeros.
+    ///
+    /// # Errors
+    /// [`Error::Compile`] if code generation, compilation or loading fails.
+    pub fn compile_sparse(&self) -> Result<CompiledFunction> {
         CompiledFunction::new(self)
     }
 
@@ -463,10 +482,14 @@ impl Function {
     /// # Errors
     /// [`Error::Casadi`] if code generation fails.
     pub fn c_source(&self) -> Result<String> {
-        let dense = self.densified()?;
+        self.densified()?.generate()
+    }
+
+    /// C source of this function with its outputs as they are.
+    pub(crate) fn generate(&self) -> Result<String> {
         let source = ca::catch(|| {
             let cg = ca::CodeGenerator::new(format!("{}.c", self.name));
-            cg.add(&dense.inner);
+            cg.add(&self.inner);
             cg.dump()
         })?;
         Ok(source)
@@ -474,7 +497,7 @@ impl Function {
 
     /// The same function with every output stored densely, so generated code
     /// writes plain column-major arrays.
-    pub(crate) fn densified(&self) -> Result<Self> {
+    fn densified(&self) -> Result<Self> {
         let outputs = self.outputs.iter().map(ca::densify).collect();
         Self::from_parts(
             &self.name,
@@ -520,7 +543,7 @@ impl Function {
         )
     }
 
-    fn pair(&self, output: usize, input: usize) -> Result<(&ca::SX, &ca::SX)> {
+    pub(crate) fn pair(&self, output: usize, input: usize) -> Result<(&ca::SX, &ca::SX)> {
         let y = self
             .outputs
             .get(output)
@@ -532,7 +555,7 @@ impl Function {
         Ok((y, x))
     }
 
-    fn require_scalar(&self, output: usize) -> Result<()> {
+    pub(crate) fn require_scalar(&self, output: usize) -> Result<()> {
         if self.output_shape(output) == (1, 1) {
             Ok(())
         } else {
@@ -561,7 +584,13 @@ impl Function {
         Ok((lagrangian, x, (lam_name, lam)))
     }
 
-    fn derived(&self, kind: &str, output: usize, input: usize, expr: ca::SX) -> Result<Self> {
+    pub(crate) fn derived(
+        &self,
+        kind: &str,
+        output: usize,
+        input: usize,
+        expr: ca::SX,
+    ) -> Result<Self> {
         self.derived_with(kind, output, input, &[], expr)
     }
 

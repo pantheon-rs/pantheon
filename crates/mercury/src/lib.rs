@@ -29,6 +29,7 @@ mod function;
 mod logic;
 mod matrix;
 mod scalar;
+mod sparsity;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -39,6 +40,7 @@ pub use function::{AdMode, Function};
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
 pub use scalar::Scalar;
+pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
