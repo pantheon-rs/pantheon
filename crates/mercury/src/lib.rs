@@ -40,6 +40,7 @@ mod scalar;
 mod spacing;
 mod sparsity;
 pub mod spectral;
+pub mod surrogate;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
