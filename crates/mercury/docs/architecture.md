@@ -81,6 +81,13 @@ or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
 current trace. Models can therefore be assembled from functions without
 writing the code twice.
 
+`Function::integrator` wraps a CasADi integrator (CVODES, IDAS, RK,
+collocation) as a function of the initial state and parameters. The
+integrator enters the SX graph as one call node, so it composes and
+differentiates (through the solver's sensitivities) like any function,
+without MX. CasADi cannot generate C for integrators, so such functions
+run on the VM only.
+
 `Function::save` and `to_bytes` write CasADi's serialization behind a
 `mercury-function-v1` header with its length and FNV-1a checksum, so a
 truncated or altered file is rejected before CasADi parses it. Loading
@@ -117,8 +124,8 @@ multiplied by their scale; the solver sees `x / scale`, constraints and
 objectives divided by their scales, and simple variable bounds as
 `lbx`/`ubx`. A frozen variable is a parameter. `solve` stacks the problem
 into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`; it does
-not use CasADi's MX-based `Opti`. MX appears only where a CasADi function
-cannot be evaluated on SX, such as an integrator.
+not use CasADi's MX-based `Opti`, so no MX is built; integrators enter as
+call nodes, as in any traced function.
 
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
@@ -147,7 +154,7 @@ module.
 
 | Rule | Metis problem it prevents |
 | --- | --- |
-| Trace SX scalars. Use MX only where CasADi needs it (integrators), and never build it element by element. | `Eigen::Matrix<casadi::MX>` produced scalarized MX graphs. MX's VM is about 5× slower than SX on the flight model. |
+| Trace SX scalars. Use MX only where CasADi needs it, and never build it element by element. | `Eigen::Matrix<casadi::MX>` produced scalarized MX graphs. MX's VM is about 5× slower than SX on the flight model. |
 | `Sym` is `Copy`. | Reference-counted symbolic types forced `.clone()` throughout generic code. |
 | One generic implementation per algorithm, tested native-versus-traced. | Numeric and symbolic `interpn` disagreed on the fill value. |
 | Unsupported requests are errors. | N-D nearest interpolation silently computed linear. |
