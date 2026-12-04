@@ -43,7 +43,7 @@ type ReleaseFn = unsafe extern "C" fn(std::ffi::c_int);
 /// with [`Function::compile`], or share the `Function` and compile per thread).
 pub struct CompiledFunction {
     name: String,
-    input_lens: Vec<usize>,
+    input_shapes: Vec<(usize, usize)>,
     output_shapes: Vec<(usize, usize)>,
     eval: EvalFn,
     release: ReleaseFn,
@@ -64,7 +64,7 @@ impl std::fmt::Debug for CompiledFunction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CompiledFunction")
             .field("name", &self.name)
-            .field("input_lens", &self.input_lens)
+            .field("input_shapes", &self.input_shapes)
             .field("output_shapes", &self.output_shapes)
             .finish_non_exhaustive()
     }
@@ -128,11 +128,11 @@ impl CompiledFunction {
         if mem < 0 {
             return Err(Error::Compile(format!("{name}_checkout returned {mem}")));
         }
-        let input_lens = (0..f.n_in()).map(|i| f.input_len(i)).collect();
+        let input_shapes = (0..f.n_in()).map(|i| f.input_shape(i)).collect();
         let output_shapes = (0..f.n_out()).map(|i| f.output_shape(i)).collect();
         Ok(Self {
             name: name.to_owned(),
-            input_lens,
+            input_shapes,
             output_shapes,
             eval,
             release,
@@ -147,7 +147,15 @@ impl CompiledFunction {
 
     /// Number of inputs.
     pub const fn n_in(&self) -> usize {
-        self.input_lens.len()
+        self.input_shapes.len()
+    }
+
+    /// `(rows, cols)` of input `i`; it is read column-major.
+    ///
+    /// # Panics
+    /// If `i >= n_in()`.
+    pub fn input_shape(&self, i: usize) -> (usize, usize) {
+        self.input_shapes[i]
     }
 
     /// Number of outputs.
@@ -164,7 +172,8 @@ impl CompiledFunction {
     }
 
     /// Evaluates into caller-owned buffers, one per output, each of length
-    /// `rows * cols` (column-major). Does not allocate.
+    /// `rows * cols` (column-major). Each argument holds its input's
+    /// `rows * cols` elements column-major. Does not allocate.
     ///
     /// # Errors
     /// [`Error::Shape`] for wrong counts or lengths, [`Error::Invalid`] if the
@@ -180,12 +189,20 @@ impl CompiledFunction {
             self.n_out(),
             outputs.len(),
         )?;
-        for (i, (a, len)) in args.iter().zip(&self.input_lens).enumerate() {
-            expect_len(|| format!("input {i} of '{}'", self.name), *len, a.len())?;
+        for (i, (a, (r, c))) in args.iter().zip(&self.input_shapes).enumerate() {
+            expect_len(
+                || format!("elements of {r}x{c} input {i} of '{}'", self.name),
+                r * c,
+                a.len(),
+            )?;
             self.arg[i] = a.as_ptr();
         }
         for (i, (o, (r, c))) in outputs.iter_mut().zip(&self.output_shapes).enumerate() {
-            expect_len(|| format!("output {i} of '{}'", self.name), r * c, o.len())?;
+            expect_len(
+                || format!("elements of {r}x{c} output {i} of '{}'", self.name),
+                r * c,
+                o.len(),
+            )?;
             self.res[i] = o.as_mut_ptr();
         }
         // SAFETY: every pointer the generated code reads or writes is set

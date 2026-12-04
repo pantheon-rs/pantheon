@@ -53,6 +53,20 @@ output expressions. Derivatives are built symbolically from those
 expressions (`jacobian`, `gradient`, `hessian`) and return new `Function`s
 with the same inputs, so they compose: a Jacobian of a Hessian is fine.
 
+Inputs and outputs are matrices. `trace` declares column vectors and takes
+output lengths from the body; `trace_shaped` declares `(rows, cols)` for
+each input and output. Model code always sees and returns elements
+column-major, and numeric arguments are column-major slices checked against
+`rows * cols` at every boundary (`eval`, `call`, `eval_into`). Jacobians
+vectorize both sides column-major; gradients take the shape of the input.
+
+Directional derivatives (`jvp`, `vjp`, `hessian_vector_product`,
+`lagrangian_hessian_vector_product`) and `hessian_lagrangian` return
+functions that take the original inputs followed by their seeds or
+multipliers, each shaped like the side it seeds, so they never form a full
+Jacobian or Hessian. `jacobian_with` assembles a block Jacobian from forward
+or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
+
 `Function::call::<T>` evaluates a function inside generic model code. With
 `T = f64` it evaluates numerically. With `T = Sym` it inserts a call into the
 current trace. Models can therefore be assembled from functions without
