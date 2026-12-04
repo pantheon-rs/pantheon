@@ -26,6 +26,7 @@
 mod compiled;
 mod error;
 mod function;
+pub mod integrator;
 mod logic;
 mod matrix;
 mod scalar;
