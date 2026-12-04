@@ -31,6 +31,7 @@ mod lock;
 mod logic;
 mod matrix;
 mod scalar;
+pub mod spectral;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
