@@ -657,7 +657,7 @@ impl Function {
 
     /// The same function with every output stored densely, so generated code
     /// writes plain column-major arrays.
-    fn densified(&self) -> Result<Self> {
+    pub(crate) fn densified(&self) -> Result<Self> {
         let outputs = self.outputs.iter().map(ca::densify).collect();
         Self::from_parts(
             &self.name,
