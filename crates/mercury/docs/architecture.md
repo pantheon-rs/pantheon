@@ -27,6 +27,12 @@ configuration all run while tracing and are unrolled into the graph.
 comparison functions in `logic.rs`. They return `1`/`0` in the scalar type,
 as CasADi does, and evaluate both arms.
 
+Argument checks that depend on values use `Scalar::constant`: always
+known for `f64`, and known for a `Sym` that is a numeric constant. A value
+known on either lane is checked the same way, so `geomspace` rejects a zero
+endpoint natively and in a trace alike; a value only known at evaluation is
+not checked, and the docs of each such function say what it then gives.
+
 Each primitive has a single generic implementation. `mercury::testing`
 (the `testing` feature) checks a generic model natively against traced, and
 its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
