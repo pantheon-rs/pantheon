@@ -5,6 +5,7 @@
 use std::fmt::Debug;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+use crate::interp::Interpolator;
 use crate::{Function, Result};
 
 /// A scalar that model code can be written against once.
@@ -99,6 +100,12 @@ pub trait Scalar:
     /// [`Function::call`].
     #[doc(hidden)]
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>>;
+
+    /// Looks up a table at `x`: natively for `f64`, as a branch-free
+    /// expression for `Sym`. `x` has one element per dimension. Prefer
+    /// [`Interpolator::eval`](crate::interp::Interpolator::eval).
+    #[doc(hidden)]
+    fn interpolate(table: &Interpolator, x: &[Self]) -> Self;
 }
 
 impl Scalar for f64 {
@@ -204,5 +211,8 @@ impl Scalar for f64 {
             .into_iter()
             .map(crate::Matrix::into_vec)
             .collect())
+    }
+    fn interpolate(table: &Interpolator, x: &[Self]) -> Self {
+        table.eval_native(x)
     }
 }
