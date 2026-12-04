@@ -260,6 +260,7 @@ version = "0.4.0"
 dependencies = [
  "casadi",
  "libloading",
+ "mercury",
 ]
 
 [[package]]

@@ -27,9 +27,10 @@ configuration all run while tracing and are unrolled into the graph.
 comparison functions in `logic.rs`. They return `1`/`0` in the scalar type,
 as CasADi does, and evaluate both arms.
 
-Each primitive has a single generic implementation. The tests in
-`tests/scalar.rs` check that every operation gives the same answer natively
-and traced, including NaN, ±0 and ±∞.
+Each primitive has a single generic implementation. `mercury::testing`
+(the `testing` feature) checks a generic model natively against traced, and
+its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
+every operation, including NaN, ±0 and ±∞.
 
 ## Tracing (`sym.rs`)
 

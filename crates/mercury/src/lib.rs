@@ -30,6 +30,8 @@ mod logic;
 mod matrix;
 mod scalar;
 mod sym;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use compiled::CompiledFunction;
 pub use error::{Error, Result};

@@ -24,7 +24,7 @@ in
   docs = craneLib.cargoDoc (
     withArtifacts
     // {
-      cargoDocExtraArgs = "--workspace --no-deps";
+      cargoDocExtraArgs = "--workspace --no-deps --all-features";
       RUSTDOCFLAGS = "-D warnings";
     }
   );
