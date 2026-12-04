@@ -3,7 +3,7 @@
 //! instantiated with [`Sym`](crate::Sym).
 
 use std::fmt::Debug;
-use std::ops::{Add, Div, Mul, Neg, Sub};
+use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 use crate::{Function, Result};
 
@@ -17,6 +17,10 @@ use crate::{Function, Result};
 /// [`if_else`](crate::if_else) and the comparison functions in this crate;
 /// branch on structure (loop counts, sizes, configuration) with ordinary Rust.
 /// Comparisons return `1.0`/`0.0` in the scalar type, following CasADi.
+///
+/// `%` is C's `fmod`: the remainder of truncated division, with the sign of
+/// the dividend, NaN for a zero divisor or infinite dividend, and the dividend
+/// itself for an infinite divisor.
 pub trait Scalar:
     Copy
     + Debug
@@ -25,11 +29,13 @@ pub trait Scalar:
     + Sub<Output = Self>
     + Mul<Output = Self>
     + Div<Output = Self>
+    + Rem<Output = Self>
     + Neg<Output = Self>
     + Add<f64, Output = Self>
     + Sub<f64, Output = Self>
     + Mul<f64, Output = Self>
     + Div<f64, Output = Self>
+    + Rem<f64, Output = Self>
 {
     /// Sine.
     fn sin(self) -> Self;
@@ -59,12 +65,29 @@ pub trait Scalar:
     fn atanh(self) -> Self;
     /// Exponential.
     fn exp(self) -> Self;
+    /// `2` raised to `self`. Traced as `powf(2, self)`.
+    fn exp2(self) -> Self;
+    /// `exp(self) - 1`, accurate near zero.
+    fn exp_m1(self) -> Self;
     /// Natural logarithm.
     fn ln(self) -> Self;
+    /// `ln(1 + self)`, accurate near zero.
+    fn ln_1p(self) -> Self;
+    /// Base-2 logarithm. Traced as `ln(self) / ln 2`, so it can differ from
+    /// the `f64` lane in the last bits.
+    fn log2(self) -> Self;
     /// Base-10 logarithm.
     fn log10(self) -> Self;
     /// Square root.
     fn sqrt(self) -> Self;
+    /// Real cube root: negative for negative `self`, with the sign of zero
+    /// kept. Traced as `|self|^(1/3)` refined by one Newton step, with the
+    /// sign restored by `copysign`.
+    fn cbrt(self) -> Self;
+    /// `self * self`.
+    fn square(self) -> Self {
+        self * self
+    }
     /// `self` raised to `e`.
     fn powf(self, e: Self) -> Self;
     /// `self` raised to an integer power.
@@ -79,6 +102,13 @@ pub trait Scalar:
     fn floor(self) -> Self;
     /// Smallest integer not less than `self`.
     fn ceil(self) -> Self;
+    /// Nearest integer, rounding half-way cases away from zero (C `round`).
+    fn round(self) -> Self;
+    /// Integer part, rounding toward zero (C `trunc`).
+    fn trunc(self) -> Self;
+    /// Magnitude of `self` with the sign of `sign`, including the sign of a
+    /// zero (C `copysign`).
+    fn copysign(self, sign: Self) -> Self;
     /// Smaller of two values; a NaN argument yields the other value.
     fn min(self, other: Self) -> Self;
     /// Larger of two values; a NaN argument yields the other value.
@@ -93,6 +123,13 @@ pub trait Scalar:
     /// `if_true` where `self` is nonzero, else `if_false`. Prefer
     /// [`if_else`](crate::if_else).
     fn select(self, if_true: Self, if_false: Self) -> Self;
+
+    /// The value, if it is known without evaluating a function: always for
+    /// `f64`, and for [`Sym`](crate::Sym) when the node is a numeric
+    /// constant. Generic code uses it to reject invalid arguments on both
+    /// lanes alike; arguments that are only known at evaluation are not
+    /// checked.
+    fn constant(self) -> Option<f64>;
 
     /// Evaluates a [`Function`] on scalars of this type: numerically for
     /// `f64`, as a call node in the current trace for `Sym`. Prefer
@@ -144,14 +181,29 @@ impl Scalar for f64 {
     fn exp(self) -> Self {
         Self::exp(self)
     }
+    fn exp2(self) -> Self {
+        Self::exp2(self)
+    }
+    fn exp_m1(self) -> Self {
+        Self::exp_m1(self)
+    }
     fn ln(self) -> Self {
         Self::ln(self)
+    }
+    fn ln_1p(self) -> Self {
+        Self::ln_1p(self)
+    }
+    fn log2(self) -> Self {
+        Self::log2(self)
     }
     fn log10(self) -> Self {
         Self::log10(self)
     }
     fn sqrt(self) -> Self {
         Self::sqrt(self)
+    }
+    fn cbrt(self) -> Self {
+        Self::cbrt(self)
     }
     fn powf(self, e: Self) -> Self {
         Self::powf(self, e)
@@ -180,6 +232,15 @@ impl Scalar for f64 {
     fn ceil(self) -> Self {
         Self::ceil(self)
     }
+    fn round(self) -> Self {
+        Self::round(self)
+    }
+    fn trunc(self) -> Self {
+        Self::trunc(self)
+    }
+    fn copysign(self, sign: Self) -> Self {
+        Self::copysign(self, sign)
+    }
     fn min(self, other: Self) -> Self {
         Self::min(self, other)
     }
@@ -199,10 +260,19 @@ impl Scalar for f64 {
     fn select(self, if_true: Self, if_false: Self) -> Self {
         if self == 0.0 { if_false } else { if_true }
     }
+    fn constant(self) -> Option<f64> {
+        Some(self)
+    }
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
         Ok(f.eval(args)?
             .into_iter()
             .map(crate::Matrix::into_vec)
             .collect())
     }
+}
+
+/// A count or index as `f64`. Grid sizes are far below 2^52, so it is exact.
+#[allow(clippy::cast_precision_loss)]
+pub(crate) const fn count(i: usize) -> f64 {
+    i as f64
 }

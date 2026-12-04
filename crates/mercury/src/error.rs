@@ -26,6 +26,8 @@ pub enum Error {
     Compile(String),
     /// A solver ran but did not report success; its statistics say why.
     Solve(Box<crate::opti::SolveStats>),
+    /// Reading or writing a file failed; the message names the file.
+    Io(String),
 }
 
 impl fmt::Display for Error {
@@ -46,6 +48,7 @@ impl fmt::Display for Error {
                 }
                 Ok(())
             }
+            Self::Io(m) => write!(f, "io: {m}"),
         }
     }
 }

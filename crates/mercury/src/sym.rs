@@ -10,7 +10,7 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::{Add, Div, Mul, Neg, Sub};
+use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 use casadi as ca;
 use casadi::Matrix as _;
@@ -195,6 +195,14 @@ impl fmt::Debug for Sym {
     }
 }
 
+/// CasADi's printed form of the expression, e.g. `(x+sin(y))`. Like every
+/// use of a `Sym`, valid only inside the trace that created it.
+impl fmt::Display for Sym {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.with(ca::SX::str))
+    }
+}
+
 impl From<f64> for Sym {
     fn from(value: f64) -> Self {
         push(ca::SX::from(value))
@@ -225,6 +233,25 @@ macro_rules! sym_binop {
 }
 
 sym_binop!(Add add +, Sub sub -, Mul mul *, Div div /);
+
+impl Rem for Sym {
+    type Output = Self;
+    fn rem(self, rhs: Self) -> Self {
+        self.binary(rhs, |a, b| ca::fmod(a, b))
+    }
+}
+impl Rem<f64> for Sym {
+    type Output = Self;
+    fn rem(self, rhs: f64) -> Self {
+        self.unary(|a| ca::fmod(a, ca::SX::from(rhs)))
+    }
+}
+impl Rem<Sym> for f64 {
+    type Output = Sym;
+    fn rem(self, rhs: Sym) -> Sym {
+        rhs.unary(|b| ca::fmod(ca::SX::from(self), b))
+    }
+}
 
 impl Neg for Sym {
     type Output = Self;
@@ -276,14 +303,42 @@ impl Scalar for Sym {
     fn exp(self) -> Self {
         self.unary(ca::SX::exp)
     }
+    // CasADi has no exp2, log2 or cbrt node. These compositions keep the C
+    // library's NaN, ±0 and ±∞ results and agree with it to a few ulp.
+    fn exp2(self) -> Self {
+        Self::from(2.0).powf(self)
+    }
+    fn exp_m1(self) -> Self {
+        self.unary(|a| ca::expm1(a))
+    }
     fn ln(self) -> Self {
         self.unary(ca::SX::log)
+    }
+    fn ln_1p(self) -> Self {
+        self.unary(|a| ca::log1p(a))
+    }
+    fn log2(self) -> Self {
+        self.ln() / std::f64::consts::LN_2
     }
     fn log10(self) -> Self {
         self.unary(|a| ca::log10(a))
     }
     fn sqrt(self) -> Self {
         self.unary(ca::SX::sqrt)
+    }
+    // pow(a, 1/3) is off by about |ln a| ulp because 1/3 is inexact; one
+    // Newton step brings it back to rounding. The step is 0/0 at a = 0 and
+    // ∞/∞ at a = ∞, so those (and NaN) keep the pow result, whose value
+    // and sign are already right there.
+    fn cbrt(self) -> Self {
+        let a = self.abs();
+        let r = a.powf(Self::from(1.0 / 3.0));
+        let newton = r * (2.0 / 3.0) + a / (r * r * 3.0);
+        let regular = crate::and(
+            crate::gt(a, Self::from(0.0)),
+            crate::lt(a, Self::from(f64::INFINITY)),
+        );
+        crate::if_else(regular, newton, r).copysign(self)
     }
     fn powf(self, e: Self) -> Self {
         self.binary(e, |a, b| ca::power(a, b))
@@ -306,6 +361,22 @@ impl Scalar for Sym {
     fn ceil(self) -> Self {
         self.unary(ca::SX::ceil)
     }
+    // CasADi has no round or trunc node. Both work on |x| and restore the
+    // sign with copysign, so -0.4 rounds to -0 as in C. Round adds the
+    // carry from the exact fraction |x| - floor(|x|) instead of computing
+    // floor(|x| + 0.5), which is wrong for 0.49999999999999994 and for odd
+    // integers above 2^52. For ±∞ the fraction is NaN and the carry is 0.
+    fn round(self) -> Self {
+        let a = self.abs();
+        let whole = a.floor();
+        (whole + crate::ge(a - whole, Self::from(0.5))).copysign(self)
+    }
+    fn trunc(self) -> Self {
+        self.abs().floor().copysign(self)
+    }
+    fn copysign(self, sign: Self) -> Self {
+        self.binary(sign, |a, b| ca::copysign(a, b))
+    }
     fn min(self, other: Self) -> Self {
         self.binary(other, |a, b| ca::fmin(a, b))
     }
@@ -325,6 +396,9 @@ impl Scalar for Sym {
         let c = self.node();
         let t = if_true.node();
         push(if_false.with(|e| ca::if_else(&c, &t, e)))
+    }
+    fn constant(self) -> Option<f64> {
+        self.with(|n| n.is_constant().then(|| n.to_double()))
     }
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
         expect_len(

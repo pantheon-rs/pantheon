@@ -27,6 +27,12 @@ configuration all run while tracing and are unrolled into the graph.
 comparison functions in `logic.rs`. They return `1`/`0` in the scalar type,
 as CasADi does, and evaluate both arms.
 
+Argument checks that depend on values use `Scalar::constant`: always
+known for `f64`, and known for a `Sym` that is a numeric constant. A value
+known on either lane is checked the same way, so `geomspace` rejects a zero
+endpoint natively and in a trace alike; a value only known at evaluation is
+not checked, and the docs of each such function say what it then gives.
+
 Each primitive has a single generic implementation. `mercury::testing`
 (the `testing` feature) checks a generic model natively against traced, and
 its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
@@ -74,6 +80,14 @@ or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
 `T = f64` it evaluates numerically. With `T = Sym` it inserts a call into the
 current trace. Models can therefore be assembled from functions without
 writing the code twice.
+
+`Function::save` and `to_bytes` write CasADi's serialization behind a
+`mercury-function-v1` header with its length and FNV-1a checksum, so a
+truncated or altered file is rejected before CasADi parses it. Loading
+evaluates the CasADi function on fresh SX symbols to rebuild the output
+expressions, so a loaded function differentiates, composes and compiles
+like a traced one. Bytes without the header load as a bare CasADi
+serialization.
 
 Names are validated as C identifiers at the boundary, because they become
 symbols in generated code.
