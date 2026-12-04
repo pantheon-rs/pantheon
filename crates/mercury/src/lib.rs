@@ -32,6 +32,7 @@ mod graph;
 mod integrate_discrete;
 mod logic;
 mod matrix;
+mod ode;
 mod scalar;
 mod spacing;
 mod sym;
@@ -52,6 +53,7 @@ pub use integrate_discrete::{
 };
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
+pub use ode::{OdeOptions, OdeSolver};
 pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sym::Sym;
