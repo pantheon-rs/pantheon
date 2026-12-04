@@ -791,7 +791,9 @@ fn positive_scale(what: &str, scale: f64) -> Result<f64> {
 }
 
 fn check_bounds(what: &str, lower: f64, upper: f64) -> Result<()> {
-    if lower.is_nan() || upper.is_nan() || lower > upper {
+    // No finite value satisfies `lower > upper`, `lower = +inf` or `upper = -inf`.
+    let empty = lower > upper || lower == f64::INFINITY || upper == f64::NEG_INFINITY;
+    if lower.is_nan() || upper.is_nan() || empty {
         Err(Error::Invalid(format!(
             "{what} bounds [{lower}, {upper}] are empty or NaN"
         )))

@@ -357,6 +357,10 @@ fn invalid_requests_are_errors() {
     assert!(invalid(opti.subject_to(Constraint::le(x, 1.0).scaled(0.0))));
     assert!(invalid(opti.subject_to(Constraint::between(1.0, x, 0.0))));
     assert!(invalid(opti.subject_to_eq(x, f64::NAN)));
+    assert!(invalid(opti.subject_to(Constraint::ge(x, f64::INFINITY))));
+    assert!(invalid(
+        opti.subject_to(Constraint::le(x, f64::NEG_INFINITY))
+    ));
     assert_eq!(opti.n_constraints(), 0);
 }
 
@@ -476,49 +480,21 @@ fn warm_start_from_a_previous_solution_takes_fewer_iterations() {
     assert!(warm_iterations < 5, "{warm_iterations} iterations");
 }
 
+/// The beam model, shared with the example so the test checks what the
+/// example runs.
+#[path = "../examples/beam_deflection.rs"]
+#[allow(dead_code)] // The example's `main` is unused here.
+mod beam_example;
+
 #[test]
 fn beam_deflection_matches_analytic_profile() {
-    // Euler-Bernoulli cantilever under uniform load, discretized with the
-    // trapezoidal rule (metis examples/optimization/beam_deflection.cpp).
-    let (nodes, length, stiffness, load) = (20_u32, 5.0, 1.1e4, 110.0);
-    let dx = length / f64::from(nodes - 1);
-    let n = nodes as usize;
-    let mut opti = Opti::new();
-    let shear = opti.variables(Var::vector(n, 0.0)).unwrap();
-    let moment = opti.variables(Var::vector(n, 0.0)).unwrap();
-    let slope = opti.variables(Var::vector(n, 0.0)).unwrap();
-    let deflection = opti.variables(Var::vector(n, 0.0)).unwrap();
-    for i in 0..n - 1 {
-        let j = i + 1;
-        let half = 0.5 * dx;
-        opti.subject_to_eq(shear[i], shear[j] + load * dx).unwrap();
-        opti.subject_to_eq(moment[i], moment[j] + (shear[i] + shear[j]) * half)
-            .unwrap();
-        opti.subject_to_eq(
-            slope[j],
-            slope[i] + (moment[i] + moment[j]) * (half / stiffness),
-        )
-        .unwrap();
-        opti.subject_to_eq(deflection[j], deflection[i] + (slope[i] + slope[j]) * half)
-            .unwrap();
-    }
-    opti.subject_to_eq(shear[n - 1], 0.0).unwrap();
-    opti.subject_to_eq(moment[n - 1], 0.0).unwrap();
-    opti.subject_to_eq(slope[0], 0.0).unwrap();
-    opti.subject_to_eq(deflection[0], 0.0).unwrap();
-    opti.minimize(deflection[n - 1]);
-    let sol = opti
-        .solve(&SolveOptions {
-            max_iter: 100,
-            ..SolveOptions::default()
-        })
-        .unwrap();
-    let solved = sol.values(&deflection).unwrap();
-    for (node, w) in (0..nodes).zip(solved) {
-        let x = dx * f64::from(node);
-        let exact =
-            load / (24.0 * stiffness) * x * x * (x * x - 4.0 * length * x + 6.0 * length * length);
-        // Within 0.2 cm, the GPkit benchmark tolerance used by Metis.
+    let beam = beam_example::Beam::default();
+    let (stations, deflection) = beam_example::solve(&beam).unwrap();
+    for (x, w) in stations.into_iter().zip(deflection) {
+        // Closed form for a uniformly loaded cantilever, independent of the
+        // discretization; within 0.2 cm, the GPkit tolerance used by Metis.
+        let (q, ei, l) = (beam.load, beam.stiffness, beam.length);
+        let exact = q / (24.0 * ei) * x * x * (x * x - 4.0 * l * x + 6.0 * l * l);
         assert_near(w, exact, 2e-3);
     }
 }
