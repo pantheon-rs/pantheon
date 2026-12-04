@@ -72,6 +72,9 @@ functions that take the original inputs followed by their seeds or
 multipliers, each shaped like the side it seeds, so they never form a full
 Jacobian or Hessian. `jacobian_with` assembles a block Jacobian from forward
 or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
+`select_sensitivity_regime` refines that choice with Metis' thresholds and a
+horizon length, and returns its `SensitivityRecommendation` so callers can
+inspect it before `sensitivity_jacobian` builds the Jacobian.
 
 `Function::call::<T>` evaluates a function inside generic model code. With
 `T = f64` it evaluates numerically. With `T = Sym` it inserts a call into the
@@ -82,8 +85,10 @@ writing the code twice.
 collocation) as a function of the initial state and parameters. The
 integrator enters the SX graph as one call node, so it composes and
 differentiates (through the solver's sensitivities) like any function,
-without MX. CasADi cannot generate C for integrators, so such functions
-run on the VM only.
+without MX. Reverse sweeps through it run the solver's adjoint;
+`OdeOptions::checkpointing` sets the CVODES/IDAS checkpoint spacing and
+interpolation a long-horizon adjoint uses. CasADi cannot generate C for
+integrators, so such functions run on the VM only.
 
 `Function::save` and `to_bytes` write CasADi's serialization behind a
 `mercury-function-v1` header with its length and FNV-1a checksum, so a
