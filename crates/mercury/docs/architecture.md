@@ -99,6 +99,22 @@ serialization.
 Names are validated as C identifiers at the boundary, because they become
 symbols in generated code.
 
+## Sparsity (`sparsity.rs`)
+
+CasADi tracks which elements of every expression are structural nonzeros.
+`Sparsity` is a plain Rust copy of such a pattern in compressed-column form;
+nonzero `k` is the `k`-th entry of `triplets()`, column by column, and every
+sparse value buffer uses that order.
+
+`jacobian_sparsity` and `hessian_sparsity` find a block's pattern without
+forming it. `sparse_jacobian` and `sparse_hessian` return a `Function` of the
+original inputs whose single output is the column of nonzero values, along
+with the pattern and CasADi's colorings: forward colors group Jacobian
+columns, reverse colors group rows, and Hessians get a star coloring.
+`nan_sparsity` probes a black-box `f64` function by NaN propagation and
+never calls CasADi; NaN-discarding code (`max`, comparisons) hides
+dependencies from it, so prefer the traced pattern when there is one.
+
 ## Evaluation paths
 
 | Path | Use | Cost |
@@ -108,7 +124,9 @@ symbols in generated code.
 | `CompiledFunction::eval_into` | repeated evaluation, derivatives in loops | about native speed, no allocation |
 
 `Function::compile` generates C for the function with dense outputs,
-compiles it with `$CC` (default `cc`) at `-O3`, and loads it. `compiled.rs`
+compiles it with `$CC` (default `cc`) at `-O3`, and loads it.
+`Function::compile_sparse` keeps each output's pattern, so `eval_into`
+writes only the nonzeros of each output. `compiled.rs`
 is the only module with `unsafe` code. It calls CasADi's generated-code ABI
 using argument, result and work buffers that the `CompiledFunction` owns,
 after checking every length against the function's signature. A
@@ -129,6 +147,22 @@ call nodes, as in any traced function.
 
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
+
+## Threads
+
+CasADi is not safe to call from two threads at once, even on unrelated
+graphs: building or dropping SX and DM matrices updates its process-wide
+sparsity cache and non-atomic reference counts on shared nodes. Mercury
+holds one process-wide lock (`lock.rs`, reentrant on a thread) on every
+path into CasADi: a whole `Function::trace`, every `Function` method that
+builds or evaluates CasADi objects (including
+sparsity, sparse derivatives, `map`, serialization, graph export and ODE
+integrators), and cloning and dropping a `Function`. An `Opti` holds it for
+its whole lifetime, because its symbols are SX that problem code builds
+outside any method, and a `Solution` holds it while it exists.
+Tracing and VM evaluation therefore run one thread at a time;
+`CompiledFunction` calls generated C, not CasADi, and runs in parallel.
+Code that uses the re-exported `casadi` crate directly bypasses the lock.
 
 ## Errors
 

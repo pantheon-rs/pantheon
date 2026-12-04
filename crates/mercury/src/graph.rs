@@ -6,6 +6,7 @@
 //! already inlined when Mercury traces them, so the graph is always the
 //! deep one.
 
+use crate::lock::casadi_lock;
 use std::fmt::Write as _;
 
 use casadi as ca;
@@ -112,6 +113,7 @@ fn element(name: &str, (rows, cols): (usize, usize), nz: usize) -> String {
 }
 
 fn graph(f: &Function) -> Result<Graph> {
+    let _lock = casadi_lock();
     let dense = f.densified()?;
     let algorithm = dense.casadi();
     let index = |v: i64| to_usize(v);

@@ -30,12 +30,17 @@ mod finite_difference;
 mod function;
 mod graph;
 mod integrate_discrete;
+pub mod integrator;
+pub mod interp;
+mod lock;
 mod logic;
 mod matrix;
 mod ode;
 pub mod opti;
 mod scalar;
 mod spacing;
+mod sparsity;
+pub mod spectral;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -52,13 +57,21 @@ pub use integrate_discrete::{
     CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
     integrate_discrete_squared_curvature,
 };
-pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
+pub use logic::{
+    all, and, any, clamp, eq, ge, gt, if_else, if_else_each, le, lt, maximum, minimum, ne, not, or,
+    select, sigmoid_blend,
+};
 pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
 pub use opti::{Opti, Solution};
 pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
+pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
+///
+/// CasADi is not thread-safe. Mercury serializes its own calls into it;
+/// direct calls through this crate are not serialized, so make them while no
+/// other thread uses Mercury.
 pub use casadi;

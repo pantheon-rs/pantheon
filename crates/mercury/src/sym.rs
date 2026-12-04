@@ -415,4 +415,7 @@ impl Scalar for Sym {
         let outputs: Vec<ca::SX> = f.casadi().eval(columns);
         Ok(outputs.iter().map(Self::elements).collect())
     }
+    fn interpolate(table: &crate::interp::Interpolator, x: &[Self]) -> Self {
+        table.eval_dense(x)
+    }
 }

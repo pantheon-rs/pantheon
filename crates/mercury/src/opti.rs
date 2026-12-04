@@ -12,6 +12,7 @@ use casadi as ca;
 use casadi::dict;
 
 use crate::error::expect_len;
+use crate::lock::{CasadiLock, casadi_lock};
 use crate::sym::OwnedFrame;
 use crate::{Error, Result, Sym};
 
@@ -266,6 +267,10 @@ impl SolveStats {
 /// `Send` nor `Sync`. Its symbols are usable while it is the newest `Opti`
 /// on the thread and no [`Function::trace`](crate::Function::trace) is
 /// running; using them otherwise panics.
+///
+/// An `Opti` holds Mercury's process-wide CasADi lock for its lifetime, as a
+/// [`Solution`] does, so other threads' CasADi work waits until both are
+/// dropped. Keep them to the setup and solve, not across long native runs.
 pub struct Opti {
     frame: OwnedFrame,
     frozen_categories: Vec<String>,
@@ -286,6 +291,9 @@ pub struct Opti {
     /// back to the user's objective.
     objective: Option<(ca::SX, f64)>,
     categories: BTreeMap<String, Vec<Sym>>,
+    /// Held for the problem's lifetime: problem code builds SX outside any
+    /// method. Declared last so it is released after every SX is dropped.
+    _lock: CasadiLock,
 }
 
 impl std::fmt::Debug for Opti {
@@ -314,6 +322,7 @@ impl Opti {
     /// An empty problem in which variables of the named categories are
     /// frozen at their initial guesses.
     pub fn with_frozen_categories(categories: &[&str]) -> Self {
+        let lock = casadi_lock();
         Self {
             frame: OwnedFrame::open(),
             frozen_categories: categories.iter().map(|c| (*c).to_owned()).collect(),
@@ -329,6 +338,7 @@ impl Opti {
             ubg: Vec::new(),
             objective: None,
             categories: BTreeMap::new(),
+            _lock: lock,
         }
     }
 
@@ -665,6 +675,7 @@ impl Opti {
             p_values: self.p_values.clone(),
             objective: f_opt.to_double() * factor,
             stats,
+            _lock: casadi_lock(),
         })
     }
 
@@ -687,7 +698,6 @@ struct FrameId(u64);
 ///
 /// Evaluate any expression of the problem (variables included) at the
 /// solution with [`value`](Self::value) or [`values`](Self::values).
-#[derive(Clone)]
 pub struct Solution {
     frame: FrameId,
     x: ca::SX,
@@ -696,6 +706,24 @@ pub struct Solution {
     p_values: Vec<f64>,
     objective: f64,
     stats: SolveStats,
+    /// Declared last so it is released after `x` and `p` are dropped.
+    _lock: CasadiLock,
+}
+
+impl Clone for Solution {
+    fn clone(&self) -> Self {
+        let lock = casadi_lock();
+        Self {
+            frame: self.frame,
+            x: self.x.clone(),
+            p: self.p.clone(),
+            x_values: self.x_values.clone(),
+            p_values: self.p_values.clone(),
+            objective: self.objective,
+            stats: self.stats.clone(),
+            _lock: lock,
+        }
+    }
 }
 
 impl std::fmt::Debug for Solution {
