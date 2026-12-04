@@ -156,7 +156,7 @@ impl Function {
         Self::from_parts(name, symbols, exprs, &input_names, outputs)
     }
 
-    fn from_parts(
+    pub(crate) fn from_parts(
         name: &str,
         inputs: Vec<ca::SX>,
         outputs: Vec<ca::SX>,
@@ -859,7 +859,7 @@ fn dm_to_matrix(dm: &ca::DM) -> Result<Matrix> {
     )
 }
 
-fn check_identifier(what: &str, name: &str) -> Result<()> {
+pub(crate) fn check_identifier(what: &str, name: &str) -> Result<()> {
     let mut chars = name.chars();
     let valid = chars
         .next()

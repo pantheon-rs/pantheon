@@ -78,6 +78,13 @@ or reverse sweeps; `AdMode::for_block` picks the side with fewer sweeps.
 current trace. Models can therefore be assembled from functions without
 writing the code twice.
 
+`Function::integrator` wraps a CasADi integrator (CVODES, IDAS, RK,
+collocation) as a function of the initial state and parameters. The
+integrator enters the SX graph as one call node, so it composes and
+differentiates (through the solver's sensitivities) like any function,
+without MX. CasADi cannot generate C for integrators, so such functions
+run on the VM only.
+
 `Function::save` and `to_bytes` write CasADi's serialization behind a
 `mercury-function-v1` header with its length and FNV-1a checksum, so a
 truncated or altered file is rejected before CasADi parses it. Loading
