@@ -37,6 +37,7 @@ mod logic;
 mod matrix;
 mod ode;
 mod scalar;
+mod sensitivity;
 mod spacing;
 mod sparsity;
 pub mod spectral;
@@ -63,6 +64,10 @@ pub use logic::{
 pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
 pub use scalar::Scalar;
+pub use sensitivity::{
+    CheckpointInterpolation, Checkpointing, SensitivityRecommendation, SensitivityRegime,
+    SensitivitySwitchOptions, select_sensitivity_regime,
+};
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
