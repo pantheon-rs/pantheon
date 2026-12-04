@@ -25,6 +25,7 @@
 
 mod calculus;
 mod compiled;
+mod diagnostics;
 mod error;
 mod finite_difference;
 mod function;
@@ -42,6 +43,7 @@ pub mod testing;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
+pub use diagnostics::{DeficiencyGroup, DiagnosticsReport, Issue, Property, StructuralReport};
 pub use error::{Error, Result};
 pub use finite_difference::{
     IntegrationMethod, backward_difference, central_difference, finite_difference_coefficients,
