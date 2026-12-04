@@ -4,6 +4,7 @@ use casadi as ca;
 use casadi::Matrix as _;
 
 use crate::error::expect_len;
+use crate::lock::casadi_lock;
 use crate::{CompiledFunction, Error, Matrix, Result, Scalar, Sym, sym};
 
 /// A model traced once into a CasADi SX graph.
@@ -12,7 +13,6 @@ use crate::{CompiledFunction, Error, Matrix, Result, Scalar, Sym, sym};
 /// a column vector is the `rows × 1` case. Evaluating it through CasADi's
 /// virtual machine ([`eval`](Self::eval)) needs no setup; for repeated
 /// evaluation, [`compile`](Self::compile) it to native code.
-#[derive(Clone)]
 pub struct Function {
     name: String,
     inner: ca::Function,
@@ -20,6 +20,33 @@ pub struct Function {
     outputs: Vec<ca::SX>,
     input_names: Vec<String>,
     output_names: Vec<String>,
+}
+
+impl Clone for Function {
+    fn clone(&self) -> Self {
+        let _lock = casadi_lock();
+        Self {
+            name: self.name.clone(),
+            inner: self.inner.clone(),
+            inputs: self.inputs.clone(),
+            outputs: self.outputs.clone(),
+            input_names: self.input_names.clone(),
+            output_names: self.output_names.clone(),
+        }
+    }
+}
+
+impl Drop for Function {
+    /// Releases the CasADi objects under the CasADi lock: dropping SX
+    /// decrements reference counts that other threads' graphs may share.
+    fn drop(&mut self) {
+        let _lock = casadi_lock();
+        drop(std::mem::take(&mut self.inputs));
+        drop(std::mem::take(&mut self.outputs));
+        // An empty function holds no shared nodes, so the placeholder is
+        // safe to drop after the lock is released.
+        drop(std::mem::take(&mut self.inner));
+    }
 }
 
 impl std::fmt::Debug for Function {
@@ -124,6 +151,7 @@ impl Function {
         output_shapes: Option<&[(usize, usize)]>,
         body: impl FnOnce(&[Vec<Sym>]) -> Vec<Vec<Sym>>,
     ) -> Result<Self> {
+        let _lock = casadi_lock();
         check_identifier("function name", name)?;
         let input_names: Vec<&str> = inputs.iter().map(|(n, _)| *n).collect();
         check_names(&input_names)?;
@@ -202,6 +230,7 @@ impl Function {
     /// # Panics
     /// If `i >= n_in()`.
     pub fn input_len(&self, i: usize) -> usize {
+        let _lock = casadi_lock();
         to_usize(self.inputs[i].numel())
     }
 
@@ -210,6 +239,7 @@ impl Function {
     /// # Panics
     /// If `i >= n_in()`.
     pub fn input_shape(&self, i: usize) -> (usize, usize) {
+        let _lock = casadi_lock();
         shape(&self.inputs[i])
     }
 
@@ -218,6 +248,7 @@ impl Function {
     /// # Panics
     /// If `i >= n_out()`.
     pub fn output_shape(&self, i: usize) -> (usize, usize) {
+        let _lock = casadi_lock();
         shape(&self.outputs[i])
     }
 
@@ -245,6 +276,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] if there is no output `i`.
     pub fn expression(&self, i: usize) -> Result<String> {
+        let _lock = casadi_lock();
         self.outputs
             .get(i)
             .map(ca::SX::str)
@@ -252,6 +284,9 @@ impl Function {
     }
 
     /// The underlying CasADi function, for capabilities Mercury does not wrap.
+    ///
+    /// Calls on it bypass Mercury's CasADi lock, so make them while no other
+    /// thread uses Mercury; see `docs/architecture.md`.
     pub const fn casadi(&self) -> &ca::Function {
         &self.inner
     }
@@ -264,6 +299,7 @@ impl Function {
     /// length is not its input's `rows * cols`; [`Error::Casadi`] if
     /// evaluation fails.
     pub fn eval(&self, args: &[&[f64]]) -> Result<Vec<Matrix>> {
+        let _lock = casadi_lock();
         self.check_args(args)?;
         let args: Vec<ca::DM> = args
             .iter()
@@ -291,6 +327,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices.
     pub fn jacobian(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let j = ca::catch(|| ca::jacobian(y, x))?;
         self.derived("jac", output, input, j)
@@ -302,6 +339,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices or a non-scalar output.
     pub fn gradient(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let g = ca::catch(|| ca::gradient(y, x))?;
@@ -314,6 +352,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices or a non-scalar output.
     pub fn hessian(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let (h, _gradient) = ca::catch(|| ca::hessian(y, x))?;
@@ -330,6 +369,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices.
     pub fn jacobian_with(&self, output: usize, input: usize, mode: AdMode) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let (n_in, n_out) = (x.numel(), y.numel());
         // Seed k is the k-th unit vector shaped like the seeded side; CasADi
@@ -359,6 +399,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices.
     pub fn ad_mode(&self, output: usize, input: usize) -> Result<AdMode> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         Ok(AdMode::for_block(to_usize(x.numel()), to_usize(y.numel())))
     }
@@ -374,6 +415,7 @@ impl Function {
     /// [`Error::Invalid`] for out-of-range indices or if `seed_<input>`
     /// collides with an existing input name.
     pub fn jvp(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let seed_name = format!("seed_{}", self.input_names[input]);
         let v = ca::SX::sym_with(seed_name.as_str(), x.size1(), x.size2());
@@ -392,6 +434,7 @@ impl Function {
     /// [`Error::Invalid`] for out-of-range indices or if `seed_<output>`
     /// collides with an existing input name.
     pub fn vjp(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let seed_name = format!("seed_{}", self.output_names[output]);
         let w = ca::SX::sym_with(seed_name.as_str(), y.size1(), y.size2());
@@ -411,6 +454,7 @@ impl Function {
     /// [`Error::Invalid`] for out-of-range indices, a non-scalar output, or
     /// if `dir_<input>` collides with an existing input name.
     pub fn hessian_vector_product(&self, output: usize, input: usize) -> Result<Self> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let dir_name = format!("dir_{}", self.input_names[input]);
@@ -436,6 +480,7 @@ impl Function {
         constraints: usize,
         input: usize,
     ) -> Result<Self> {
+        let _lock = casadi_lock();
         let (lagrangian, x, lam) = self.lagrangian(objective, constraints, input)?;
         let (h, _gradient) = ca::catch(|| ca::hessian(&lagrangian, x))?;
         let out = format!(
@@ -463,6 +508,7 @@ impl Function {
         constraints: usize,
         input: usize,
     ) -> Result<Self> {
+        let _lock = casadi_lock();
         let (lagrangian, x, lam) = self.lagrangian(objective, constraints, input)?;
         let dir_name = format!("dir_{}", self.input_names[input]);
         let v = ca::SX::sym_with(dir_name.as_str(), x.size1(), x.size2());
@@ -496,6 +542,7 @@ impl Function {
     /// [`Error::Invalid`] if `n` is zero, [`Error::Casadi`] if CasADi
     /// rejects the map.
     pub fn map(&self, n: usize, mode: Parallelization) -> Result<Self> {
+        let _lock = casadi_lock();
         if n == 0 {
             return Err(Error::Invalid(format!(
                 "map of '{}': the number of cases must be positive",
@@ -528,6 +575,7 @@ impl Function {
     /// # Errors
     /// [`Error::Casadi`] if CasADi cannot serialize the function.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        let _lock = casadi_lock();
         let payload = ca::catch(|| self.inner.serialize())?.into_bytes();
         let mut out = format!("{MAGIC} {} {:016x}\n", payload.len(), fnv1a(&payload)).into_bytes();
         out.extend(payload);
@@ -546,6 +594,7 @@ impl Function {
     /// match, or names that are not C identifiers; [`Error::Casadi`] for
     /// data CasADi cannot read or a function it cannot evaluate on SX.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let _lock = casadi_lock();
         let payload = match bytes.strip_prefix(MAGIC.as_bytes()) {
             Some(rest) => unframe(rest)?,
             None => bytes,
@@ -642,11 +691,13 @@ impl Function {
     /// # Errors
     /// [`Error::Casadi`] if code generation fails.
     pub fn c_source(&self) -> Result<String> {
+        let _lock = casadi_lock();
         self.densified()?.generate()
     }
 
     /// C source of this function with its outputs as they are.
     pub(crate) fn generate(&self) -> Result<String> {
+        let _lock = casadi_lock();
         let source = ca::catch(|| {
             let cg = ca::CodeGenerator::new(format!("{}.c", self.name));
             cg.add(&self.inner);
@@ -657,7 +708,8 @@ impl Function {
 
     /// The same function with every output stored densely, so generated code
     /// writes plain column-major arrays.
-    fn densified(&self) -> Result<Self> {
+    pub(crate) fn densified(&self) -> Result<Self> {
+        let _lock = casadi_lock();
         let outputs = self.outputs.iter().map(ca::densify).collect();
         Self::from_parts(
             &self.name,

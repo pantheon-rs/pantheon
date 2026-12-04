@@ -1,5 +1,6 @@
 //! Sparsity patterns, graph colorings and sparse derivative evaluation.
 
+use crate::lock::casadi_lock;
 use std::fmt;
 
 use casadi as ca;
@@ -357,6 +358,7 @@ impl Function {
     /// # Panics
     /// If `i >= n_in()`.
     pub fn sparsity_in(&self, i: usize) -> Sparsity {
+        let _lock = casadi_lock();
         Sparsity::from_casadi(&self.input_expr(i).sparsity())
     }
 
@@ -366,6 +368,7 @@ impl Function {
     /// # Panics
     /// If `i >= n_out()`.
     pub fn sparsity_out(&self, i: usize) -> Sparsity {
+        let _lock = casadi_lock();
         Sparsity::from_casadi(&self.output_expr(i).sparsity())
     }
 
@@ -375,6 +378,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices.
     pub fn jacobian_sparsity(&self, output: usize, input: usize) -> Result<Sparsity> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let sp = ca::catch(|| ca::jacobian_sparsity(y, x))?;
         Ok(Sparsity::from_casadi(&sp))
@@ -386,6 +390,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices or a non-scalar output.
     pub fn hessian_sparsity(&self, output: usize, input: usize) -> Result<Sparsity> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let sp = ca::catch(|| ca::jacobian_sparsity(&ca::gradient(y, x), x))?;
@@ -412,6 +417,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices.
     pub fn sparse_jacobian(&self, output: usize, input: usize) -> Result<SparseJacobian> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let jac = ca::catch(|| ca::jacobian(y, x))?;
         let sp = jac.sparsity();
@@ -430,6 +436,7 @@ impl Function {
     /// # Errors
     /// [`Error::Invalid`] for out-of-range indices or a non-scalar output.
     pub fn sparse_hessian(&self, output: usize, input: usize) -> Result<SparseHessian> {
+        let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let (hess, _gradient) = ca::catch(|| ca::hessian(y, x))?;
