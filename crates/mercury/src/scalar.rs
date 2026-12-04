@@ -3,7 +3,7 @@
 //! instantiated with [`Sym`](crate::Sym).
 
 use std::fmt::Debug;
-use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, SubAssign};
 
 use crate::interp::Interpolator;
 use crate::{Function, Result};
@@ -22,9 +22,18 @@ use crate::{Function, Result};
 /// `%` is C's `fmod`: the remainder of truncated division, with the sign of
 /// the dividend, NaN for a zero divisor or infinite dividend, and the dividend
 /// itself for an infinite divisor.
+///
+/// `Scalar` implies nalgebra's arithmetic bounds, so generic model code can
+/// use small fixed-size matrices (`nalgebra::Matrix3<T>`, `Vector3<T>`) with
+/// only `T: Scalar`; see [`linalg`](crate::linalg). Those bounds include
+/// `PartialEq`, which panics on [`Sym`](crate::Sym) because a trace has no
+/// values to compare: compare with [`eq`](crate::eq) instead.
 pub trait Scalar:
     Copy
     + Debug
+    + nalgebra::Scalar
+    + num_traits::Zero
+    + num_traits::One
     + From<f64>
     + Add<Output = Self>
     + Sub<Output = Self>
@@ -37,6 +46,14 @@ pub trait Scalar:
     + Mul<f64, Output = Self>
     + Div<f64, Output = Self>
     + Rem<f64, Output = Self>
+    + AddAssign
+    + SubAssign
+    + MulAssign
+    + DivAssign
+    + AddAssign<f64>
+    + SubAssign<f64>
+    + MulAssign<f64>
+    + DivAssign<f64>
 {
     /// Sine.
     fn sin(self) -> Self;

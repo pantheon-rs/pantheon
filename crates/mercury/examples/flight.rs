@@ -10,8 +10,8 @@ fn flight<T: Scalar>(height: T, velocity: T, mass: T, thrust: T) -> [T; 2] {
     for _ in 0..100 {
         let drag = v * (v * v + 1e-6).sqrt() * 0.05;
         let acceleration = (thrust - drag) / mass - 9.806_65;
-        h = h + v * dt;
-        v = v + acceleration * dt;
+        h += v * dt;
+        v += acceleration * dt;
     }
     [h, v]
 }
