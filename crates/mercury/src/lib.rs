@@ -49,7 +49,10 @@ pub use integrate_discrete::{
     CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
     integrate_discrete_squared_curvature,
 };
-pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
+pub use logic::{
+    all, and, any, clamp, eq, ge, gt, if_else, if_else_each, le, lt, maximum, minimum, ne, not, or,
+    select, sigmoid_blend,
+};
 pub use matrix::Matrix;
 pub use scalar::Scalar;
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
