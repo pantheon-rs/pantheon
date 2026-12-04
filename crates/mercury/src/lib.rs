@@ -27,6 +27,7 @@ mod compiled;
 mod error;
 mod function;
 pub mod integrator;
+mod lock;
 mod logic;
 mod matrix;
 mod scalar;
@@ -43,4 +44,8 @@ pub use scalar::Scalar;
 pub use sym::Sym;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
+///
+/// CasADi is not thread-safe. Mercury serializes its own calls into it;
+/// direct calls through this crate are not serialized, so make them while no
+/// other thread uses Mercury.
 pub use casadi;
