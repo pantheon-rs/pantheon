@@ -94,6 +94,13 @@ pub trait Scalar:
     /// [`if_else`](crate::if_else).
     fn select(self, if_true: Self, if_false: Self) -> Self;
 
+    /// The value, if it is known without evaluating a function: always for
+    /// `f64`, and for [`Sym`](crate::Sym) when the node is a numeric
+    /// constant. Generic code uses it to reject invalid arguments on both
+    /// lanes alike; arguments that are only known at evaluation are not
+    /// checked.
+    fn constant(self) -> Option<f64>;
+
     /// Evaluates a [`Function`] on scalars of this type: numerically for
     /// `f64`, as a call node in the current trace for `Sym`. Prefer
     /// [`Function::call`].
@@ -199,10 +206,19 @@ impl Scalar for f64 {
     fn select(self, if_true: Self, if_false: Self) -> Self {
         if self == 0.0 { if_false } else { if_true }
     }
+    fn constant(self) -> Option<f64> {
+        Some(self)
+    }
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
         Ok(f.eval(args)?
             .into_iter()
             .map(crate::Matrix::into_vec)
             .collect())
     }
+}
+
+/// A count or index as `f64`. Grid sizes are far below 2^52, so it is exact.
+#[allow(clippy::cast_precision_loss)]
+pub(crate) const fn count(i: usize) -> f64 {
+    i as f64
 }

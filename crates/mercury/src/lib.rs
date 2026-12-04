@@ -23,23 +23,37 @@
 //! # Ok::<(), mercury::Error>(())
 //! ```
 
+mod calculus;
 mod compiled;
 mod error;
+mod finite_difference;
 mod function;
+mod integrate_discrete;
 mod logic;
 mod matrix;
 mod scalar;
+mod spacing;
 mod sparsity;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
 pub use error::{Error, Result};
+pub use finite_difference::{
+    IntegrationMethod, backward_difference, central_difference, finite_difference_coefficients,
+    forward_difference, integration_defects,
+};
 pub use function::{AdMode, Function};
+pub use integrate_discrete::{
+    CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
+    integrate_discrete_squared_curvature,
+};
 pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
 pub use matrix::Matrix;
 pub use scalar::Scalar;
+pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 
