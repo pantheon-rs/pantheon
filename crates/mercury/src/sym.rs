@@ -153,6 +153,14 @@ impl fmt::Debug for Sym {
     }
 }
 
+/// CasADi's printed form of the expression, e.g. `(x+sin(y))`. Like every
+/// use of a `Sym`, valid only inside the trace that created it.
+impl fmt::Display for Sym {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.with(ca::SX::str))
+    }
+}
+
 impl From<f64> for Sym {
     fn from(value: f64) -> Self {
         push(ca::SX::from(value))

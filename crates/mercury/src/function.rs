@@ -32,6 +32,13 @@ impl std::fmt::Debug for Function {
     }
 }
 
+/// CasADi's one-line summary, e.g. `drag:(v[2],rho)->(f[2],q) SXFunction`.
+impl std::fmt::Display for Function {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.inner.str())
+    }
+}
+
 impl Function {
     /// Traces `body` into a function.
     ///
@@ -222,6 +229,18 @@ impl Function {
     /// Output names, in order.
     pub fn output_names(&self) -> &[String] {
         &self.output_names
+    }
+
+    /// CasADi's printed form of output `i` in terms of the input names, e.g.
+    /// `[(rho*sq(v_0)), (2*v_1)]`, column-major.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if there is no output `i`.
+    pub fn expression(&self, i: usize) -> Result<String> {
+        self.outputs
+            .get(i)
+            .map(ca::SX::str)
+            .ok_or_else(|| Error::Invalid(format!("'{}' has no output {i}", self.name)))
     }
 
     /// The underlying CasADi function, for capabilities Mercury does not wrap.

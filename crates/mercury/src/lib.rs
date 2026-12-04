@@ -28,6 +28,7 @@ mod compiled;
 mod error;
 mod finite_difference;
 mod function;
+mod graph;
 mod integrate_discrete;
 mod logic;
 mod matrix;
