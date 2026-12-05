@@ -25,8 +25,10 @@
 //! ```
 
 mod collocation;
+mod pseudospectral;
 
 pub use collocation::{CollocationOptions, CollocationScheme, DirectCollocation};
+pub use pseudospectral::{Pseudospectral, PseudospectralOptions, PseudospectralScheme};
 
 use crate::error::expect_len;
 use crate::opti::{Constraint, Opti, Var};
