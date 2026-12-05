@@ -60,7 +60,7 @@ pub fn eig_symmetric<T: Scalar, const N: usize>(
 ///
 /// # Errors
 /// [`Error::Invalid`] if an eigenvalue is complex (imaginary part above
-/// `1e-10 · max(1, |λ|)`), the matrix is defective (a repeated eigenvalue
+/// `1e-10 · max|A|`), the matrix is defective (a repeated eigenvalue
 /// with fewer independent eigenvectors than its multiplicity) or `A` is
 /// not finite; always for
 /// [`Sym`](crate::Sym), pointing to [`eig_symmetric`].
@@ -160,10 +160,15 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
         while j < n && values[j] - values[j - 1] <= cluster {
             j += 1;
         }
-        // The mean, divided first so that values near f64::MAX cannot
-        // overflow.
+        // The mean as the first value plus the mean deviation from it: the
+        // deviations are within the cluster tolerance, so this neither
+        // overflows near f64::MAX nor rounds subnormal values to zero.
         let count = crate::scalar::count(j - i);
-        let lambda: f64 = values[i..j].iter().map(|v| v / count).sum();
+        let lambda = values[i]
+            + values[i + 1..j]
+                .iter()
+                .map(|v| (v - values[i]) / count)
+                .sum::<f64>();
         let shifted = &matrix - DMatrix::identity(n, n) * lambda;
         let svd = shifted.svd(false, true);
         let v_t = svd

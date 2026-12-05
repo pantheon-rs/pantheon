@@ -251,6 +251,22 @@ fn general_eig_is_scale_invariant() {
     );
     assert_eq!(e.values, SVector::from([1e308, 1e308]));
 
+    // Triple eigenvalues at both ends of the range: the cluster mean must
+    // stay finite at f64::MAX and nonzero at the smallest subnormal.
+    for x in [f64::MAX, f64::from_bits(1)] {
+        let e = eig(&(Matrix3::identity() * x)).unwrap();
+        assert_eq!(e.values, SVector::from([x; 3]), "{x:e}");
+        assert!(e.vectors.iter().all(|v| v.is_finite()), "{x:e}");
+    }
+
+    // Rotations by ±i·s are complex at every scale.
+    for s in [1e-12, 1.0, 1e12] {
+        assert!(matches!(
+            eig(&(Matrix2::new(0.0, 1.0, -1.0, 0.0) * s)),
+            Err(Error::Invalid(m)) if m.contains("complex")
+        ));
+    }
+
     let e = eig(&Matrix2::<f64>::zeros()).unwrap();
     assert_eq!(e.vectors, Matrix2::identity());
 }
