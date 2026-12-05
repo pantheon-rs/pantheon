@@ -36,7 +36,7 @@ impl Model for LaneSkew {
         let native = std::any::type_name::<T>() == "f64";
         let mut y = vec![x[0] * 2.0, x[0].sin()];
         if native {
-            y[1] = y[1] + self.offset;
+            y[1] += self.offset;
             if self.extra_native_output {
                 y.push(x[0]);
             }

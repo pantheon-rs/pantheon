@@ -1,9 +1,12 @@
 //! Adaptive explicit simulation of `y' = f(t, y)`, after Metis `solve_ivp`.
 //!
 //! [`solve_ivp`] is Dormand-Prince 5(4) with error control and dense
-//! output, in plain Rust on `f64`: it never calls CasADi. For a solve that
-//! must be differentiated or traced, use
-//! [`Function::integrator`](crate::Function::integrator) instead.
+//! output; [`solve_second_order_ivp`] steps `q'' = a(t, q)` directly; and
+//! [`solve_ivp_mass_matrix`] steps stiff `M(t, y) y' = f(t, y)`, singular
+//! `M` included. All run in plain Rust on `f64` and never call CasADi. For
+//! a solve that must be differentiated or traced, use
+//! [`Function::integrator`](crate::Function::integrator) or
+//! [`Function::mass_matrix_integrator`](crate::Function::mass_matrix_integrator).
 //!
 //! ```
 //! use mercury::ivp::{IvpOptions, solve_ivp};
@@ -23,6 +26,8 @@
 //! # Ok::<(), mercury::Error>(())
 //! ```
 
+use crate::Matrix;
+use crate::dense::lu_solve;
 use crate::error::{Error, Result, expect_len};
 
 /// Tolerances and limits for [`solve_ivp`].
@@ -523,4 +528,369 @@ fn rms(values: impl Iterator<Item = f64>) -> f64 {
 /// The next `f64` above a non-negative finite `x`.
 const fn next_up(x: f64) -> f64 {
     f64::from_bits(x.to_bits() + 1)
+}
+
+/// The fixed-step method of [`solve_second_order_ivp`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecondOrderMethod {
+    /// Störmer-Verlet: second order and symplectic, so energy error stays
+    /// bounded on separable Hamiltonian systems.
+    StormerVerlet,
+    /// Runge-Kutta-Nyström, fourth order, not symplectic.
+    Rkn4,
+}
+
+/// Options for [`solve_second_order_ivp`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecondOrderOptions {
+    /// The stepper.
+    pub method: SecondOrderMethod,
+    /// Steps per output interval.
+    pub substeps: usize,
+}
+
+impl Default for SecondOrderOptions {
+    /// Störmer-Verlet with one step per output interval.
+    fn default() -> Self {
+        Self {
+            method: SecondOrderMethod::StormerVerlet,
+            substeps: 1,
+        }
+    }
+}
+
+/// The trajectory of [`solve_second_order_ivp`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct SecondOrderSolution {
+    /// Output times, evenly spaced from `t0` to `tf`.
+    pub t: Vec<f64>,
+    /// Coordinates at each output time.
+    pub q: Vec<Vec<f64>>,
+    /// Velocities at each output time.
+    pub v: Vec<Vec<f64>>,
+}
+
+/// Solves `q'' = a(t, q)` from `q(t0) = q0`, `q'(t0) = v0` with fixed
+/// steps.
+///
+/// Each step is [`stormer_verlet_step`](crate::integrator::stormer_verlet_step)
+/// or [`rkn4_step`](crate::integrator::rkn4_step); the trajectory is
+/// sampled at `n_eval` evenly spaced times with `substeps` steps between
+/// samples.
+///
+/// The acceleration depends on `q` only: Störmer-Verlet is explicit and
+/// symplectic only for that form.
+///
+/// # Errors
+/// - [`Error::Invalid`] for fewer than 2 samples, zero substeps, equal or
+///   non-finite endpoints, or empty or mismatched `q0` and `v0`.
+/// - [`Error::Shape`] if `a` returns a vector of another length.
+/// - [`Error::Integration`] with the time reached if the state turns
+///   non-finite.
+pub fn solve_second_order_ivp<A>(
+    mut a: A,
+    (t0, tf): (f64, f64),
+    q0: &[f64],
+    v0: &[f64],
+    n_eval: usize,
+    opts: &SecondOrderOptions,
+) -> Result<SecondOrderSolution>
+where
+    A: FnMut(f64, &[f64]) -> Vec<f64>,
+{
+    let what = "solve_second_order_ivp";
+    validate_fixed(what, (t0, tf), q0, n_eval, opts.substeps)?;
+    if q0.len() != v0.len() {
+        return Err(Error::Invalid(format!(
+            "{what}: q0 and v0 must have the same length"
+        )));
+    }
+    let times = sample_times((t0, tf), n_eval);
+    let dt = (tf - t0) / count(n_eval - 1) / count(opts.substeps);
+    let (mut q, mut v) = (q0.to_vec(), v0.to_vec());
+    let mut sol = SecondOrderSolution {
+        t: times.clone(),
+        q: vec![q.clone()],
+        v: vec![v.clone()],
+    };
+    for window in times.windows(2) {
+        for s in 0..opts.substeps {
+            let t = count(s).mul_add(dt, window[0]);
+            let step = match opts.method {
+                SecondOrderMethod::StormerVerlet => {
+                    crate::integrator::stormer_verlet_step(&mut a, &q, &v, t, dt)?
+                }
+                SecondOrderMethod::Rkn4 => crate::integrator::rkn4_step(&mut a, &q, &v, t, dt)?,
+            };
+            if !step.q.iter().chain(&step.v).all(|x| x.is_finite()) {
+                return Err(Error::Integration {
+                    t,
+                    reason: "the state turned non-finite".to_owned(),
+                });
+            }
+            (q, v) = (step.q, step.v);
+        }
+        sol.q.push(q.clone());
+        sol.v.push(v.clone());
+    }
+    Ok(sol)
+}
+
+/// The fixed-step method of [`solve_ivp_mass_matrix`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MassMatrixMethod {
+    /// Linearly implicit Euler: one solve of `(M - h J) k = f` per step,
+    /// with `J = ∂f/∂y` by central differences.
+    RosenbrockEuler,
+    /// Backward Euler (BDF1) by Newton iteration on
+    /// `M(t₊, y₊)(y₊ - y)/h - f(t₊, y₊) = 0`.
+    Bdf1,
+}
+
+/// Options for [`solve_ivp_mass_matrix`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MassMatrixOptions {
+    /// The stepper.
+    pub method: MassMatrixMethod,
+    /// Steps per output interval.
+    pub substeps: usize,
+    /// Relative step of the central-difference Jacobians.
+    pub fd_epsilon: f64,
+    /// Newton iterations per BDF1 step before it fails.
+    pub max_newton_iterations: usize,
+    /// BDF1 Newton convergence threshold on the residual or update
+    /// (infinity norm).
+    pub newton_tolerance: f64,
+}
+
+impl Default for MassMatrixOptions {
+    /// Rosenbrock-Euler, one step per output interval, Metis' difference
+    /// step `1e-7`, and up to 10 Newton iterations to `1e-10`.
+    fn default() -> Self {
+        Self {
+            method: MassMatrixMethod::RosenbrockEuler,
+            substeps: 1,
+            fd_epsilon: 1e-7,
+            max_newton_iterations: 10,
+            newton_tolerance: 1e-10,
+        }
+    }
+}
+
+/// Solves `M(t, y) y' = f(t, y)` from `y(t0) = y0` with fixed linearly
+/// implicit or implicit Euler steps, sampled at `n_eval` evenly spaced
+/// times with `substeps` steps between samples; for stiff systems.
+///
+/// A singular `M` is a DAE and is accepted: zero rows of `M` make their
+/// equations `0 = fᵢ(t, y)` constraints, which both methods solve as long
+/// as the step's iteration matrix (`M - h J`, or BDF1's Newton matrix) is
+/// nonsingular, as it is for index-1 systems. `y0` should satisfy the
+/// constraints. A singular iteration matrix is an error. Only the solve is
+/// first order; use [`Function::mass_matrix_integrator`](crate::Function::mass_matrix_integrator)
+/// for adaptive accuracy and sensitivities.
+///
+/// The solution's `n_evals` counts evaluations of `f`; `n_rejected` is 0.
+///
+/// # Errors
+/// - [`Error::Invalid`] for fewer than 2 samples, zero substeps or Newton
+///   iterations, non-positive difference step or Newton tolerance, equal or
+///   non-finite endpoints, or an empty `y0`.
+/// - [`Error::Shape`] if `f` or `M` has the wrong size.
+/// - [`Error::Integration`] with the time reached for a singular iteration
+///   matrix, a BDF1 Newton iteration that does not converge, or a state
+///   that turns non-finite.
+#[allow(clippy::many_single_char_names)] // f, M, y, h, t as in the math.
+pub fn solve_ivp_mass_matrix<F, M>(
+    mut f: F,
+    mut mass: M,
+    (t0, tf): (f64, f64),
+    y0: &[f64],
+    n_eval: usize,
+    opts: &MassMatrixOptions,
+) -> Result<IvpSolution>
+where
+    F: FnMut(f64, &[f64]) -> Vec<f64>,
+    M: FnMut(f64, &[f64]) -> Matrix,
+{
+    let what = "solve_ivp_mass_matrix";
+    validate_fixed(what, (t0, tf), y0, n_eval, opts.substeps)?;
+    if !(opts.fd_epsilon > 0.0 && opts.newton_tolerance > 0.0) || opts.max_newton_iterations == 0 {
+        return Err(Error::Invalid(format!(
+            "{what}: fd_epsilon, newton_tolerance and max_newton_iterations must be positive"
+        )));
+    }
+    let n = y0.len();
+    let mut n_evals = 0;
+    let mut rhs = |t: f64, y: &[f64]| -> Result<Vec<f64>> {
+        n_evals += 1;
+        let out = f(t, y);
+        expect_len(|| format!("{what}: f(t, y) at t = {t}"), n, out.len())?;
+        Ok(out)
+    };
+    let mut mass_at = |t: f64, y: &[f64]| -> Result<Matrix> {
+        let m = mass(t, y);
+        expect_len(|| format!("{what}: rows of M(t, y)"), n, m.rows())?;
+        expect_len(|| format!("{what}: columns of M(t, y)"), n, m.cols())?;
+        Ok(m)
+    };
+
+    let times = sample_times((t0, tf), n_eval);
+    let h = (tf - t0) / count(n_eval - 1) / count(opts.substeps);
+    let mut y = y0.to_vec();
+    let mut out_y = vec![y.clone()];
+    let mut n_steps = 0;
+    for window in times.windows(2) {
+        for s in 0..opts.substeps {
+            let t = count(s).mul_add(h, window[0]);
+            let fail = |reason: &str| Error::Integration {
+                t,
+                reason: reason.to_owned(),
+            };
+            y = match opts.method {
+                MassMatrixMethod::RosenbrockEuler => {
+                    let fy = rhs(t, &y)?;
+                    let m = mass_at(t, &y)?;
+                    let jac = fd_jacobian(&mut |x: &[f64]| rhs(t, x), &y, opts.fd_epsilon)?;
+                    let a: Vec<f64> = m
+                        .as_slice()
+                        .iter()
+                        .zip(&jac)
+                        .map(|(mij, jij)| (-h).mul_add(*jij, *mij))
+                        .collect();
+                    let k = lu_solve(a, &fy).ok_or_else(|| fail("singular M - h J"))?;
+                    y.iter()
+                        .zip(&k)
+                        .map(|(yi, ki)| h.mul_add(*ki, *yi))
+                        .collect()
+                }
+                MassMatrixMethod::Bdf1 => {
+                    let t1 = t + h;
+                    let prev = y.clone();
+                    let mut residual = |x: &[f64]| -> Result<Vec<f64>> {
+                        let fx = rhs(t1, x)?;
+                        let m = mass_at(t1, x)?;
+                        let rate: Vec<f64> =
+                            x.iter().zip(&prev).map(|(a, b)| (a - b) / h).collect();
+                        Ok((0..n)
+                            .map(|i| (0..n).map(|j| m[(i, j)] * rate[j]).sum::<f64>() - fx[i])
+                            .collect())
+                    };
+                    newton(&mut residual, prev.clone(), opts).map_err(|e| match e {
+                        NewtonFailure::Singular => fail("singular BDF1 Newton matrix"),
+                        NewtonFailure::Diverged(r) => fail(&format!(
+                            "BDF1 Newton iteration did not converge; residual {r:e}"
+                        )),
+                        NewtonFailure::Other(e) => e,
+                    })?
+                }
+            };
+            if !y.iter().all(|v| v.is_finite()) {
+                return Err(fail("the state turned non-finite"));
+            }
+            n_steps += 1;
+        }
+        out_y.push(y.clone());
+    }
+    Ok(IvpSolution {
+        t: times,
+        y: out_y,
+        n_evals,
+        n_steps,
+        n_rejected: 0,
+    })
+}
+
+fn validate_fixed(
+    what: &str,
+    (t0, tf): (f64, f64),
+    y0: &[f64],
+    n_eval: usize,
+    substeps: usize,
+) -> Result<()> {
+    let invalid = |m: &str| Err(Error::Invalid(format!("{what}: {m}")));
+    if n_eval < 2 {
+        return invalid("n_eval must be at least 2");
+    }
+    if substeps == 0 {
+        return invalid("substeps must be positive");
+    }
+    if !(t0.is_finite() && tf.is_finite()) || (tf - t0).abs() == 0.0 {
+        return invalid("t_span endpoints must be finite and differ");
+    }
+    if y0.is_empty() {
+        return invalid("the initial state must be non-empty");
+    }
+    Ok(())
+}
+
+/// `n` evenly spaced times from `t0` to exactly `tf`.
+fn sample_times((t0, tf): (f64, f64), n: usize) -> Vec<f64> {
+    let step = (tf - t0) / count(n - 1);
+    (0..n)
+        .map(|i| {
+            if i + 1 == n {
+                tf
+            } else {
+                count(i).mul_add(step, t0)
+            }
+        })
+        .collect()
+}
+
+const fn count(n: usize) -> f64 {
+    crate::scalar::count(n)
+}
+
+/// Central-difference Jacobian of `g` at `x`, column-major.
+fn fd_jacobian<G>(g: &mut G, x: &[f64], epsilon: f64) -> Result<Vec<f64>>
+where
+    G: FnMut(&[f64]) -> Result<Vec<f64>>,
+{
+    let n = x.len();
+    let mut jac = Vec::with_capacity(n * n);
+    let mut probe = x.to_vec();
+    for j in 0..n {
+        let step = epsilon * x[j].abs().max(1.0);
+        probe[j] = x[j] + step;
+        let plus = g(&probe)?;
+        probe[j] = x[j] - step;
+        let minus = g(&probe)?;
+        probe[j] = x[j];
+        jac.extend(plus.iter().zip(&minus).map(|(p, m)| (p - m) / (2.0 * step)));
+    }
+    Ok(jac)
+}
+
+enum NewtonFailure {
+    Singular,
+    Diverged(f64),
+    Other(Error),
+}
+
+fn newton<R>(
+    residual: &mut R,
+    mut x: Vec<f64>,
+    opts: &MassMatrixOptions,
+) -> std::result::Result<Vec<f64>, NewtonFailure>
+where
+    R: FnMut(&[f64]) -> Result<Vec<f64>>,
+{
+    let inf = |v: &[f64]| v.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    for _ in 0..opts.max_newton_iterations {
+        let r = residual(&x).map_err(NewtonFailure::Other)?;
+        if inf(&r) <= opts.newton_tolerance {
+            return Ok(x);
+        }
+        let jac = fd_jacobian(residual, &x, opts.fd_epsilon).map_err(NewtonFailure::Other)?;
+        let negated: Vec<f64> = r.iter().map(|v| -v).collect();
+        let delta = lu_solve(jac, &negated).ok_or(NewtonFailure::Singular)?;
+        for (xi, di) in x.iter_mut().zip(&delta) {
+            *xi += di;
+        }
+        if inf(&delta) <= opts.newton_tolerance {
+            return Ok(x);
+        }
+    }
+    let r = residual(&x).map_err(NewtonFailure::Other)?;
+    Err(NewtonFailure::Diverged(inf(&r)))
 }
