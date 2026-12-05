@@ -205,7 +205,10 @@ of an `Opti`: a `Transcription` holds the node grid and the state and control
 `Sym`s it created in that problem, and each method adds its dynamics as
 ordinary constraints built from generic `Scalar` model code. They take the
 `Opti` by `&mut` per call rather than holding it. A method builds every
-defect before adding any, so a failed call leaves the problem unchanged.
+defect before adding any, so a failed call leaves the problem unchanged. Multiple
+shooting is the exception to inline model code: it traces the dynamics once
+into their own function for a CasADi integrator, which enters the problem as
+a call node per interval, so its dynamics may use only their arguments.
 
 ## Threads
 

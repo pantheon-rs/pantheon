@@ -26,9 +26,11 @@
 
 mod collocation;
 mod pseudospectral;
+mod shooting;
 
 pub use collocation::{CollocationOptions, CollocationScheme, DirectCollocation};
 pub use pseudospectral::{Pseudospectral, PseudospectralOptions, PseudospectralScheme};
+pub use shooting::{MultipleShooting, ShootingOptions};
 
 use crate::error::expect_len;
 use crate::opti::{Constraint, Opti, Var};
