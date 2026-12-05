@@ -1,24 +1,31 @@
-//! `Opti`: nonlinear programs written as generic model code, solved by IPOPT.
+//! `Opti`: nonlinear programs written as generic model code, solved by IPOPT
+//! by default.
 //!
 //! Decision variables and parameters are ordinary [`Sym`]s in a trace frame
 //! that the [`Opti`] owns, so objectives and constraints are built by the
 //! same generic [`Scalar`](crate::Scalar) code that runs natively on `f64`.
 //! At [`Opti::solve`] the problem is stacked into one SX function
-//! `(x, p) -> (f, g)` and handed to CasADi's `nlpsol("ipopt")`.
+//! `(x, p) -> (f, g)` and handed to CasADi's `nlpsol("ipopt")`, or to the
+//! [`Solver`] chosen in [`SolveOptions`].
 
 use std::collections::{BTreeMap, HashMap};
 
 use casadi as ca;
 use casadi::dict;
 
+mod options;
 mod sweep;
 
+pub use options::{
+    IpoptOptions, LinearSolver, MuStrategy, SnoptOptions, SolveOptions, Solver, solver_available,
+};
 pub use sweep::SweepResult;
 
 use crate::error::expect_len;
 use crate::lock::{CasadiLock, casadi_lock};
 use crate::sym::OwnedFrame;
 use crate::{Error, Result, Sym};
+use crate::{Grid, IntegrationMethod, integration_defects};
 
 /// Category of variables created without [`Var::category`].
 pub const UNCATEGORIZED: &str = "Uncategorized";
@@ -175,30 +182,6 @@ fn constant(s: Sym) -> Option<f64> {
     node.is_constant().then(|| node.to_double())
 }
 
-/// Options for [`Opti::solve`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct SolveOptions {
-    /// Maximum IPOPT iterations.
-    pub max_iter: usize,
-    /// IPOPT's convergence tolerance (`tol`).
-    pub tol: f64,
-    /// Maximum CPU time in seconds.
-    pub max_cpu_time: f64,
-    /// Print IPOPT's iteration log.
-    pub verbose: bool,
-}
-
-impl Default for SolveOptions {
-    fn default() -> Self {
-        Self {
-            max_iter: 1000,
-            tol: 1e-8,
-            max_cpu_time: 1e20,
-            verbose: false,
-        }
-    }
-}
-
 /// What the solver reported about a solve, successful or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SolveStats {
@@ -281,6 +264,10 @@ pub struct Opti {
     /// Decision variables as the solver sees them (divided by their scale).
     x: Vec<ca::SX>,
     x0: Vec<f64>,
+    /// Scale of each decision variable.
+    x_scale: Vec<f64>,
+    /// Node index of each decision variable's `Sym` -> position in `x`.
+    variable_of: HashMap<u32, usize>,
     lbx: Vec<f64>,
     ubx: Vec<f64>,
     p: Vec<ca::SX>,
@@ -332,6 +319,8 @@ impl Opti {
             frozen_categories: categories.iter().map(|c| (*c).to_owned()).collect(),
             x: Vec::new(),
             x0: Vec::new(),
+            x_scale: Vec::new(),
+            variable_of: HashMap::new(),
             lbx: Vec::new(),
             ubx: Vec::new(),
             p: Vec::new(),
@@ -387,11 +376,14 @@ impl Opti {
             (0..init.len())
                 .map(|i| {
                     let raw = block.at(to_i64(i));
-                    self.x.push(raw.clone());
+                    let s = self.frame.push(raw.clone() * scale);
+                    self.variable_of.insert(s.index(), self.x.len());
+                    self.x.push(raw);
                     self.x0.push(init[i] / scale);
+                    self.x_scale.push(scale);
                     self.lbx.push(lower / scale);
                     self.ubx.push(upper / scale);
-                    self.frame.push(raw * scale)
+                    s
                 })
                 .collect()
         };
@@ -469,6 +461,80 @@ impl Opti {
             .then(|| self.parameter_of.get(&parameter.index()).copied())
             .flatten()
             .ok_or_else(|| Error::Invalid("symbol is not a parameter of this Opti".to_owned()))
+    }
+
+    /// Sets the initial guess of a decision variable for the next solve.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if `variable` is not a decision variable of this
+    /// problem (a frozen one is a parameter: use
+    /// [`set_value`](Self::set_value)) or `value` is not finite.
+    pub fn set_initial(&mut self, variable: Sym, value: f64) -> Result<()> {
+        check_finite("initial guess", &[value])?;
+        let i = *self
+            .frame
+            .owns(variable)
+            .then(|| self.variable_of.get(&variable.index()))
+            .flatten()
+            .ok_or_else(|| {
+                Error::Invalid("symbol is not a decision variable of this Opti".to_owned())
+            })?;
+        self.x0[i] = value / self.x_scale[i];
+        Ok(())
+    }
+
+    /// Creates one new variable per element of `var`, initialized to `init`,
+    /// and constrains it to be the derivative of `var` with respect to the
+    /// grid `with_respect_to` (see [`constrain_derivative`](Self::constrain_derivative)).
+    ///
+    /// # Errors
+    /// As [`constrain_derivative`](Self::constrain_derivative), and
+    /// [`Error::Invalid`] if `init` is not finite.
+    ///
+    /// # Panics
+    /// If `var` holds symbols of another trace.
+    pub fn derivative_of(
+        &mut self,
+        var: &[Sym],
+        with_respect_to: &[f64],
+        init: f64,
+        method: IntegrationMethod,
+    ) -> Result<Vec<Sym>> {
+        check_derivative_grid(var.len(), with_respect_to)?;
+        let derivative = self.variables(Var::vector(var.len(), init))?;
+        self.constrain_derivative(&derivative, var, with_respect_to, method)?;
+        Ok(derivative)
+    }
+
+    /// Constrains `derivative` to be `d var / d with_respect_to`: one
+    /// equality per interval, `var[i+1] - var[i]` equal to the integral of
+    /// `derivative` over the interval under `method` (see
+    /// [`integration_defects`]).
+    ///
+    /// # Errors
+    /// [`Error::Shape`] if the three slices differ in length;
+    /// [`Error::Invalid`] for fewer than 2 points or a non-finite grid point.
+    ///
+    /// # Panics
+    /// If the symbols belong to another trace.
+    pub fn constrain_derivative(
+        &mut self,
+        derivative: &[Sym],
+        var: &[Sym],
+        with_respect_to: &[f64],
+        method: IntegrationMethod,
+    ) -> Result<()> {
+        check_derivative_grid(var.len(), with_respect_to)?;
+        expect_len(
+            || "derivative: elements".to_owned(),
+            var.len(),
+            derivative.len(),
+        )?;
+        let grid: Vec<Sym> = with_respect_to.iter().map(|t| Sym::from(*t)).collect();
+        for defect in integration_defects(var, derivative, Grid::Points(&grid), method)? {
+            self.subject_to(Constraint::eq(defect, 0.0))?;
+        }
+        Ok(())
     }
 
     /// Adds a constraint.
@@ -616,13 +682,16 @@ impl Opti {
         self.g.len()
     }
 
-    /// Solves the problem with IPOPT from the initial guesses.
+    /// Solves the problem from the initial guesses with the solver chosen
+    /// in `options`.
     ///
     /// # Errors
-    /// [`Error::Invalid`] if the problem has no decision variables,
-    /// [`Error::Casadi`] if CasADi cannot build the solver, and
-    /// [`Error::Solve`] with the solver's statistics if IPOPT does not
-    /// report success. No solution is returned on failure.
+    /// [`Error::Invalid`] if the problem has no decision variables, the
+    /// solver is not available ([`solver_available`]), an option is out of
+    /// range, or qpOASES is asked to solve a problem that is not a QP;
+    /// [`Error::Casadi`] if CasADi cannot build the solver; and
+    /// [`Error::Solve`] with the solver's statistics if it does not report
+    /// success. No solution is returned on failure.
     pub fn solve(&self, options: &SolveOptions) -> Result<Solution> {
         self.solve_from(options, None)
     }
@@ -642,29 +711,29 @@ impl Opti {
             .clone()
             .unwrap_or_else(|| (ca::SX::from(0.0), 1.0));
         let g = column(&self.g);
-        let max_iter = i64::try_from(options.max_iter)
-            .map_err(|_| Error::Invalid("max_iter exceeds i64::MAX".to_owned()))?;
-        let print_level: i64 = if options.verbose { 5 } else { 0 };
+        options::require(options.solver)?;
+        let mut opts = options.to_casadi()?;
+        if warm.is_some() && options.solver == Solver::Ipopt {
+            opts.insert("ipopt.warm_start_init_point", "yes");
+            opts.insert("ipopt.warm_start_bound_push", WARM_PUSH);
+            opts.insert("ipopt.warm_start_mult_bound_push", WARM_PUSH);
+            opts.insert("ipopt.mu_init", WARM_MU_INIT);
+        }
+        if options.solver == Solver::QpOases && !(ca::is_quadratic(&f, &x) && ca::is_linear(&g, &x))
+        {
+            return Err(Error::Invalid(
+                "qpOASES needs a quadratic objective and linear constraints".to_owned(),
+            ));
+        }
         let solver = ca::catch(|| {
-            let nlp = dict! {"x" => &x, "p" => &p, "f" => &f, "g" => &g};
-            let mut opts = dict! {
-                "error_on_fail" => false,
-                "print_time" => options.verbose,
-                "ipopt.print_level" => print_level,
-                "ipopt.sb" => "yes",
-                "ipopt.max_iter" => max_iter,
-                "ipopt.tol" => options.tol,
-                "ipopt.max_cpu_time" => options.max_cpu_time,
-            };
-            if warm.is_some() {
-                opts.insert("ipopt.warm_start_init_point", "yes");
-                opts.insert("ipopt.warm_start_bound_push", WARM_PUSH);
-                opts.insert("ipopt.warm_start_mult_bound_push", WARM_PUSH);
-                opts.insert("ipopt.mu_init", WARM_MU_INIT);
+            let problem = dict! {"x" => &x, "p" => &p, "f" => &f, "g" => &g};
+            if options.solver == Solver::QpOases {
+                ca::qpsol_with("opti", options.solver.name(), &problem, &opts)
+            } else {
+                ca::nlpsol_with("opti", options.solver.name(), &problem, &opts)
             }
-            ca::nlpsol_with("opti", "ipopt", &nlp, &opts)
         })?;
-        // nlpsol inputs, in order: x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0.
+        // Solver inputs, in order: x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0.
         let zeros = (vec![0.0; self.x.len()], vec![0.0; self.g.len()]);
         let (start, multipliers) = warm.map_or((&self.x0, (&zeros.0, &zeros.1)), |w| {
             (&w.x_values, (&w.lam_x, &w.lam_g))
@@ -687,8 +756,16 @@ impl Opti {
         if !stats.success {
             return Err(Error::Solve(Box::new(stats)));
         }
-        let [x_opt, f_opt, _, lam_x, lam_g, ..] = out.as_slice() else {
-            return Err(Error::Casadi("nlpsol returned too few outputs".to_owned()));
+        // nlpsol outputs x, f, g, lam_x, lam_g; qpsol outputs x, cost, lam_a, lam_x.
+        let outputs = match (options.solver, out.as_slice()) {
+            (Solver::QpOases, [x_opt, f_opt, lam_g, lam_x, ..])
+            | (_, [x_opt, f_opt, _, lam_x, lam_g, ..]) => Some((x_opt, f_opt, lam_x, lam_g)),
+            _ => None,
+        };
+        let Some((x_opt, f_opt, lam_x, lam_g)) = outputs else {
+            return Err(Error::Casadi(
+                "the solver returned too few outputs".to_owned(),
+            ));
         };
         Ok(Solution {
             frame: self.frame_id(),
@@ -704,9 +781,14 @@ impl Opti {
         })
     }
 
+    /// Whether `s` was created in this problem.
+    pub(crate) const fn owns(&self, s: Sym) -> bool {
+        self.frame.owns(s)
+    }
+
     fn check_owned(&self, s: Sym) {
         assert!(
-            self.frame.owns(s),
+            self.owns(s),
             "mercury::Sym from another trace used in this Opti"
         );
     }
@@ -868,6 +950,20 @@ fn check_finite(what: &str, values: &[f64]) -> Result<()> {
     values.iter().find(|v| !v.is_finite()).map_or(Ok(()), |v| {
         Err(Error::Invalid(format!("{what} {v} is not finite")))
     })
+}
+
+fn check_derivative_grid(n: usize, with_respect_to: &[f64]) -> Result<()> {
+    expect_len(
+        || "derivative: grid length".to_owned(),
+        n,
+        with_respect_to.len(),
+    )?;
+    if n < 2 {
+        return Err(Error::Invalid(format!(
+            "derivative: needs at least 2 points, got {n}"
+        )));
+    }
+    check_finite("derivative grid point", with_respect_to)
 }
 
 fn check_not_nan(what: &str, values: &[f64]) -> Result<()> {

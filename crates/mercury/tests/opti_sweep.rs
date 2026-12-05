@@ -142,3 +142,24 @@ fn parametric_sweep_example_matches_the_analytic_speed() {
         );
     }
 }
+
+#[test]
+fn qpoases_sweep_feeds_back_its_multipliers() {
+    // A bounded QP: x* = clamp(k, 0, 2). qpOASES orders its multiplier
+    // outputs differently from nlpsol; the warm start must still work.
+    let mut opti = Opti::new();
+    let k = opti.parameter(0.0).unwrap();
+    let x = opti.variable(Var::new(1.0).bounds(0.0, 2.0)).unwrap();
+    opti.subject_to_le(x, 2.0).unwrap();
+    opti.minimize((x - k) * (x - k));
+    let options = SolveOptions {
+        solver: mercury::opti::Solver::QpOases,
+        ..SolveOptions::default()
+    };
+    let ks = [-1.0, 0.5, 1.5, 3.0];
+    let result = opti.solve_sweep(k, &ks, &options).unwrap();
+    assert!(result.all_converged());
+    for (value, k) in result.values(x).unwrap().iter().zip(ks) {
+        assert_near(value.unwrap(), k.clamp(0.0, 2.0), 1e-9);
+    }
+}

@@ -58,6 +58,9 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   operation, so no pivot is baked into the graph, and a singular input
   evaluates to non-finite values. The lanes agree to rounding, not bit for
   bit.
+- `linalg::eig_symmetric` traces branch-free closed forms for symmetric
+  matrices up to 3x3 and returns `Error` above that; `linalg::eig` (general
+  matrices) is native only and returns `Error` on `Sym`.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because
@@ -187,12 +190,22 @@ frame, so objectives and constraints are ordinary generic `Scalar` code, and
 multiplied by their scale; the solver sees `x / scale`, constraints and
 objectives divided by their scales, and simple variable bounds as
 `lbx`/`ubx`. A frozen variable is a parameter. `solve` stacks the problem
-into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`; it does
-not use CasADi's MX-based `Opti`, so no MX is built; integrators enter as
-call nodes, as in any traced function.
+into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`, or the
+plugin chosen in `SolveOptions` (`qpsol("qpoases")` only after checking the
+problem is a QP, since CasADi builds one from a nonquadratic problem
+without complaint). It does not use CasADi's MX-based `Opti`, so no MX is
+built; integrators enter as call nodes, as in any traced function. An unavailable solver plugin is
+`Error::Invalid` before anything is built.
 
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
+
+Optimal-control transcriptions (`transcription.rs`) are bookkeeping on top
+of an `Opti`: a `Transcription` holds the node grid and the state and control
+`Sym`s it created in that problem, and each method adds its dynamics as
+ordinary constraints built from generic `Scalar` model code. They take the
+`Opti` by `&mut` per call rather than holding it. A method builds every
+defect before adding any, so a failed call leaves the problem unchanged.
 
 ## Threads
 
