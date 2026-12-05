@@ -3,7 +3,7 @@
 //! instantiated with [`Sym`](crate::Sym).
 
 use std::fmt::Debug;
-use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, SubAssign};
 
 use crate::interp::Interpolator;
 use crate::{Function, Result};
@@ -22,9 +22,18 @@ use crate::{Function, Result};
 /// `%` is C's `fmod`: the remainder of truncated division, with the sign of
 /// the dividend, NaN for a zero divisor or infinite dividend, and the dividend
 /// itself for an infinite divisor.
+///
+/// `Scalar` implies nalgebra's arithmetic bounds, so generic model code can
+/// use small fixed-size matrices (`nalgebra::Matrix3<T>`, `Vector3<T>`) with
+/// only `T: Scalar`; see [`linalg`](crate::linalg). Those bounds include
+/// `PartialEq`, which panics on [`Sym`](crate::Sym) because a trace has no
+/// values to compare: compare with [`eq`](crate::eq) instead.
 pub trait Scalar:
     Copy
     + Debug
+    + nalgebra::Scalar
+    + num_traits::Zero
+    + num_traits::One
     + From<f64>
     + Add<Output = Self>
     + Sub<Output = Self>
@@ -37,6 +46,14 @@ pub trait Scalar:
     + Mul<f64, Output = Self>
     + Div<f64, Output = Self>
     + Rem<f64, Output = Self>
+    + AddAssign
+    + SubAssign
+    + MulAssign
+    + DivAssign
+    + AddAssign<f64>
+    + SubAssign<f64>
+    + MulAssign<f64>
+    + DivAssign<f64>
 {
     /// Sine.
     fn sin(self) -> Self;
@@ -143,6 +160,33 @@ pub trait Scalar:
     /// [`Interpolator::eval`](crate::interp::Interpolator::eval).
     #[doc(hidden)]
     fn interpolate(table: &Interpolator, x: &[Self]) -> Self;
+
+    /// Looks up `table` at `x` with `values` in place of its own; the hook
+    /// behind [`Interpolator::eval_with_values`], which checks sizes.
+    #[doc(hidden)]
+    fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self>;
+
+    /// Solves `A X = B`, column-major, `A` square of order `n`: LU with
+    /// partial pivoting for `f64`, CasADi's `solve` as one operation for
+    /// `Sym`. Prefer [`linalg::solve`](crate::linalg::solve).
+    #[doc(hidden)]
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>>;
+
+    /// The determinant of the column-major square `a` of order `n`. Prefer
+    /// [`linalg::det`](crate::linalg::det).
+    #[doc(hidden)]
+    fn det_dense(a: &[Self], n: usize) -> Self;
+
+    /// Eigenvalues (ascending) and eigenvectors (column-major) of the
+    /// symmetric `a` of order `n`. Prefer
+    /// [`linalg::eig_symmetric`](crate::linalg::eig_symmetric).
+    #[doc(hidden)]
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
+
+    /// As [`eig_symmetric_dense`](Self::eig_symmetric_dense) for a general
+    /// matrix. Prefer [`linalg::eig`](crate::linalg::eig).
+    #[doc(hidden)]
+    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
 }
 
 impl Scalar for f64 {
@@ -278,6 +322,21 @@ impl Scalar for f64 {
     }
     fn interpolate(table: &Interpolator, x: &[Self]) -> Self {
         table.eval_native(x)
+    }
+    fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self> {
+        table.eval_native_with(values, x)
+    }
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>> {
+        crate::dense::solve_columns(a, b, n)
+    }
+    fn det_dense(a: &[Self], n: usize) -> Self {
+        crate::dense::determinant(a, n)
+    }
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::symmetric_native(a, n)
+    }
+    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::general_native(a, n)
     }
 }
 
