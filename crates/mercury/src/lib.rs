@@ -47,6 +47,7 @@ mod spacing;
 mod sparsity;
 pub mod spectral;
 mod sym;
+mod table_csv;
 #[cfg(feature = "testing")]
 pub mod testing;
 
