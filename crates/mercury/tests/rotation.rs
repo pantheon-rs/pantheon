@@ -624,3 +624,21 @@ fn scale_independence_and_edge_cases() {
         "{j:?}"
     );
 }
+
+#[test]
+fn helpers_reject_nan() {
+    let nan_quaternion = Quaternion::new(f64::NAN, 0.0, 0.0, 1.0);
+    let identity = Quaternion::new(0.0, 0.0, 0.0, 1.0);
+    let mut nan_matrix = Matrix3::identity();
+    nan_matrix[(0, 1)] = f64::NAN;
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let quaternion = std::panic::catch_unwind(|| same_rotation(&nan_quaternion, &identity, 1.0));
+    let matrix = std::panic::catch_unwind(|| close_m(&nan_matrix, &Matrix3::identity(), 1.0));
+    std::panic::set_hook(quiet);
+    assert!(
+        quaternion.is_err(),
+        "same_rotation accepted a NaN coefficient"
+    );
+    assert!(matrix.is_err(), "close_m accepted a NaN entry");
+}
