@@ -37,6 +37,7 @@ mod lock;
 mod logic;
 mod matrix;
 mod ode;
+pub mod quadrature;
 mod scalar;
 mod sensitivity;
 mod spacing;
