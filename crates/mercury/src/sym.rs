@@ -10,7 +10,7 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, SubAssign};
 
 use casadi as ca;
 use casadi::Matrix as _;
@@ -234,6 +234,58 @@ macro_rules! sym_binop {
 
 sym_binop!(Add add +, Sub sub -, Mul mul *, Div div /);
 
+macro_rules! sym_assign {
+    ($($Trait:ident $method:ident $op:tt),*) => {$(
+        impl $Trait for Sym {
+            fn $method(&mut self, rhs: Self) {
+                *self = *self $op rhs;
+            }
+        }
+        impl $Trait<f64> for Sym {
+            fn $method(&mut self, rhs: f64) {
+                *self = *self $op rhs;
+            }
+        }
+    )*};
+}
+
+sym_assign!(AddAssign add_assign +, SubAssign sub_assign -, MulAssign mul_assign *, DivAssign div_assign /);
+
+/// Exists only because nalgebra's `Scalar` bound requires `PartialEq`;
+/// calling it panics.
+///
+/// A `bool` cannot depend on a value that is unknown while tracing, so
+/// `a == b` on `Sym` could only compare graph nodes and would silently mean
+/// something else than on `f64`. Compare values with [`eq`](crate::eq) and
+/// [`ne`](crate::ne) and branch with [`if_else`](crate::if_else). The
+/// operations nalgebra builds from arithmetic never call it.
+impl PartialEq for Sym {
+    fn eq(&self, _: &Self) -> bool {
+        panic!(
+            "`==` and `!=` on mercury::Sym compare no values: use mercury::eq or \
+             mercury::ne for a 1/0 condition and mercury::if_else to branch"
+        )
+    }
+}
+
+impl num_traits::Zero for Sym {
+    fn zero() -> Self {
+        Self::from(0.0)
+    }
+    /// Whether the node is the constant zero. Never true for an expression
+    /// that only evaluates to zero, so nalgebra merely skips a
+    /// multiplication by a literal zero.
+    fn is_zero(&self) -> bool {
+        self.with(ca::SX::is_zero)
+    }
+}
+
+impl num_traits::One for Sym {
+    fn one() -> Self {
+        Self::from(1.0)
+    }
+}
+
 impl Rem for Sym {
     type Output = Self;
     fn rem(self, rhs: Self) -> Self {
@@ -418,4 +470,45 @@ impl Scalar for Sym {
     fn interpolate(table: &crate::interp::Interpolator, x: &[Self]) -> Self {
         table.eval_dense(x)
     }
+    fn interpolate_values(
+        table: &crate::interp::Interpolator,
+        values: &[Self],
+        x: &[Self],
+    ) -> crate::Result<Self> {
+        table.eval_dense_with(values, x)
+    }
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> crate::Result<Vec<Self>> {
+        if n == 0 {
+            return Ok(Vec::new());
+        }
+        let a = square(a, n);
+        let b = ca::reshape(Self::column(b), order(n), order(b.len() / n));
+        Ok(Self::elements(&ca::solve(a, b)))
+    }
+    fn det_dense(a: &[Self], n: usize) -> Self {
+        if n == 0 {
+            return Self::from(1.0);
+        }
+        push(ca::det(square(a, n)))
+    }
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::symmetric_closed_form(a, n)
+    }
+    fn eig_dense(_: &[Self], _: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
+        Err(crate::Error::Invalid(
+            "eig: traced general eigen-decomposition is not supported; \
+             use linalg::eig_symmetric for symmetric matrices up to 3x3"
+                .to_owned(),
+        ))
+    }
+}
+
+/// A matrix dimension as CasADi's integer type.
+fn order(n: usize) -> i64 {
+    i64::try_from(n).expect("matrix dimension fits in i64")
+}
+
+/// The column-major `n × n` matrix of `a`'s elements.
+fn square(a: &[Sym], n: usize) -> ca::SX {
+    ca::reshape(Sym::column(a), order(n), order(n))
 }

@@ -255,7 +255,7 @@ impl Model for Pendulum {
         let mut state = input[..2].to_vec();
         for i in 0..3 {
             let result = rk45_step(rhs, &state, time(i), dt).unwrap();
-            error = error + result.error;
+            error += result.error;
             state = result.y5;
         }
         out.push(error);

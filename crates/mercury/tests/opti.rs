@@ -64,7 +64,7 @@ fn rosenbrock_n_dimensional_with_lower_bounds() {
     opti.subject_to_lower(&x, 0.0).unwrap();
     let mut objective = Sym::from(0.0);
     for i in 0..n - 1 {
-        objective = objective + rosenbrock(x[i], x[i + 1]);
+        objective += rosenbrock(x[i], x[i + 1]);
     }
     opti.minimize(objective);
     let sol = solve(&opti);

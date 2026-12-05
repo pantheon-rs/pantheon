@@ -98,7 +98,7 @@ pub(crate) fn fornberg<T: Scalar>(x: &[T], x0: T, m: usize) -> Vec<T> {
         let top = i.min(m);
         for j in 0..i {
             let c3 = x[i] - x[j];
-            c2 = c2 * c3;
+            c2 *= c3;
             if j == i - 1 {
                 for k in (0..=top).rev() {
                     let lower = if k > 0 {
