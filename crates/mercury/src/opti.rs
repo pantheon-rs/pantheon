@@ -14,10 +14,15 @@ use casadi as ca;
 use casadi::dict;
 
 mod options;
+mod scaling;
 mod sweep;
 
 pub use options::{
     IpoptOptions, LinearSolver, MuStrategy, SnoptOptions, SolveOptions, Solver, solver_available,
+};
+pub use scaling::{
+    ConstraintScaling, ObjectiveScaling, ScalingIssue, ScalingKind, ScalingLevel, ScalingOptions,
+    ScalingReport, ScalingSummary, VariableScaling,
 };
 pub use sweep::SweepResult;
 
@@ -278,6 +283,11 @@ pub struct Opti {
     g: Vec<ca::SX>,
     lbg: Vec<f64>,
     ubg: Vec<f64>,
+    g_scale: Vec<f64>,
+    /// One record per decision-variable block, for scaling analysis.
+    blocks: Vec<scaling::VariableBlock>,
+    /// Whether the objective's scale was given by the caller.
+    objective_scale_supplied: bool,
     /// Solver objective (signed and scaled), with the factor that maps it
     /// back to the user's objective.
     objective: Option<(ca::SX, f64)>,
@@ -329,6 +339,9 @@ impl Opti {
             g: Vec::new(),
             lbg: Vec::new(),
             ubg: Vec::new(),
+            g_scale: Vec::new(),
+            blocks: Vec::new(),
+            objective_scale_supplied: false,
             objective: None,
             categories: BTreeMap::new(),
             _lock: lock,
@@ -359,11 +372,17 @@ impl Opti {
         let lower = lower.unwrap_or(f64::NEG_INFINITY);
         let upper = upper.unwrap_or(f64::INFINITY);
         check_bounds("variable", lower, upper)?;
+        let user_scale = scale.is_some();
         let scale = match scale {
             Some(s) => positive_scale("variable", s)?,
             None => default_scale(&init, lower, upper),
         };
         let frozen = freeze || self.frozen_categories.contains(&category);
+        if !frozen {
+            self.blocks.push(scaling::VariableBlock::new(
+                &init, &category, scale, user_scale, lower, upper,
+            ));
+        }
         let syms = if frozen {
             if let Some(v) = init.iter().find(|v| **v < lower || **v > upper) {
                 return Err(Error::Invalid(format!(
@@ -559,6 +578,7 @@ impl Opti {
         self.g.push(node / scale);
         self.lbg.push(lower / scale);
         self.ubg.push(upper / scale);
+        self.g_scale.push(scale);
         Ok(())
     }
 
@@ -619,7 +639,7 @@ impl Opti {
     /// # Panics
     /// If `objective` belongs to another trace.
     pub fn minimize(&mut self, objective: impl Into<Sym>) {
-        self.set_objective(objective.into(), 1.0);
+        self.set_objective(objective.into(), 1.0, false);
     }
 
     /// Maximizes `objective`, replacing any earlier objective.
@@ -627,7 +647,7 @@ impl Opti {
     /// # Panics
     /// If `objective` belongs to another trace.
     pub fn maximize(&mut self, objective: impl Into<Sym>) {
-        self.set_objective(objective.into(), -1.0);
+        self.set_objective(objective.into(), -1.0, false);
     }
 
     /// Minimizes `objective`; the solver sees `objective / scale`.
@@ -636,7 +656,7 @@ impl Opti {
     /// [`Error::Invalid`] if `scale` is not positive and finite.
     pub fn minimize_scaled(&mut self, objective: impl Into<Sym>, scale: f64) -> Result<()> {
         let scale = positive_scale("objective", scale)?;
-        self.set_objective(objective.into(), scale);
+        self.set_objective(objective.into(), scale, true);
         Ok(())
     }
 
@@ -646,15 +666,16 @@ impl Opti {
     /// [`Error::Invalid`] if `scale` is not positive and finite.
     pub fn maximize_scaled(&mut self, objective: impl Into<Sym>, scale: f64) -> Result<()> {
         let scale = positive_scale("objective", scale)?;
-        self.set_objective(objective.into(), -scale);
+        self.set_objective(objective.into(), -scale, true);
         Ok(())
     }
 
     /// `factor` is the sign times the scale: the solver minimizes
     /// `objective / factor`.
-    fn set_objective(&mut self, objective: Sym, factor: f64) {
+    fn set_objective(&mut self, objective: Sym, factor: f64, scale_supplied: bool) {
         self.check_owned(objective);
         self.objective = Some((objective.node() / factor, factor));
+        self.objective_scale_supplied = scale_supplied;
     }
 
     /// All symbols created in `category`, in creation order (empty if none).
