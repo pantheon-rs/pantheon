@@ -127,6 +127,14 @@ solves `M y' = f` the same way as a semi-explicit DAE on IDAS; structurally
 zero rows of `M` mark algebraic states. CasADi cannot generate C for
 integrators, so such functions run on the VM only.
 
+`Function::implicit` wraps CasADi's Newton rootfinder the same way: the
+solution `x` of `G(…, x, …) = 0` becomes a function of `G`'s other inputs
+that composes as a call node and differentiates by the implicit function
+theorem. The rootfinder sees `G` with its residual set to `+∞` wherever the
+residual or its Jacobian is not finite, and solves with sparse LU, because
+CasADi's convergence tests drop NaN; a failed solve is an error, never a
+returned iterate.
+
 `Function::save` and `to_bytes` write CasADi's serialization behind a
 `mercury-function-v1` header with its length and FNV-1a checksum, so a
 truncated or altered file is rejected before CasADi parses it. Loading

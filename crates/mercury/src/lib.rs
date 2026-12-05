@@ -32,6 +32,7 @@ mod error;
 mod finite_difference;
 mod function;
 mod graph;
+mod implicit;
 mod integrate_discrete;
 pub mod integrator;
 pub mod interp;
@@ -72,6 +73,7 @@ pub use finite_difference::{
     forward_difference, integration_defects,
 };
 pub use function::{AdMode, Function, Parallelization};
+pub use implicit::ImplicitOptions;
 pub use integrate_discrete::{
     CurvatureMethod, DiscreteMethod, Endpoints, integrate_discrete_intervals,
     integrate_discrete_squared_curvature,
