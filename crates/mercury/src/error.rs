@@ -26,9 +26,10 @@ pub enum Error {
     Compile(String),
     /// Reading or writing a file failed; the message names the file.
     Io(String),
-    /// A numerical integration stopped before its end time.
+    /// A numerical integration stopped before it was done.
     Integration {
-        /// The time the last accepted step reached.
+        /// Where it stopped: the time the last accepted step reached, or
+        /// for a definite integral the abscissa concerned.
         t: f64,
         /// Why it stopped.
         reason: String,
