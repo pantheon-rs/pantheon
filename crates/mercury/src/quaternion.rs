@@ -116,14 +116,22 @@ impl<T: Scalar> Quaternion<T> {
     /// nonzero finite quaternion; NaN for zero.
     pub fn inverse(&self) -> Self {
         let (unit, m) = self.balanced();
-        unit.conjugate().scale(T::one() / (unit.squared_norm() * m))
+        unit.conjugate()
+            .scale(T::one() / unit.squared_norm())
+            .divided(m)
+    }
+
+    /// Every coefficient divided by `d`. Dividing, rather than scaling by
+    /// `1 / d`, keeps the result in range when `1 / d` alone is not.
+    fn divided(&self, d: T) -> Self {
+        Self::new(self.w / d, self.x / d, self.y / d, self.z / d)
     }
 
     /// This quaternion divided by its largest absolute coefficient `m`,
     /// and `m`. Every quantity computed from the result is homogeneous in
     /// the coefficients, so `m` cancels from values and derivatives alike;
-    /// it only keeps squares in range. Zero is floored to the smallest
-    /// normal `f64`, so zero stays zero.
+    /// it only keeps squares in range, subnormal coefficients included.
+    /// Zero is floored to the smallest positive `f64`, so zero stays zero.
     fn balanced(&self) -> (Self, T) {
         let m = self
             .w
@@ -131,8 +139,8 @@ impl<T: Scalar> Quaternion<T> {
             .max(self.x.abs())
             .max(self.y.abs())
             .max(self.z.abs())
-            .max(T::from(f64::MIN_POSITIVE));
-        (self.scale(T::one() / m), m)
+            .max(T::from(f64::from_bits(1)));
+        (self.divided(m), m)
     }
 
     /// `v` rotated by this unit quaternion, `q v q*`, as

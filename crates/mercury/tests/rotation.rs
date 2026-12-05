@@ -598,9 +598,26 @@ fn scale_independence_and_edge_cases() {
     let small = Quaternion::new(0.0, 3e-200, 0.0, 4e-200);
     close(small.norm(), 5e-200, 1e-214);
     assert_eq!(Quaternion::new(0.0, 0.0, 0.0, 0.0).norm(), 0.0);
+    // Inverses at the ends of the range, native and traced: (a, a, 0, 0)
+    // inverts to (1, -1, 0, 0) / 2a and (a, 0, 0, 0) to (1 / a, 0, 0, 0).
+    let inverse = Function::trace("inv", &[("q", 4)], &["i"], |x| {
+        vec![q(&x[0]).inverse().coeffs().as_slice().to_vec()]
+    })
+    .unwrap();
+    for (input, want) in [
+        ([1e308, 1e308, 0.0, 0.0], [5e-309, -5e-309, 0.0, 0.0]),
+        ([1e-308, 0.0, 0.0, 0.0], [1e308, 0.0, 0.0, 0.0]),
+    ] {
+        let traced = inverse.eval(&[&input]).unwrap()[0].as_slice().to_vec();
+        for got in [q(&input).inverse().coeffs().as_slice().to_vec(), traced] {
+            for (g, w) in got.iter().zip(want) {
+                assert!((g - w).abs() <= 1e-15 * w.abs(), "{input:?}: {got:?}");
+            }
+        }
+    }
     // The rotation vector depends only on |u| / w, at any scale.
     let want = Vector3::new(FRAC_PI_2, 0.0, 0.0);
-    for s in [1.0, 1e-7, 1e-200, 1e200, -3.0] {
+    for s in [1.0, 1e-7, 1e-200, 1e200, -3.0, f64::from_bits(1), 1e-310] {
         let v = Quaternion::new(s, s, 0.0, 0.0).to_rotation_vector();
         assert!((v - want).err() < 1e-15, "scale {s}: {v}");
     }
