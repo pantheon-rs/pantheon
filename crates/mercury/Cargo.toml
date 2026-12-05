@@ -16,6 +16,7 @@ publish = false
 # Pinned to the revision that the prebuilt libraries in nix/casadi.nix were
 # built from; casadi-sys locates them through CASADI_DIR.
 casadi = { version = "=3.8.2", git = "https://github.com/casadi/casadi", rev = "222724af353a5b8770b83b0b31824fcc874717f7" }
+faer = { version = "0.24", default-features = false, features = ["std"] }
 libloading = "0.8"
 # Small fixed-size vectors and matrices over `Scalar` (`SMatrix<T, R, C>`).
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }

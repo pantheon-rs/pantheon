@@ -37,6 +37,7 @@ pub mod integrator;
 pub mod interp;
 pub mod ivp;
 pub mod linalg;
+pub mod linsolve;
 mod lock;
 mod logic;
 mod matrix;

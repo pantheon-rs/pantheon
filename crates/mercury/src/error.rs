@@ -39,10 +39,20 @@ pub enum Error {
     /// A root solve ran out of budget or every stage gave up; the report
     /// holds the best iterate and each stage's outcome.
     NoConvergence(Box<crate::root::RootReport>),
+    /// An iterative solver stopped before reaching its tolerance.
+    NotConverged {
+        /// The solver, e.g. `"GMRES"`.
+        what: String,
+        /// Iterations run.
+        iterations: usize,
+        /// The relative residual `|b - A x| / |b|` reached.
+        residual: f64,
+    },
 }
 
-// `Integration::t` is always a time a step reached and a `RootReport` holds
-// only finite iterates and norms, so neither is NaN and the derived
+// `Integration::t` is always a time a step reached, a `RootReport` holds
+// only finite iterates and norms, and `NotConverged::residual` is a finite
+// norm ratio, so none is NaN and the derived
 // equality is reflexive.
 impl Eq for Error {}
 
@@ -69,6 +79,14 @@ impl fmt::Display for Error {
                 write!(f, "integration stopped at t = {t}: {reason}")
             }
             Self::NoConvergence(report) => write!(f, "root solve did not converge: {report}"),
+            Self::NotConverged {
+                what,
+                iterations,
+                residual,
+            } => write!(
+                f,
+                "{what} did not converge in {iterations} iterations (relative residual {residual:e})"
+            ),
         }
     }
 }
