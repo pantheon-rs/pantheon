@@ -38,6 +38,29 @@ Each primitive has a single generic implementation. `mercury::testing`
 its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
 every operation, including NaN, ±0 and ±∞.
 
+## Fixed-size vectors and matrices (`linalg.rs`)
+
+Model code uses nalgebra's statically sized types (`Vector3<T>`,
+`Matrix3<T>`, `SMatrix<T, R, C>`) with `T: Scalar`. `Scalar` implies
+nalgebra's arithmetic bounds, so everything nalgebra builds from arithmetic
+works on both lanes, and runs the same operations in the same order: `f64`
+and traced results agree bit for bit. The `f64` lane stays on the stack;
+`cargo bench -p mercury --bench linalg_f64` counts its allocations.
+
+- `Sym` never implements nalgebra's `RealField` or `ComplexField`. Their
+  algorithms (`norm`, `lu`, `try_inverse`, ...) compare values to pivot or
+  branch, and a branch taken while tracing would be baked into the graph.
+  They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
+  `inner`, written once over `Scalar`.
+- nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
+  compare values that do not exist while tracing. Model code compares with
+  `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because
+  generic code writes `T == T` without knowing `T`; the panic fires on the
+  first trace instead.
+- Matrices are column-major, like `Function` arguments and `Matrix`, so a
+  matrix crosses the boundary as `as_slice()` and comes back through
+  `linalg::from_column_major` or `Matrix::to_smatrix`.
+
 ## Tracing (`sym.rs`)
 
 `Function::trace` opens a per-thread **frame** that owns the SX nodes created
@@ -171,6 +194,8 @@ misusing a `Sym`, or indexing out of range.
   `nix/casadi.nix` through `CASADI_DIR`. Mercury re-exports `casadi` as an
   escape hatch.
 - `libloading`: loads compiled functions.
+- `nalgebra` (without default features) and `num-traits`: the fixed-size
+  matrix types and the `Zero`/`One` traits their arithmetic needs.
 
 ## Design rules
 

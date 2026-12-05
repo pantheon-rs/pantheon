@@ -514,7 +514,7 @@ fn linear_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
     for j in 0..n - 1 {
         let in_cell = step[j] - step[j + 1];
         let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
-        weights[j] = weights[j] + if_else(in_cell, one - t, zero);
+        weights[j] += if_else(in_cell, one - t, zero);
         weights[j + 1] = if_else(in_cell, t, zero);
     }
     weights
@@ -573,7 +573,7 @@ fn hermite_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
     for j in 0..n - 1 {
         let in_cell = step[j] - step[j + 1];
         for (k, term) in hermite_terms(grid, j, q) {
-            weights[k] = weights[k] + if_else(in_cell, term, zero);
+            weights[k] += if_else(in_cell, term, zero);
         }
     }
     weights
@@ -630,11 +630,11 @@ fn bspline_weights<T: Scalar>(knots: &[f64], q: T) -> Vec<T> {
                 let mut b = zero;
                 let left = knots[i + p] - knots[i];
                 if left > 0.0 {
-                    b = b + (q - knots[i]) / left * basis[i];
+                    b += (q - knots[i]) / left * basis[i];
                 }
                 let right = knots[i + p + 1] - knots[i + 1];
                 if right > 0.0 {
-                    b = b + (T::from(knots[i + p + 1]) - q) / right * basis[i + 1];
+                    b += (T::from(knots[i + p + 1]) - q) / right * basis[i + 1];
                 }
                 b
             })
