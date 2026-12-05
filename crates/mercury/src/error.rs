@@ -36,10 +36,14 @@ pub enum Error {
         /// Why it stopped.
         reason: String,
     },
+    /// A root solve ran out of budget or every stage gave up; the report
+    /// holds the best iterate and each stage's outcome.
+    NoConvergence(Box<crate::root::RootReport>),
 }
 
-// `Integration::t` is always a time a step reached, so never NaN, and the
-// derived equality is reflexive.
+// `Integration::t` is always a time a step reached and a `RootReport` holds
+// only finite iterates and norms, so neither is NaN and the derived
+// equality is reflexive.
 impl Eq for Error {}
 
 impl fmt::Display for Error {
@@ -64,6 +68,7 @@ impl fmt::Display for Error {
             Self::Integration { t, reason } => {
                 write!(f, "integration stopped at t = {t}: {reason}")
             }
+            Self::NoConvergence(report) => write!(f, "root solve did not converge: {report}"),
         }
     }
 }
