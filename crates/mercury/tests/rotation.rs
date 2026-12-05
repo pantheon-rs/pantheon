@@ -8,7 +8,7 @@
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
-use mercury::linalg::{Matrix2, Matrix3, Vector3, Vector4};
+use mercury::linalg::{Matrix2, Matrix3, SMatrix, Vector3, Vector4};
 use mercury::quaternion::{Quaternion, slerp};
 use mercury::rotation::{
     Axis, is_valid_rotation_matrix, rotation_matrix_2d, rotation_matrix_3d,
@@ -21,14 +21,32 @@ fn close(a: f64, b: f64, tol: f64) {
     assert!((a - b).abs() <= tol, "{a} vs {b} (tol {tol})");
 }
 
+/// The largest absolute element, infinite if any is NaN (nalgebra's
+/// `amax` skips NaN).
+trait MaxError {
+    fn err(&self) -> f64;
+}
+
+impl<const R: usize, const C: usize> MaxError for SMatrix<f64, R, C> {
+    fn err(&self) -> f64 {
+        self.iter().fold(0.0, |e, x| {
+            if x.is_nan() {
+                f64::INFINITY
+            } else {
+                e.max(x.abs())
+            }
+        })
+    }
+}
+
 fn close_m(a: &Matrix3<f64>, b: &Matrix3<f64>, tol: f64) {
-    assert!((a - b).amax() <= tol, "{a} vs {b} (tol {tol})");
+    assert!((a - b).err() <= tol, "{a} vs {b} (tol {tol})");
 }
 
 /// Whether `a` and `b` are the same rotation: equal up to sign.
 fn same_rotation(a: &Quaternion<f64>, b: &Quaternion<f64>, tol: f64) {
     let (a, b) = (a.coeffs(), b.coeffs());
-    let err = (a - b).amax().min((a + b).amax());
+    let err = (a - b).err().min((a + b).err());
     assert!(err <= tol, "{a} vs ±{b} (err {err:e}, tol {tol})");
 }
 
@@ -72,7 +90,7 @@ fn principal_rotations_match_metis() {
     assert_eq!(rotation_matrix_3d(Axis::Z, theta)[(0, 0)], theta.cos());
     // Right-handed: each axis turns the next into the one after.
     let turn = |axis, from: Vector3<f64>, to: Vector3<f64>| {
-        assert!((rotation_matrix_3d(axis, FRAC_PI_2) * from - to).amax() < 1e-15);
+        assert!((rotation_matrix_3d(axis, FRAC_PI_2) * from - to).err() < 1e-15);
     };
     turn(Axis::X, Vector3::y(), Vector3::z());
     turn(Axis::Y, Vector3::z(), Vector3::x());
@@ -186,7 +204,7 @@ fn algebra_matches_metis() {
     let b = Quaternion::new(0.5, -1.5, 2.0, 0.25);
     let one = b * b.inverse();
     close(
-        (one.coeffs() - Vector4::new(1.0, 0.0, 0.0, 0.0)).amax(),
+        (one.coeffs() - Vector4::new(1.0, 0.0, 0.0, 0.0)).err(),
         0.0,
         1e-15,
     );
@@ -197,7 +215,7 @@ fn rotation_matches_metis() {
     let yaw = FRAC_PI_2;
     let q = Quaternion::from_euler(0.0, 0.0, yaw);
     let v = q.rotate(&Vector3::x());
-    assert!((v - Vector3::y()).amax() < 1e-15);
+    assert!((v - Vector3::y()).err() < 1e-15);
     same_rotation(&Quaternion::from_axis_angle(&Vector3::z(), yaw), &q, 1e-15);
     same_rotation(
         &Quaternion::from_rotation_vector(&(Vector3::z() * yaw)),
@@ -223,9 +241,9 @@ fn rotate_agrees_with_matrix_and_composes() {
         let b = Quaternion::from_euler(r2, p2, y2);
         let m = rotation_matrix_from_euler_angles(r, p, y);
         close_m(&a.to_rotation_matrix(), &m, 1e-15);
-        assert!((a.rotate(&v) - m * v).amax() < 1e-14);
-        assert!(((a * b).rotate(&v) - a.rotate(&b.rotate(&v))).amax() < 1e-14);
-        assert!((a.conjugate().rotate(&a.rotate(&v)) - v).amax() < 1e-14);
+        assert!((a.rotate(&v) - m * v).err() < 1e-14);
+        assert!(((a * b).rotate(&v) - a.rotate(&b.rotate(&v))).err() < 1e-14);
+        assert!((a.conjugate().rotate(&a.rotate(&v)) - v).err() < 1e-14);
         // Length is preserved.
         close(a.rotate(&v).norm(), v.norm(), 1e-14);
     }
@@ -349,13 +367,13 @@ fn rotation_vectors_are_exact_near_zero() {
             0.0,
         );
         same_rotation(&q, &want, 4e-16);
-        assert!((q.to_rotation_vector() - v).amax() <= 1e-16 * scale.max(1.0) * 4.0);
+        assert!((q.to_rotation_vector() - v).err() <= 1e-16 * scale.max(1.0) * 4.0);
         // Either sign gives the same rotation vector.
-        assert!(((-q).to_rotation_vector() - v).amax() <= 1e-16 * scale.max(1.0) * 4.0);
+        assert!(((-q).to_rotation_vector() - v).err() <= 1e-16 * scale.max(1.0) * 4.0);
     }
     // Scale does not matter for the inverse map.
     let p = Quaternion::from_rotation_vector(&Vector3::new(0.1, 0.2, -0.3));
-    assert!((p.scale(3.0).to_rotation_vector() - Vector3::new(0.1, 0.2, -0.3)).amax() < 1e-15);
+    assert!((p.scale(3.0).to_rotation_vector() - Vector3::new(0.1, 0.2, -0.3)).err() < 1e-15);
     // Derivatives at zero: dq/dv = [0; I/2] and dv/dq = [0, 2I].
     let f = Function::trace("f", &[("v", 3)], &["q"], |x| {
         vec![
@@ -567,5 +585,42 @@ fn traced_rotation_of_sym_inputs_matches_native() {
     let (e, v) = ([0.3, -0.2, 1.4], [1.0, 2.0, -0.5]);
     let got = f.eval(&[&e, &v]).unwrap()[0].clone();
     let want = Quaternion::from_euler(e[0], e[1], e[2]).rotate(&Vector3::from(v));
-    assert!((Vector3::from_column_slice(got.as_slice()) - want).amax() < 1e-15);
+    assert!((Vector3::from_column_slice(got.as_slice()) - want).err() < 1e-15);
+}
+
+#[test]
+fn scale_independence_and_edge_cases() {
+    // Norm, normalization and inverse do not overflow or underflow.
+    let big = Quaternion::new(1e200, 0.0, 0.0, 0.0);
+    assert_eq!(big.norm(), 1e200);
+    assert_eq!(big.normalized(), Quaternion::identity());
+    assert_eq!(big.inverse().w, 1e-200);
+    let small = Quaternion::new(0.0, 3e-200, 0.0, 4e-200);
+    close(small.norm(), 5e-200, 1e-214);
+    assert_eq!(Quaternion::new(0.0, 0.0, 0.0, 0.0).norm(), 0.0);
+    // The rotation vector depends only on |u| / w, at any scale.
+    let want = Vector3::new(FRAC_PI_2, 0.0, 0.0);
+    for s in [1.0, 1e-7, 1e-200, 1e200, -3.0] {
+        let v = Quaternion::new(s, s, 0.0, 0.0).to_rotation_vector();
+        assert!((v - want).err() < 1e-15, "scale {s}: {v}");
+    }
+    let tiny_angle = Quaternion::new(1e-150, 1e-160, 0.0, 0.0).to_rotation_vector();
+    close(tiny_angle[0], 2e-10, 1e-25);
+    // A reflection fails whatever the tolerance.
+    let reflection = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, -1.0));
+    assert!(!is_valid_rotation_matrix(&reflection, 3.0));
+    // Slerp's derivative where the endpoints meet: slerp(1, q(δ), 0.3) is
+    // the rotation by 0.3 δ, so dz/dδ = 0.15 and the rest are 0.
+    let f = Function::trace("s", &[("d", 1)], &["q"], |x| {
+        let end = Quaternion::from_euler(Sym::from(0.0), Sym::from(0.0), x[0][0]);
+        let s = slerp(&Quaternion::identity(), &end, Sym::from(0.3));
+        vec![s.coeffs().as_slice().to_vec()]
+    })
+    .unwrap();
+    let j = f.jacobian(0, 0).unwrap().eval(&[&[0.0]]).unwrap()[0].clone();
+    assert!(
+        (Vector4::from_column_slice(j.as_slice()) - Vector4::new(0.0, 0.0, 0.0, 0.15)).err()
+            < 1e-15,
+        "{j:?}"
+    );
 }

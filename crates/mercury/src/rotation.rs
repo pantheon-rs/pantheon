@@ -69,13 +69,14 @@ pub fn rotation_matrix_from_euler_angles<T: Scalar>(roll: T, pitch: T, yaw: T) -
     )
 }
 
-/// Whether `m` is a rotation: orthogonal, `‖mᵀm - I‖_F < tol`, with
-/// determinant within `tol` of 1. Non-finite entries are not.
+/// Whether `m` is a rotation: orthogonal, `‖mᵀm - I‖_F < tol`, with a
+/// positive determinant within `tol` of 1. Reflections never are, whatever
+/// the tolerance, and neither are non-finite entries.
 ///
 /// Numeric only: a traced matrix has no values to judge. Check a traced
 /// model's matrices after evaluating them.
 pub fn is_valid_rotation_matrix<const N: usize>(m: &SMatrix<f64, N, N>, tol: f64) -> bool {
     let orthogonality = (m.transpose() * m - SMatrix::<f64, N, N>::identity()).norm();
     let determinant = Lu::new(m.as_slice().to_vec(), N).map_or(0.0, |lu| lu.determinant());
-    orthogonality < tol && (determinant - 1.0).abs() < tol
+    orthogonality < tol && determinant > 0.0 && (determinant - 1.0).abs() < tol
 }

@@ -99,20 +99,40 @@ impl<T: Scalar> Quaternion<T> {
         self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z
     }
 
-    /// The Euclidean norm of the coefficients.
+    /// The Euclidean norm of the coefficients, scaled so it neither
+    /// overflows nor underflows for any finite quaternion.
     pub fn norm(&self) -> T {
-        self.squared_norm().sqrt()
+        let (unit, m) = self.balanced();
+        unit.squared_norm().sqrt() * m
     }
 
     /// This quaternion divided by its norm; NaN for zero.
     pub fn normalized(&self) -> Self {
-        self.scale(T::one() / self.norm())
+        let (unit, _) = self.balanced();
+        unit.scale(T::one() / unit.squared_norm().sqrt())
     }
 
     /// The multiplicative inverse, `conjugate / squared_norm`, for any
-    /// nonzero quaternion; NaN for zero.
+    /// nonzero finite quaternion; NaN for zero.
     pub fn inverse(&self) -> Self {
-        self.conjugate().scale(T::one() / self.squared_norm())
+        let (unit, m) = self.balanced();
+        unit.conjugate().scale(T::one() / (unit.squared_norm() * m))
+    }
+
+    /// This quaternion divided by its largest absolute coefficient `m`,
+    /// and `m`. Every quantity computed from the result is homogeneous in
+    /// the coefficients, so `m` cancels from values and derivatives alike;
+    /// it only keeps squares in range. Zero is floored to the smallest
+    /// normal `f64`, so zero stays zero.
+    fn balanced(&self) -> (Self, T) {
+        let m = self
+            .w
+            .abs()
+            .max(self.x.abs())
+            .max(self.y.abs())
+            .max(self.z.abs())
+            .max(T::from(f64::MIN_POSITIVE));
+        (self.scale(T::one() / m), m)
     }
 
     /// `v` rotated by this unit quaternion, `q v q*`, as
@@ -207,7 +227,7 @@ impl<T: Scalar> Quaternion<T> {
     }
 
     /// Z-Y-X Euler angles `(roll, pitch, yaw)` of this unit quaternion, with
-    /// roll and yaw in `(-π, π]` and pitch in `[-π/2, π/2]`.
+    /// roll and yaw in `[-π, π]` and pitch in `[-π/2, π/2]`.
     ///
     /// Pitch is `atan2(sin, cos)` of its sine and cosine, both read from the
     /// rotation matrix, so it stays accurate next to ±π/2 where `asin`
@@ -262,16 +282,21 @@ impl<T: Scalar> Quaternion<T> {
 
     /// The rotation vector: the axis scaled by the angle, in `[0, π]`.
     ///
-    /// Valid for any nonzero quaternion, not only unit ones: the angle is
-    /// `2 atan2(|u|, w)` of the vector part `u`, on the side with `w >= 0`.
-    /// Small angles use the Taylor series, so the value and its derivatives
-    /// are exact at the identity.
+    /// Valid for any nonzero finite quaternion, not only unit ones: the
+    /// angle is `2 atan2(|u|, w)` of the vector part `u`, on the side with
+    /// `w >= 0`, and depends only on the ratio `|u| / w`. Small angles use
+    /// the Taylor series, so the value and its derivatives are exact at the
+    /// identity.
     pub fn to_rotation_vector(&self) -> Vector3<T> {
-        let side = if_else(lt(self.w, T::zero()), -T::one(), T::one());
-        let (w, u) = (self.w * side, self.vector() * side);
+        let (q, _) = self.balanced();
+        let side = if_else(lt(q.w, T::zero()), -T::one(), T::one());
+        let (w, u) = (q.w * side, q.vector() * side);
         let n_squared = u.dot(&u);
+        // With the largest coefficient at 1, either w is 1 or |u| >= 1, so
+        // outside the series n_squared >= SMALL_ANGLE_SQUARED and the floor
+        // below never binds.
+        let small = lt(n_squared, w * w * SMALL_ANGLE_SQUARED);
         let n = n_squared.max(T::from(SMALL_ANGLE_SQUARED)).sqrt();
-        let small = lt(n_squared, T::from(SMALL_ANGLE_SQUARED));
         let factor = if_else(
             small,
             one_minus(n_squared / (w * w), 3.0) * 2.0 / w,
