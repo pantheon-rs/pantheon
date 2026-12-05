@@ -42,6 +42,8 @@ mod matrix;
 mod ode;
 pub mod quad;
 pub mod quadrature;
+pub mod quaternion;
+pub mod rotation;
 mod scalar;
 mod sensitivity;
 mod spacing;

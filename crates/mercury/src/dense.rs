@@ -51,6 +51,31 @@ impl Lu {
         })
     }
 
+    /// The determinant of `A`: the product of `U`'s diagonal, negated for
+    /// an odd permutation.
+    pub(crate) fn determinant(&self) -> f64 {
+        let n = self.n;
+        let diagonal: f64 = (0..n).map(|i| self.factors[i * n + i]).product();
+        // A permutation's parity is that of n minus its cycle count.
+        let mut seen = vec![false; n];
+        let mut cycles = 0;
+        for start in 0..n {
+            if !seen[start] {
+                cycles += 1;
+                let mut i = start;
+                while !seen[i] {
+                    seen[i] = true;
+                    i = self.perm[i];
+                }
+            }
+        }
+        if (n - cycles).is_multiple_of(2) {
+            diagonal
+        } else {
+            -diagonal
+        }
+    }
+
     /// Solves `A x = b`; `None` if the result is not finite.
     pub(crate) fn solve(&self, b: &[f64]) -> Option<Vec<f64>> {
         let n = self.n;
