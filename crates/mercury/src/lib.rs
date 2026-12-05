@@ -33,6 +33,7 @@ mod graph;
 mod integrate_discrete;
 pub mod integrator;
 pub mod interp;
+pub mod ivp;
 mod lock;
 mod logic;
 mod matrix;
