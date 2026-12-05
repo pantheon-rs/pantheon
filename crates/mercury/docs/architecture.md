@@ -152,6 +152,11 @@ Structural diagnostics (`diagnostics.rs`) work on patterns alone, in plain
 Rust: a maximum matching gives the structural rank, and the variables a
 `StructuralReport` calls deficient are the Dulmage–Mendelsohn
 underdetermined part, not whole connected components.
+`transforms.rs` builds on the same matching: `block_triangularize` needs a
+perfect one (otherwise `Error::Invalid`) and returns blocks in solve order,
+and `alias_eliminate` substitutes constant-coefficient linear rows in SX
+and returns the reduced system with a function that reconstructs the full
+variable vector.
 
 ## Evaluation paths
 
