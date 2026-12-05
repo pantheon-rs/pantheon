@@ -151,9 +151,12 @@ frame, so objectives and constraints are ordinary generic `Scalar` code, and
 multiplied by their scale; the solver sees `x / scale`, constraints and
 objectives divided by their scales, and simple variable bounds as
 `lbx`/`ubx`. A frozen variable is a parameter. `solve` stacks the problem
-into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`; it does
-not use CasADi's MX-based `Opti`, so no MX is built; integrators enter as
-call nodes, as in any traced function.
+into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`, or the
+plugin chosen in `SolveOptions` (`qpsol("qpoases")` only after checking the
+problem is a QP, since CasADi builds one from a nonquadratic problem
+without complaint). It does not use CasADi's MX-based `Opti`, so no MX is
+built; integrators enter as call nodes, as in any traced function. An unavailable solver plugin is
+`Error::Invalid` before anything is built.
 
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
