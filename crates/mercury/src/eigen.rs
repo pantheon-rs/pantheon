@@ -93,15 +93,27 @@ fn finite(a: &[f64], what: &str) -> Result<()> {
 }
 
 /// The `f64` lane of [`eig_symmetric`].
-pub(crate) fn symmetric_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
+/// The boundary checks of [`eig_symmetric`]: finite and symmetric to
+/// within `1e-12 · max|A|`.
+fn check_symmetric(a: &[f64], n: usize) -> Result<()> {
     finite(a, "eig_symmetric")?;
-    let m = DMatrix::from_column_slice(n, n, a);
     let scale = a.iter().fold(0.0_f64, |s, x| s.max(x.abs()));
-    if (&m - m.transpose()).amax() > 1e-12 * scale {
-        return Err(Error::Invalid(
-            "eig_symmetric: the matrix is not symmetric".to_owned(),
-        ));
+    for c in 0..n {
+        for r in c + 1..n {
+            if (a[c * n + r] - a[r * n + c]).abs() > 1e-12 * scale {
+                return Err(Error::Invalid(
+                    "eig_symmetric: the matrix is not symmetric".to_owned(),
+                ));
+            }
+        }
     }
+    Ok(())
+}
+
+/// The `f64` lane of [`eig_symmetric`].
+pub(crate) fn symmetric_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
+    check_symmetric(a, n)?;
+    let m = DMatrix::from_column_slice(n, n, a);
     if n == 0 {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -121,11 +133,17 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
         return Ok((Vec::new(), Vec::new()));
     }
     let matrix = DMatrix::from_column_slice(n, n, a);
+    // Tolerances relative to the matrix's own scale, so that a uniformly
+    // scaled matrix gets the same answer.
+    let scale = matrix.amax();
+    if scale == 0.0 {
+        return Ok((
+            vec![0.0; n],
+            DMatrix::<f64>::identity(n, n).as_slice().to_vec(),
+        ));
+    }
     let complex = matrix.complex_eigenvalues();
-    if let Some(z) = complex
-        .iter()
-        .find(|z| z.im.abs() > 1e-10 * z.re.abs().max(1.0))
-    {
+    if let Some(z) = complex.iter().find(|z| z.im.abs() > 1e-10 * scale) {
         return Err(Error::Invalid(format!(
             "eig: complex eigenvalue {} {:+}i is not supported",
             z.re, z.im
@@ -133,7 +151,6 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
     }
     let mut values: Vec<f64> = complex.iter().map(|z| z.re).collect();
     values.sort_by(f64::total_cmp);
-    let scale = values.iter().fold(1.0_f64, |s, v| s.max(v.abs()));
     let cluster = 1e-8 * scale;
     let mut vectors = Vec::with_capacity(n * n);
     let mut i = 0;
@@ -143,7 +160,10 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
         while j < n && values[j] - values[j - 1] <= cluster {
             j += 1;
         }
-        let lambda = values[i..j].iter().sum::<f64>() / crate::scalar::count(j - i);
+        // The mean, divided first so that values near f64::MAX cannot
+        // overflow.
+        let count = crate::scalar::count(j - i);
+        let lambda: f64 = values[i..j].iter().map(|v| v / count).sum();
         let shifted = &matrix - DMatrix::identity(n, n) * lambda;
         let svd = shifted.svd(false, true);
         let v_t = svd
@@ -153,7 +173,10 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&p, &q| svd.singular_values[p].total_cmp(&svd.singular_values[q]));
         for &k in order.iter().take(j - i) {
-            if svd.singular_values[k] > 1e-6 * scale.max(matrix.amax()) {
+            // A null vector has a singular value at rounding level; one
+            // well above it means the eigenspace is too small. NaN fails.
+            let sigma = svd.singular_values[k];
+            if sigma.is_nan() || sigma > 1e-6 * scale {
                 return Err(Error::Invalid(format!(
                     "eig: the matrix is defective at eigenvalue {lambda}: \
                      too few independent eigenvectors"
@@ -189,6 +212,11 @@ fn pick<T: Scalar, const R: usize, const C: usize>(
 /// The closed forms behind traced [`eig_symmetric`], written once over
 /// `Scalar` with no branches on values.
 pub(crate) fn symmetric_closed_form<T: Scalar>(a: &[T], n: usize) -> Result<(Vec<T>, Vec<T>)> {
+    // A matrix known while tracing gets the native lane's checks; one only
+    // known at evaluation reads its upper triangle.
+    if let Some(known) = a.iter().map(|x| x.constant()).collect::<Option<Vec<f64>>>() {
+        check_symmetric(&known, n)?;
+    }
     match n {
         0 => Ok((Vec::new(), Vec::new())),
         1 => Ok((vec![a[0]], vec![T::one()])),

@@ -218,6 +218,65 @@ fn numeric_general_eig() {
     ));
 }
 
+/// Tolerances follow the matrix's scale: tiny matrices are neither merged
+/// into one eigenvalue nor accepted when defective, and huge repeated
+/// eigenvalues do not overflow.
+#[test]
+fn general_eig_is_scale_invariant() {
+    let tiny = Matrix2::new(0.0, 1e-9, 2e-9, 0.0);
+    let e = eig(&tiny).unwrap();
+    let root = 2.0_f64.sqrt() * 1e-9;
+    assert!((e.values - SVector::from([-root, root])).abs().max() < 1e-22);
+    let (eigen, _) = residuals(&tiny, &e.values, &e.vectors);
+    assert!(eigen < 1e-12 * 2e-9, "{eigen}");
+
+    for scale in [1e-7, 1.0, 1e7] {
+        assert!(matches!(
+            eig(&(Matrix2::new(2.0, 1.0, 0.0, 2.0) * scale)),
+            Err(Error::Invalid(m)) if m.contains("defective")
+        ));
+        assert!(matches!(
+            eig(&(Matrix2::new(0.0, 1.0, 0.0, 0.0) * scale)),
+            Err(Error::Invalid(m)) if m.contains("defective")
+        ));
+    }
+
+    let huge = Matrix2::new(1e308, 0.0, 0.0, 1e308);
+    let e = eig(&huge).unwrap();
+    assert!(
+        e.values
+            .iter()
+            .chain(e.vectors.iter())
+            .all(|v| v.is_finite())
+    );
+    assert_eq!(e.values, SVector::from([1e308, 1e308]));
+
+    let e = eig(&Matrix2::<f64>::zeros()).unwrap();
+    assert_eq!(e.vectors, Matrix2::identity());
+}
+
+/// A matrix known while tracing is checked as on the native lane.
+#[test]
+fn traced_constant_input_gets_the_native_checks() {
+    let r = Function::trace("eig", &[("a", 1)], &["v"], |x| {
+        let asymmetric = Matrix2::new(1.0, 2.0, 0.0, 1.0).map(mercury::Sym::from);
+        assert!(matches!(
+            eig_symmetric(&asymmetric).map(|_| ()),
+            Err(Error::Invalid(m)) if m.contains("symmetric")
+        ));
+        let infinite = SMatrix::<_, 1, 1>::new(mercury::Sym::from(f64::INFINITY));
+        assert!(matches!(
+            eig_symmetric(&infinite).map(|_| ()),
+            Err(Error::Invalid(m)) if m.contains("finite")
+        ));
+        // Symbolic entries are not checked: the upper triangle is read.
+        let symbolic = Matrix2::new(x[0][0], x[0][0], x[0][0] * 0.0, x[0][0]);
+        assert!(eig_symmetric(&symbolic).is_ok());
+        vec![vec![x[0][0]]]
+    });
+    assert!(r.is_ok());
+}
+
 #[test]
 fn unsupported_traced_requests_are_errors() {
     let r = Function::trace("eig", &[("a", 16)], &["v"], |x| {
