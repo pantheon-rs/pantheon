@@ -46,6 +46,13 @@ pub enum Method {
     /// exactly halfway between two points takes the upper one. Piecewise
     /// constant, so its derivative is zero.
     Nearest,
+    /// Cubic Hermite with Catmull-Rom slopes, as Metis: central differences
+    /// `(y[i+1] - y[i-1]) / (x[i+1] - x[i-1])` inside, one-sided at the
+    /// ends; per dimension, tensor-product in N. Continuously
+    /// differentiable, local (each value depends on four table points per
+    /// dimension), and monotone on monotone data whose consecutive secant
+    /// slopes differ by at most a factor of 5 on a uniform grid.
+    Hermite,
     /// The cubic B-spline through every table value with not-a-knot end
     /// conditions (CasADi's `bspline` interpolant), tensor-product in N
     /// dimensions: twice continuously differentiable, so suited to
@@ -247,6 +254,17 @@ impl Interpolator {
                     (j, vec![1.0 - t, t], 2)
                 }
                 Method::Nearest => (nearest(grid, q), vec![1.0], 1),
+                Method::Hermite => {
+                    let j = grid[1..grid.len() - 1].partition_point(|&g| g <= q);
+                    let terms = hermite_terms(grid, j, q);
+                    let start = terms.iter().map(|&(k, _)| k).min().unwrap_or(j);
+                    let end = terms.iter().map(|&(k, _)| k).max().unwrap_or(j);
+                    let mut w = vec![0.0; end - start + 1];
+                    for (k, term) in terms {
+                        w[k - start] += term;
+                    }
+                    (start, w, end - start + 1)
+                }
                 Method::BSpline => {
                     // The traced lane's weights; at most 4 consecutive are
                     // nonzero, and skipping exact zeros changes no sum.
@@ -293,6 +311,7 @@ impl Interpolator {
             let weights = match self.method {
                 Method::Linear => linear_weights(grid, q),
                 Method::Nearest => nearest_weights(grid, q),
+                Method::Hermite => hermite_weights(grid, q),
                 Method::BSpline => bspline_weights(&self.knots[d], q),
             };
             let n = grid.len();
@@ -390,6 +409,65 @@ fn linear_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
         let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
         weights[j] = weights[j] + if_else(in_cell, one - t, zero);
         weights[j + 1] = if_else(in_cell, t, zero);
+    }
+    weights
+}
+
+/// The Catmull-Rom slope at grid point `i` as `(point, coefficient)`
+/// pairs: `m_i = Σ c y_point`.
+fn catmull_rom_slope(grid: &[f64], i: usize) -> [(usize, f64); 2] {
+    let n = grid.len();
+    let (lo, hi) = if i == 0 {
+        (0, 1)
+    } else if i == n - 1 {
+        (n - 2, n - 1)
+    } else {
+        (i - 1, i + 1)
+    };
+    let inv = 1.0 / (grid[hi] - grid[lo]);
+    [(hi, inv), (lo, -inv)]
+}
+
+/// The Hermite contributions `(point, weight)` of cell `j` at `q`, in a
+/// fixed order both lanes accumulate in.
+fn hermite_terms<T: Scalar>(grid: &[f64], j: usize, q: T) -> Vec<(usize, T)> {
+    let h = grid[j + 1] - grid[j];
+    let t = (q - grid[j]) / h;
+    let (t2, one) = (t * t, T::from(1.0));
+    let t3 = t2 * t;
+    let h00 = t3 * 2.0 - t2 * 3.0 + one;
+    let h10 = t3 - t2 * 2.0 + t;
+    let h01 = t2 * 3.0 - t3 * 2.0;
+    let h11 = t3 - t2;
+    let mut terms = vec![(j, h00), (j + 1, h01)];
+    for (k, c) in catmull_rom_slope(grid, j) {
+        terms.push((k, h10 * (c * h)));
+    }
+    for (k, c) in catmull_rom_slope(grid, j + 1) {
+        terms.push((k, h11 * (c * h)));
+    }
+    terms
+}
+
+/// Hermite weights on every grid point: each cell's terms, kept only in
+/// the cell holding `q` (selected as in [`linear_weights`]).
+fn hermite_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+    let n = grid.len();
+    let zero = T::from(0.0);
+    let one = T::from(1.0);
+    let step: Vec<T> = (0..n)
+        .map(|k| match k {
+            0 => one,
+            k if k == n - 1 => zero,
+            k => ge(q, T::from(grid[k])),
+        })
+        .collect();
+    let mut weights = vec![zero; n];
+    for j in 0..n - 1 {
+        let in_cell = step[j] - step[j + 1];
+        for (k, term) in hermite_terms(grid, j, q) {
+            weights[k] = weights[k] + if_else(in_cell, term, zero);
+        }
     }
     weights
 }
