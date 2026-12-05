@@ -76,15 +76,38 @@ fn surrogates_stay_finite_at_extreme_inputs() {
         let sp = softplus(x, 1.0).unwrap();
         assert_eq!(sp, x.max(0.0), "softplus({x})");
         assert_eq!(smooth_abs(x, 10.0).unwrap(), x.abs(), "smooth_abs({x})");
-        assert_eq!(swish(x, 1.0), x.max(0.0), "swish({x})");
-        assert!(sigmoid(x, SigmoidType::Polynomial, -1.0, 1.0).is_finite());
+        assert_eq!(swish(x, 1.0).unwrap(), x.max(0.0), "swish({x})");
+        close(
+            sigmoid(x, SigmoidType::Polynomial, -1.0, 1.0),
+            x.signum(),
+            1e-6,
+        );
     }
+    // Large operands, parameters and ranges stay exact rather than
+    // overflowing or cancelling.
+    assert_eq!(softplus(2.0, 1e308).unwrap(), 2.0);
+    assert_eq!(smooth_abs(1e308, 1.0).unwrap(), 1e308);
+    assert_eq!(smooth_abs(-1e308, 1.0).unwrap(), 1e308);
+    assert_eq!(smooth_max(1e308, -1e308, 1.0).unwrap(), 1e308);
+    assert_eq!(smooth_min(-1e308, 1e308, 1.0).unwrap(), -1e308);
+    assert_eq!(smooth_min(1e20, 1.0, 1.0).unwrap(), 1.0);
+    assert_eq!(smooth_max(1.0, 1e20, 1.0).unwrap(), 1e20);
+    assert_eq!(smooth_clamp(1e20, 0.0, 1.0, 1.0).unwrap(), 1.0);
+    // The lower side saturates to smooth_min(0, 1).
+    assert_eq!(
+        smooth_clamp(-1e20, 0.0, 1.0, 1.0).unwrap(),
+        -(-1.0_f64).exp().ln_1p()
+    );
+    assert_eq!(ks_max(&[1.0], 1e-310).unwrap(), 1.0);
+    assert_eq!(softmax(&[1.0], 1e-310).unwrap(), 1.0);
+    assert_eq!(sigmoid(0.0, SigmoidType::Tanh, -1e308, 1e308), 0.0);
+    assert_eq!(sigmoid(1e300, SigmoidType::Tanh, -1e308, 1e308), 1e308);
     assert_eq!(softmax(&[1e300, -1e300], 1.0).unwrap(), 1e300);
     assert_eq!(ks_max(&[800.0, 0.0], 10.0).unwrap(), 800.0);
     for x in [-800.0, 800.0] {
         let [v, d1, d2] = derivatives(|x| softplus(x, 1.0).unwrap(), x);
         assert!(v.is_finite() && d1.is_finite() && d2.is_finite(), "at {x}");
-        let [v, d1, d2] = derivatives(|x| swish(x, 1.0), x);
+        let [v, d1, d2] = derivatives(|x| swish(x, 1.0).unwrap(), x);
         assert!(v.is_finite() && d1.is_finite() && d2.is_finite(), "at {x}");
     }
 }
@@ -99,12 +122,10 @@ fn smooth_abs_converges_and_is_flat_at_zero() {
     close(v, LN_2 / 20.0, 1e-16);
     assert_eq!(d1, 0.0);
     close(d2, 20.0, 1e-12);
-    // Symmetric up to rounding.
-    close(
-        smooth_abs(-0.3, 7.0).unwrap(),
-        smooth_abs(0.3, 7.0).unwrap(),
-        1e-15,
-    );
+    // Exactly even.
+    for x in [0.3, 0.01, 2.0, 1e-9] {
+        assert_eq!(smooth_abs(-x, 7.0).unwrap(), smooth_abs(x, 7.0).unwrap());
+    }
 }
 
 #[test]
@@ -195,9 +216,9 @@ fn sigmoids_match_their_definitions() {
 
 #[test]
 fn swish_and_blend_match_metis_values() {
-    assert_eq!(swish(0.0, 1.0), 0.0);
-    close(swish(2.0, 1.0), 2.0 * logistic(2.0), 1e-15);
-    close(swish(-1.5, 3.0), -1.5 * logistic(-4.5), 1e-15);
+    assert_eq!(swish(0.0, 1.0).unwrap(), 0.0);
+    close(swish(2.0, 1.0).unwrap(), 2.0 * logistic(2.0), 1e-15);
+    close(swish(-1.5, 3.0).unwrap(), -1.5 * logistic(-4.5), 1e-15);
     assert_eq!(blend(0.0, 10.0, 0.0), 5.0);
     close(blend(50.0, 10.0, 0.0), 10.0, 1e-12);
     close(blend(-50.0, 10.0, 0.0), 0.0, 1e-12);
@@ -250,7 +271,7 @@ fn surrogates_are_dual_mode_and_differentiable() {
         mercury::surrogate::smooth_max(x[0], x[1], 5.0).unwrap(),
         mercury::surrogate::smooth_min(x[0], x[1], 5.0).unwrap(),
         mercury::surrogate::smooth_clamp(x[0], x[1], x[1] + T::from(1.0), 5.0).unwrap(),
-        mercury::surrogate::swish(x[2], 1.5),
+        mercury::surrogate::swish(x[2], 1.5).unwrap(),
         mercury::surrogate::blend(x[0], x[1], x[2]),
     ]);
     assert_dual_mode(&m, &points, &options);
@@ -286,6 +307,7 @@ fn invalid_parameters_are_errors() {
         invalid(smooth_max(1.0, 2.0, bad));
         invalid(smooth_min(1.0, 2.0, bad));
         invalid(smooth_clamp(1.0, 0.0, 2.0, bad));
+        invalid(swish(1.0, bad));
     }
     invalid(softmax::<f64>(&[], 1.0));
     invalid(softmin::<f64>(&[], 1.0));
