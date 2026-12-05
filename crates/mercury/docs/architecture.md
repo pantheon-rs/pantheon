@@ -110,7 +110,9 @@ integrator enters the SX graph as one call node, so it composes and
 differentiates (through the solver's sensitivities) like any function,
 without MX. Reverse sweeps through it run the solver's adjoint;
 `OdeOptions::checkpointing` sets the CVODES/IDAS checkpoint spacing and
-interpolation a long-horizon adjoint uses. CasADi cannot generate C for
+interpolation a long-horizon adjoint uses. `Function::mass_matrix_integrator`
+solves `M y' = f` the same way as a semi-explicit DAE on IDAS; structurally
+zero rows of `M` mark algebraic states. CasADi cannot generate C for
 integrators, so such functions run on the VM only.
 
 `Function::save` and `to_bytes` write CasADi's serialization behind a

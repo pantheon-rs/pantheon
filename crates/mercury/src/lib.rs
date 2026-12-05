@@ -25,6 +25,7 @@
 
 mod calculus;
 mod compiled;
+mod dense;
 mod diagnostics;
 mod error;
 mod finite_difference;
@@ -39,6 +40,7 @@ mod lock;
 mod logic;
 mod matrix;
 mod ode;
+pub mod quad;
 pub mod quadrature;
 mod scalar;
 mod sensitivity;
@@ -46,6 +48,7 @@ mod spacing;
 mod sparsity;
 pub mod spectral;
 mod sym;
+mod table_csv;
 #[cfg(feature = "testing")]
 pub mod testing;
 

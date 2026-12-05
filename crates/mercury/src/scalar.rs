@@ -160,6 +160,11 @@ pub trait Scalar:
     /// [`Interpolator::eval`](crate::interp::Interpolator::eval).
     #[doc(hidden)]
     fn interpolate(table: &Interpolator, x: &[Self]) -> Self;
+
+    /// Looks up `table` at `x` with `values` in place of its own; the hook
+    /// behind [`Interpolator::eval_with_values`], which checks sizes.
+    #[doc(hidden)]
+    fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self>;
 }
 
 impl Scalar for f64 {
@@ -295,6 +300,9 @@ impl Scalar for f64 {
     }
     fn interpolate(table: &Interpolator, x: &[Self]) -> Self {
         table.eval_native(x)
+    }
+    fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self> {
+        table.eval_native_with(values, x)
     }
 }
 
