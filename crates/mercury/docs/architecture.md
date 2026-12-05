@@ -69,8 +69,9 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
 
 ## Tracing (`sym.rs`)
 
-`Function::trace` opens a per-thread **frame** that owns the SX nodes created
-during the trace. A `Sym` is a `Copy` handle of the form (frame id, index).
+`Function::trace` and `Opti` open a per-thread **frame** that owns the SX
+nodes created during the trace; a trace's frame lasts for the closure, an
+`Opti`'s for the `Opti`. A `Sym` is a `Copy` handle of the form (frame id, index).
 The rules:
 
 - A `Sym` is valid only inside the frame that created it. Using it elsewhere,
@@ -78,7 +79,9 @@ The rules:
 - Frames nest. A trace inside a trace gets its own frame, and the outer
   frame's symbols are rejected inside it, just as CasADi rejects free
   variables.
-- A guard pops the frame even if the model panics, so the thread stays usable.
+- A guard removes the frame even if the model panics, so the thread stays
+  usable. Removal is by id, so frames dropped out of order leave the others
+  intact; only the newest frame's symbols are usable.
 - `Sym` is neither `Send` nor `Sync`.
 
 ## Functions (`function.rs`)
@@ -176,6 +179,21 @@ after checking every length against the function's signature. A
 `CompiledFunction` is `Send` but not `Sync`: compile one per thread.
 `Function::c_source` returns the same C for ahead-of-time builds.
 
+## Optimization (`opti.rs`)
+
+`Opti` is SX end to end. Its variables and parameters are `Sym`s in its own
+frame, so objectives and constraints are ordinary generic `Scalar` code, and
+`Function::call` composes into them. Variables are returned already
+multiplied by their scale; the solver sees `x / scale`, constraints and
+objectives divided by their scales, and simple variable bounds as
+`lbx`/`ubx`. A frozen variable is a parameter. `solve` stacks the problem
+into one SX function `(x, p) -> (f, g)` and calls `nlpsol("ipopt")`; it does
+not use CasADi's MX-based `Opti`, so no MX is built; integrators enter as
+call nodes, as in any traced function.
+
+A solve that IPOPT does not report as successful is `Error::Solve` with the
+solver's statistics; no solution values are returned.
+
 ## Threads
 
 CasADi is not safe to call from two threads at once, even on unrelated
@@ -185,7 +203,9 @@ holds one process-wide lock (`lock.rs`, reentrant on a thread) on every
 path into CasADi: a whole `Function::trace`, every `Function` method that
 builds or evaluates CasADi objects (including
 sparsity, sparse derivatives, `map`, serialization, graph export and ODE
-integrators), and cloning and dropping a `Function`.
+integrators), and cloning and dropping a `Function`. An `Opti` holds it for
+its whole lifetime, because its symbols are SX that problem code builds
+outside any method, and a `Solution` holds it while it exists.
 Tracing and VM evaluation therefore run one thread at a time;
 `CompiledFunction` calls generated C, not CasADi, and runs in parallel.
 Code that uses the re-exported `casadi` crate directly bypasses the lock.
@@ -194,7 +214,8 @@ Code that uses the re-exported `casadi` crate directly bypasses the lock.
 
 Boundary failures are values (`Error`): `Shape` for wrong counts or lengths,
 `Invalid` for meaningless requests, `Casadi` with CasADi's own message,
-`Compile` for code generation, compilation or loading. Mercury never returns
+`Compile` for code generation, compilation or loading, `Solve` for a solver
+that ran but did not succeed. Mercury never returns
 partial outputs as success. Panics are reserved for programming errors:
 misusing a `Sym`, or indexing out of range.
 
@@ -215,7 +236,7 @@ module.
 
 | Rule | Metis problem it prevents |
 | --- | --- |
-| Trace SX scalars. Use MX only where CasADi needs it (composing functions, Opti), and never build it element by element. | `Eigen::Matrix<casadi::MX>` produced scalarized MX graphs. MX's VM is about 5× slower than SX on the flight model. |
+| Trace SX scalars. Use MX only where CasADi needs it, and never build it element by element. | `Eigen::Matrix<casadi::MX>` produced scalarized MX graphs. MX's VM is about 5× slower than SX on the flight model. |
 | `Sym` is `Copy`. | Reference-counted symbolic types forced `.clone()` throughout generic code. |
 | One generic implementation per algorithm, tested native-versus-traced. | Numeric and symbolic `interpn` disagreed on the fill value. |
 | Unsupported requests are errors. | N-D nearest interpolation silently computed linear. |

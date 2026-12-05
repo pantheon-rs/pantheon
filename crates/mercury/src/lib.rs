@@ -40,6 +40,7 @@ mod lock;
 mod logic;
 mod matrix;
 mod ode;
+pub mod opti;
 pub mod quad;
 pub mod quadrature;
 pub mod quaternion;
@@ -76,6 +77,7 @@ pub use logic::{
 };
 pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
+pub use opti::{Opti, Solution};
 pub use scalar::Scalar;
 pub use sensitivity::{
     CheckpointInterpolation, Checkpointing, SensitivityRecommendation, SensitivityRegime,
