@@ -48,8 +48,11 @@
 //! }
 //! ```
 //!
-//! Use [`norm`], [`normalize`] and [`inner`] here instead; they are written
-//! over `Scalar`, so `f64` and `Sym` share one implementation.
+//! Use [`norm`], [`normalize`], [`inner`] and [`norm_with`] here instead;
+//! they are written over `Scalar`, so `f64` and `Sym` share one
+//! implementation. [`solve`], [`inv`], [`det`] and [`pinv`] factor natively
+//! for `f64` and trace as one CasADi operation for `Sym`, with no pivot
+//! baked into the graph.
 //!
 //! nalgebra stores matrices column-major, as [`Function`](crate::Function)
 //! inputs and outputs and [`Matrix`] do: pass `m.as_slice()` as an argument,
@@ -131,5 +134,129 @@ impl<const R: usize, const C: usize> From<SMatrix<f64, R, C>> for Matrix {
     fn from(m: SMatrix<f64, R, C>) -> Self {
         Self::from_column_major(R, C, m.as_slice().to_vec())
             .expect("an R x C matrix has R * C elements")
+    }
+}
+
+/// Solves `A X = B` for square `A`.
+///
+/// With `f64` this is LU with partial pivoting. With [`Sym`](crate::Sym)
+/// it is CasADi's `solve`, one operation on the whole matrix, so the
+/// result and its derivatives `dX = A⁻¹ (dB − dA X)` hold at every input
+/// where `A` is nonsingular. A trace cannot check singularity: evaluating
+/// the traced result at a singular `A` gives infinities or NaN.
+///
+/// ```
+/// use mercury::linalg::{Matrix2, Vector2, solve};
+///
+/// let a = Matrix2::new(2.0, 1.0, 1.0, 3.0);
+/// let x = solve(&a, &Vector2::new(3.0, 5.0))?;
+/// assert!((a * x - Vector2::new(3.0, 5.0)).abs().max() < 1e-15);
+/// # Ok::<(), mercury::Error>(())
+/// ```
+///
+/// # Errors
+/// With `f64`, [`Error::Invalid`] if `A` is numerically singular (a pivot
+/// below `N · ε · max|A|`) or the result is not finite.
+pub fn solve<T: Scalar, const N: usize, const M: usize>(
+    a: &SMatrix<T, N, N>,
+    b: &SMatrix<T, N, M>,
+) -> Result<SMatrix<T, N, M>> {
+    let x = T::solve_dense(a.as_slice(), b.as_slice(), N)?;
+    Ok(SMatrix::from_column_slice(&x))
+}
+
+/// The inverse of square `A`: [`solve`] against the identity. Prefer
+/// [`solve`] when the inverse only multiplies a vector.
+///
+/// # Errors
+/// As [`solve`].
+pub fn inv<T: Scalar, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N, N>> {
+    solve(a, &SMatrix::identity())
+}
+
+/// The determinant of square `A`: LU with partial pivoting for `f64`
+/// (exactly `0` for exactly singular input), CasADi's `det` for
+/// [`Sym`](crate::Sym). The empty matrix has determinant 1.
+pub fn det<T: Scalar, const N: usize>(a: &SMatrix<T, N, N>) -> T {
+    T::det_dense(a.as_slice(), N)
+}
+
+/// The Moore-Penrose pseudo-inverse of a full-rank `A`.
+///
+/// It goes through the normal equations as CasADi's `pinv`: `(AᵀA)⁻¹Aᵀ`
+/// when `A` has at least as many rows as columns, `Aᵀ(AAᵀ)⁻¹` otherwise. Both lanes run the same
+/// formula through [`solve`], so they agree and differentiate alike.
+///
+/// The normal equations square the condition number, so this suits small,
+/// well-conditioned matrices such as least-squares fits on a few
+/// parameters.
+///
+/// ```
+/// use mercury::linalg::{SMatrix, pinv};
+///
+/// // Least-squares line through (0, 1), (1, 3), (2, 5): y = 1 + 2 x.
+/// let a = SMatrix::<f64, 3, 2>::new(1.0, 0.0, 1.0, 1.0, 1.0, 2.0);
+/// let fit = pinv(&a)? * SMatrix::<f64, 3, 1>::new(1.0, 3.0, 5.0);
+/// assert!((fit[0] - 1.0).abs() < 1e-14 && (fit[1] - 2.0).abs() < 1e-14);
+/// # Ok::<(), mercury::Error>(())
+/// ```
+///
+/// # Errors
+/// As [`solve`]: with `f64`, [`Error::Invalid`] if `A` is rank-deficient.
+pub fn pinv<T: Scalar, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+) -> Result<SMatrix<T, C, R>> {
+    let at = a.transpose();
+    if R >= C {
+        solve(&(at * a), &at)
+    } else {
+        Ok(solve(&(a * at), a)?.transpose())
+    }
+}
+
+/// Which norm [`norm_with`] computes. Every kind treats the elements of a
+/// matrix as one vector, as Metis and CasADi do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NormType {
+    /// `Σ |a_ij|`.
+    L1,
+    /// The Euclidean norm of a vector (a single row or column). The
+    /// spectral norm of a general matrix needs singular values and is not
+    /// supported.
+    L2,
+    /// `max |a_ij|`.
+    Inf,
+    /// `sqrt(Σ a_ij²)`, the same as [`norm`].
+    Frobenius,
+}
+
+/// The `kind` norm of `a`; see [`NormType`]. An empty matrix has norm 0.
+///
+/// ```
+/// use mercury::linalg::{NormType, Vector3, norm_with};
+///
+/// let v = Vector3::new(1.0, -2.0, 3.0);
+/// assert_eq!(norm_with(&v, NormType::L1)?, 6.0);
+/// assert_eq!(norm_with(&v, NormType::Inf)?, 3.0);
+/// # Ok::<(), mercury::Error>(())
+/// ```
+///
+/// # Errors
+/// [`Error::Invalid`] for [`NormType::L2`] of a matrix with more than one
+/// row and more than one column.
+pub fn norm_with<T: Scalar, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+    kind: NormType,
+) -> Result<T> {
+    let fold = |f: fn(T, T) -> T| a.iter().map(|x| x.abs()).reduce(f).unwrap_or_else(T::zero);
+    match kind {
+        NormType::L1 => Ok(fold(|s, x| s + x)),
+        NormType::Inf => Ok(fold(T::max)),
+        NormType::Frobenius => Ok(norm(a)),
+        NormType::L2 if R == 1 || C == 1 => Ok(norm(a)),
+        NormType::L2 => Err(Error::Invalid(format!(
+            "norm_with: the L2 (spectral) norm of a {R}x{C} matrix is not supported; \
+             use NormType::Frobenius for the element-wise 2-norm"
+        ))),
     }
 }
