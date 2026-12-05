@@ -45,6 +45,7 @@ pub mod opti;
 pub mod quad;
 pub mod quadrature;
 pub mod quaternion;
+pub mod root;
 pub mod rotation;
 mod scalar;
 pub mod scattered;
