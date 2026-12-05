@@ -158,6 +158,13 @@ call nodes, as in any traced function.
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
 
+Optimal-control transcriptions (`transcription.rs`) are bookkeeping on top
+of an `Opti`: a `Transcription` holds the node grid and the state and control
+`Sym`s it created in that problem, and each method adds its dynamics as
+ordinary constraints built from generic `Scalar` model code. They take the
+`Opti` by `&mut` per call rather than holding it. A method builds every
+defect before adding any, so a failed call leaves the problem unchanged.
+
 ## Threads
 
 CasADi is not safe to call from two threads at once, even on unrelated

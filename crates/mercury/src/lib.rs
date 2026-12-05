@@ -49,6 +49,7 @@ pub mod spectral;
 mod sym;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod transcription;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
