@@ -38,6 +38,35 @@ Each primitive has a single generic implementation. `mercury::testing`
 its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
 every operation, including NaN, ±0 and ±∞.
 
+## Fixed-size vectors and matrices (`linalg.rs`)
+
+Model code uses nalgebra's statically sized types (`Vector3<T>`,
+`Matrix3<T>`, `SMatrix<T, R, C>`) with `T: Scalar`. `Scalar` implies
+nalgebra's arithmetic bounds, so everything nalgebra builds from arithmetic
+works on both lanes, and runs the same operations in the same order: `f64`
+and traced results agree bit for bit. The `f64` lane stays on the stack;
+`cargo bench -p mercury --bench linalg_f64` counts its allocations.
+
+- `Sym` never implements nalgebra's `RealField` or `ComplexField`. Their
+  algorithms (`norm`, `lu`, `try_inverse`, ...) compare values to pivot or
+  branch, and a branch taken while tracing would be baked into the graph.
+  They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
+  `inner`, written once over `Scalar`.
+- `linalg::solve`, `inv`, `det` and `pinv` are the exception to one
+  arithmetic path: `f64` factors with partial pivoting and returns `Error`
+  on a singular matrix; `Sym` emits CasADi's `solve`/`det` as one
+  operation, so no pivot is baked into the graph, and a singular input
+  evaluates to non-finite values. The lanes agree to rounding, not bit for
+  bit.
+- nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
+  compare values that do not exist while tracing. Model code compares with
+  `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because
+  generic code writes `T == T` without knowing `T`; the panic fires on the
+  first trace instead.
+- Matrices are column-major, like `Function` arguments and `Matrix`, so a
+  matrix crosses the boundary as `as_slice()` and comes back through
+  `linalg::from_column_major` or `Matrix::to_smatrix`.
+
 ## Tracing (`sym.rs`)
 
 `Function::trace` and `Opti` open a per-thread **frame** that owns the SX
@@ -90,7 +119,9 @@ integrator enters the SX graph as one call node, so it composes and
 differentiates (through the solver's sensitivities) like any function,
 without MX. Reverse sweeps through it run the solver's adjoint;
 `OdeOptions::checkpointing` sets the CVODES/IDAS checkpoint spacing and
-interpolation a long-horizon adjoint uses. CasADi cannot generate C for
+interpolation a long-horizon adjoint uses. `Function::mass_matrix_integrator`
+solves `M y' = f` the same way as a semi-explicit DAE on IDAS; structurally
+zero rows of `M` mark algebraic states. CasADi cannot generate C for
 integrators, so such functions run on the VM only.
 
 `Function::save` and `to_bytes` write CasADi's serialization behind a
@@ -124,6 +155,11 @@ Structural diagnostics (`diagnostics.rs`) work on patterns alone, in plain
 Rust: a maximum matching gives the structural rank, and the variables a
 `StructuralReport` calls deficient are the Dulmage–Mendelsohn
 underdetermined part, not whole connected components.
+`transforms.rs` builds on the same matching: `block_triangularize` needs a
+perfect one (otherwise `Error::Invalid`) and returns blocks in solve order,
+and `alias_eliminate` substitutes constant-coefficient linear rows in SX
+and returns the reduced system with a function that reconstructs the full
+variable vector.
 
 ## Evaluation paths
 
@@ -190,6 +226,8 @@ misusing a `Sym`, or indexing out of range.
   `nix/casadi.nix` through `CASADI_DIR`. Mercury re-exports `casadi` as an
   escape hatch.
 - `libloading`: loads compiled functions.
+- `nalgebra` (without default features) and `num-traits`: the fixed-size
+  matrix types and the `Zero`/`One` traits their arithmetic needs.
 
 ## Design rules
 

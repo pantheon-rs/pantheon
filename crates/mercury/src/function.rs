@@ -630,7 +630,7 @@ impl Function {
 
     /// Wraps a CasADi function, rebuilding its SX expressions by evaluating
     /// it on fresh input symbols.
-    fn from_casadi(inner: ca::Function) -> Result<Self> {
+    pub(crate) fn from_casadi(inner: ca::Function) -> Result<Self> {
         if inner.is_null() {
             return Err(Error::Casadi("no function in the input".to_owned()));
         }
