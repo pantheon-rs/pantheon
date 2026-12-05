@@ -58,6 +58,9 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   operation, so no pivot is baked into the graph, and a singular input
   evaluates to non-finite values. The lanes agree to rounding, not bit for
   bit.
+- `linalg::eig_symmetric` traces branch-free closed forms for symmetric
+  matrices up to 3x3 and returns `Error` above that; `linalg::eig` (general
+  matrices) is native only and returns `Error` on `Sym`.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because

@@ -61,6 +61,8 @@
 
 pub use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3, Vector4};
 
+pub use crate::eigen::{EigenDecomposition, eig, eig_symmetric};
+
 use crate::{Error, Matrix, Result, Scalar};
 
 /// Sum of the element-wise products, `Σ a_ij b_ij`: the dot product for

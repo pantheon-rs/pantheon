@@ -27,6 +27,7 @@ mod calculus;
 mod compiled;
 mod dense;
 mod diagnostics;
+mod eigen;
 mod error;
 mod finite_difference;
 mod function;
