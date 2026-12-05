@@ -45,6 +45,7 @@ pub mod quadrature;
 pub mod quaternion;
 pub mod rotation;
 mod scalar;
+pub mod scattered;
 mod sensitivity;
 mod spacing;
 mod sparsity;
