@@ -241,6 +241,54 @@ impl Interpolator {
         Ok(T::interpolate(self, x))
     }
 
+    /// A table over `grids` whose values are supplied at each evaluation
+    /// by [`eval_with_values`](Self::eval_with_values), so they can be
+    /// symbolic inputs an optimizer fits or designs. Its own values are
+    /// zeros.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new).
+    pub fn parametric(grids: Vec<Vec<f64>>, method: Method) -> Result<Self> {
+        let size = grids.iter().map(Vec::len).product();
+        Self::new(grids, vec![0.0; size], method)
+    }
+
+    /// Interpolates at `x` with `values` (column-major, as in
+    /// [`new`](Self::new)) in place of the table's own, keeping its grids,
+    /// method, extrapolation and bounds.
+    ///
+    /// With `f64` the table is rebuilt over `values` and evaluated
+    /// natively. With [`Sym`](crate::Sym) the result is linear in the
+    /// values (for every method: B-spline coefficients are linear in them
+    /// too), so derivatives with respect to the values are exact weights.
+    ///
+    /// ```
+    /// use mercury::interp::{Interpolator, Method};
+    /// use mercury::Function;
+    ///
+    /// let table = Interpolator::parametric(vec![vec![0.0, 1.0, 2.0]], Method::Linear)?;
+    /// let f = Function::trace("f", &[("v", 3), ("x", 1)], &["y"], |a| {
+    ///     vec![vec![table.eval_with_values(&a[0], &a[1]).unwrap()]]
+    /// })?;
+    /// // d y / d v at x = 0.5 is the linear weights (0.5, 0.5, 0).
+    /// let jac = f.jacobian(0, 0)?.eval(&[&[1.0, 2.0, 4.0], &[0.5]])?.remove(0);
+    /// assert_eq!(jac.as_slice(), &[0.5, 0.5, 0.0]);
+    /// # Ok::<(), mercury::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`Error::Shape`] for the wrong number of values or coordinates;
+    /// with `f64`, as [`new`](Self::new) for non-finite values.
+    pub fn eval_with_values<T: Scalar>(&self, values: &[T], x: &[T]) -> Result<T> {
+        expect_len(
+            || "Interpolator values".to_owned(),
+            self.values.len(),
+            values.len(),
+        )?;
+        expect_len(|| "Interpolator query".to_owned(), self.dims(), x.len())?;
+        T::interpolate_values(self, values, x)
+    }
+
     /// The `f64` lane: binary search, then the cell's `2^N` corners.
     pub(crate) fn eval_native(&self, x: &[f64]) -> f64 {
         let mut cells: Vec<(usize, Vec<f64>, usize)> = Vec::with_capacity(self.dims());
@@ -304,16 +352,35 @@ impl Interpolator {
     /// The traced lane, written over [`Scalar`] without value branches; with
     /// `f64` it is a slow reference for the native lane.
     pub(crate) fn eval_dense<T: Scalar>(&self, x: &[T]) -> T {
+        let table: Vec<T> = self.table().iter().map(|&v| T::from(v)).collect();
+        let value = self.contract(table, x, |_, w| Ok(w));
+        self.finish(x, value.unwrap_or_else(|_| T::from(f64::NAN)))
+    }
+
+    /// The weights of dimension `d` on its grid points (or B-spline
+    /// coefficients) at the query `q`.
+    fn weights<T: Scalar>(&self, d: usize, q: T) -> Vec<T> {
+        let grid = &self.grids[d];
+        match self.method {
+            Method::Linear => linear_weights(grid, q),
+            Method::Nearest => nearest_weights(grid, q),
+            Method::Hermite => hermite_weights(grid, q),
+            Method::BSpline => bspline_weights(&self.knots[d], q),
+        }
+    }
+
+    /// Contracts `table` dimension by dimension with each dimension's
+    /// weights, after `adjust` maps them.
+    fn contract<T: Scalar>(
+        &self,
+        mut table: Vec<T>,
+        x: &[T],
+        adjust: impl Fn(usize, Vec<T>) -> Result<Vec<T>>,
+    ) -> Result<T> {
         let zero = T::from(0.0);
-        let mut table: Vec<T> = self.table().iter().map(|&v| T::from(v)).collect();
         for (d, (grid, &xd)) in self.grids.iter().zip(x).enumerate() {
             let q = self.query(grid, xd);
-            let weights = match self.method {
-                Method::Linear => linear_weights(grid, q),
-                Method::Nearest => nearest_weights(grid, q),
-                Method::Hermite => hermite_weights(grid, q),
-                Method::BSpline => bspline_weights(&self.knots[d], q),
-            };
+            let weights = adjust(d, self.weights(d, q))?;
             let n = grid.len();
             table = table
                 .chunks(n)
@@ -326,7 +393,47 @@ impl Interpolator {
                 .collect();
             // The contracted dimension was the fastest; the next one is now.
         }
-        self.finish(x, table[0])
+        Ok(table[0])
+    }
+
+    /// The `f64` lane of [`eval_with_values`](Self::eval_with_values): the
+    /// same table built over `values`, evaluated natively.
+    pub(crate) fn eval_native_with(&self, values: &[f64], x: &[f64]) -> Result<f64> {
+        let mut table = Self::new(self.grids.clone(), values.to_vec(), self.method)?;
+        table.extrapolation = self.extrapolation;
+        table.lower = self.lower;
+        table.upper = self.upper;
+        Ok(table.eval_native(x))
+    }
+
+    /// The traced lane of [`eval_with_values`](Self::eval_with_values):
+    /// weights on the values themselves. For [`Method::BSpline`] those are
+    /// the basis weights mapped through the inverse collocation matrix,
+    /// since the coefficients are linear in the values.
+    pub(crate) fn eval_dense_with<T: Scalar>(&self, values: &[T], x: &[T]) -> Result<T> {
+        let value = self.contract(values.to_vec(), x, |d, w| {
+            if self.method != Method::BSpline {
+                return Ok(w);
+            }
+            let n = self.grids[d].len();
+            let lu = collocation_lu(&self.grids[d], &self.knots[d], d)?;
+            // Column i of A⁻¹ is A⁻¹ eᵢ; the weight on value i is Σₖ wₖ A⁻¹ₖᵢ.
+            (0..n)
+                .map(|i| {
+                    let mut unit = vec![0.0; n];
+                    unit[i] = 1.0;
+                    let column = lu.solve(&unit).ok_or_else(|| {
+                        Error::Invalid(format!(
+                            "Interpolator: B-spline collocation on grid {d} is singular"
+                        ))
+                    })?;
+                    Ok(w.iter()
+                        .zip(&column)
+                        .fold(T::from(0.0), |acc, (&wk, &ck)| acc + wk * ck))
+                })
+                .collect()
+        })?;
+        Ok(self.finish(x, value))
     }
 
     /// The coordinate the interpolation uses: clamped unless extrapolating
@@ -536,6 +643,21 @@ fn bspline_weights<T: Scalar>(knots: &[f64], q: T) -> Vec<T> {
     basis
 }
 
+/// The LU factors of the collocation matrix `A[i][k] = B_k(grid[i])` of
+/// dimension `d`.
+fn collocation_lu(grid: &[f64], knots: &[f64], d: usize) -> Result<Lu> {
+    let n = grid.len();
+    let rows: Vec<Vec<f64>> = grid.iter().map(|&g| bspline_weights(knots, g)).collect();
+    let collocation: Vec<f64> = (0..n)
+        .flat_map(|k| rows.iter().map(move |row| row[k]))
+        .collect();
+    Lu::new(collocation, n).ok_or_else(|| {
+        Error::Invalid(format!(
+            "Interpolator: B-spline collocation on grid {d} is singular"
+        ))
+    })
+}
+
 /// The coefficients of the tensor-product spline through `values`: one
 /// collocation solve per dimension, applied to every fiber along it.
 fn fit_bspline(grids: &[Vec<f64>], knots: &[Vec<f64>], values: &[f64]) -> Result<Vec<f64>> {
@@ -544,15 +666,7 @@ fn fit_bspline(grids: &[Vec<f64>], knots: &[Vec<f64>], values: &[f64]) -> Result
     for (d, (grid, knots)) in grids.iter().zip(knots).enumerate() {
         let n = grid.len();
         // Column k holds basis function k at every grid point.
-        let rows: Vec<Vec<f64>> = grid.iter().map(|&g| bspline_weights(knots, g)).collect();
-        let collocation: Vec<f64> = (0..n)
-            .flat_map(|k| rows.iter().map(move |row| row[k]))
-            .collect();
-        let lu = Lu::new(collocation, n).ok_or_else(|| {
-            Error::Invalid(format!(
-                "Interpolator: B-spline collocation on grid {d} is singular"
-            ))
-        })?;
+        let lu = collocation_lu(grid, knots, d)?;
         let block = stride * n;
         for start in (0..coefficients.len()).step_by(block) {
             for offset in 0..stride {
