@@ -27,6 +27,7 @@
 //! ```
 
 use crate::Matrix;
+use crate::dense::lu_solve;
 use crate::error::{Error, Result, expect_len};
 
 /// Tolerances and limits for [`solve_ivp`].
@@ -756,7 +757,7 @@ where
                         .zip(&jac)
                         .map(|(mij, jij)| (-h).mul_add(*jij, *mij))
                         .collect();
-                    let k = lu_solve(a, fy).ok_or_else(|| fail("singular M - h J"))?;
+                    let k = lu_solve(a, &fy).ok_or_else(|| fail("singular M - h J"))?;
                     y.iter()
                         .zip(&k)
                         .map(|(yi, ki)| h.mul_add(*ki, *yi))
@@ -881,7 +882,8 @@ where
             return Ok(x);
         }
         let jac = fd_jacobian(residual, &x, opts.fd_epsilon).map_err(NewtonFailure::Other)?;
-        let delta = lu_solve(jac, r.iter().map(|v| -v).collect()).ok_or(NewtonFailure::Singular)?;
+        let negated: Vec<f64> = r.iter().map(|v| -v).collect();
+        let delta = lu_solve(jac, &negated).ok_or(NewtonFailure::Singular)?;
         for (xi, di) in x.iter_mut().zip(&delta) {
             *xi += di;
         }
@@ -891,41 +893,4 @@ where
     }
     let r = residual(&x).map_err(NewtonFailure::Other)?;
     Err(NewtonFailure::Diverged(inf(&r)))
-}
-
-/// Solves `A x = b` for column-major square `A` by LU with partial
-/// pivoting; `None` if a pivot vanishes relative to `A`'s scale or the
-/// result is not finite.
-fn lu_solve(mut a: Vec<f64>, mut b: Vec<f64>) -> Option<Vec<f64>> {
-    let n = b.len();
-    let scale = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    let tiny = count(n) * f64::EPSILON * scale;
-    for col in 0..n {
-        let pivot =
-            (col..n).max_by(|&i, &j| a[col * n + i].abs().total_cmp(&a[col * n + j].abs()))?;
-        if a[col * n + pivot].abs() <= tiny || a[col * n + pivot].is_nan() {
-            return None;
-        }
-        if pivot != col {
-            for c in 0..n {
-                a.swap(c * n + col, c * n + pivot);
-            }
-            b.swap(col, pivot);
-        }
-        let d = a[col * n + col];
-        for row in col + 1..n {
-            let factor = a[col * n + row] / d;
-            if factor != 0.0 {
-                for c in col..n {
-                    a[c * n + row] -= factor * a[c * n + col];
-                }
-                b[row] -= factor * b[col];
-            }
-        }
-    }
-    for row in (0..n).rev() {
-        let tail: f64 = (row + 1..n).map(|c| a[c * n + row] * b[c]).sum();
-        b[row] = (b[row] - tail) / a[row * n + row];
-    }
-    b.iter().all(|v| v.is_finite()).then_some(b)
 }
