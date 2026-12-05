@@ -376,4 +376,11 @@ impl Scalar for Sym {
     fn interpolate(table: &crate::interp::Interpolator, x: &[Self]) -> Self {
         table.eval_dense(x)
     }
+    fn interpolate_values(
+        table: &crate::interp::Interpolator,
+        values: &[Self],
+        x: &[Self],
+    ) -> crate::Result<Self> {
+        table.eval_dense_with(values, x)
+    }
 }

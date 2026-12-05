@@ -6,7 +6,7 @@ use std::fmt;
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Everything that can fail at Mercury's boundaries.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     /// CasADi rejected an operation; the message is CasADi's own.
     Casadi(String),
@@ -26,7 +26,19 @@ pub enum Error {
     Compile(String),
     /// Reading or writing a file failed; the message names the file.
     Io(String),
+    /// A numerical integration stopped before it was done.
+    Integration {
+        /// Where it stopped: the time the last accepted step reached, or
+        /// for a definite integral the abscissa concerned.
+        t: f64,
+        /// Why it stopped.
+        reason: String,
+    },
 }
+
+// `Integration::t` is always a time a step reached, so never NaN, and the
+// derived equality is reflexive.
+impl Eq for Error {}
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -40,6 +52,9 @@ impl fmt::Display for Error {
             Self::Invalid(m) => f.write_str(m),
             Self::Compile(m) => write!(f, "compile: {m}"),
             Self::Io(m) => write!(f, "io: {m}"),
+            Self::Integration { t, reason } => {
+                write!(f, "integration stopped at t = {t}: {reason}")
+            }
         }
     }
 }
