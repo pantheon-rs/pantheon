@@ -52,6 +52,12 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   branch, and a branch taken while tracing would be baked into the graph.
   They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
   `inner`, written once over `Scalar`.
+- `linalg::solve`, `inv`, `det` and `pinv` are the exception to one
+  arithmetic path: `f64` factors with partial pivoting and returns `Error`
+  on a singular matrix; `Sym` emits CasADi's `solve`/`det` as one
+  operation, so no pivot is baked into the graph, and a singular input
+  evaluates to non-finite values. The lanes agree to rounding, not bit for
+  bit.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because

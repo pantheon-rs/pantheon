@@ -435,4 +435,28 @@ impl Scalar for Sym {
     ) -> crate::Result<Self> {
         table.eval_dense_with(values, x)
     }
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> crate::Result<Vec<Self>> {
+        if n == 0 {
+            return Ok(Vec::new());
+        }
+        let a = square(a, n);
+        let b = ca::reshape(Self::column(b), order(n), order(b.len() / n));
+        Ok(Self::elements(&ca::solve(a, b)))
+    }
+    fn det_dense(a: &[Self], n: usize) -> Self {
+        if n == 0 {
+            return Self::from(1.0);
+        }
+        push(ca::det(square(a, n)))
+    }
+}
+
+/// A matrix dimension as CasADi's integer type.
+fn order(n: usize) -> i64 {
+    i64::try_from(n).expect("matrix dimension fits in i64")
+}
+
+/// The column-major `n × n` matrix of `a`'s elements.
+fn square(a: &[Sym], n: usize) -> ca::SX {
+    ca::reshape(Sym::column(a), order(n), order(n))
 }
