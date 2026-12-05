@@ -27,6 +27,7 @@ mod calculus;
 mod compiled;
 mod dense;
 mod diagnostics;
+mod eigen;
 mod error;
 mod finite_difference;
 mod function;
@@ -56,6 +57,7 @@ mod sym;
 mod table_csv;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod transcription;
 mod transforms;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};

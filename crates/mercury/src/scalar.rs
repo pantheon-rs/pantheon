@@ -176,6 +176,17 @@ pub trait Scalar:
     /// [`linalg::det`](crate::linalg::det).
     #[doc(hidden)]
     fn det_dense(a: &[Self], n: usize) -> Self;
+
+    /// Eigenvalues (ascending) and eigenvectors (column-major) of the
+    /// symmetric `a` of order `n`. Prefer
+    /// [`linalg::eig_symmetric`](crate::linalg::eig_symmetric).
+    #[doc(hidden)]
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
+
+    /// As [`eig_symmetric_dense`](Self::eig_symmetric_dense) for a general
+    /// matrix. Prefer [`linalg::eig`](crate::linalg::eig).
+    #[doc(hidden)]
+    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
 }
 
 impl Scalar for f64 {
@@ -320,6 +331,12 @@ impl Scalar for f64 {
     }
     fn det_dense(a: &[Self], n: usize) -> Self {
         crate::dense::determinant(a, n)
+    }
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::symmetric_native(a, n)
+    }
+    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::general_native(a, n)
     }
 }
 
