@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use casadi as ca;
 
 use crate::function::{check_identifier, to_usize};
-use crate::{Error, Function, Result};
+use crate::{Checkpointing, Error, Function, Result};
 
 /// The CasADi integrator plugin and its discretization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,17 +50,24 @@ pub struct OdeOptions {
     pub reltol: f64,
     /// Step limit per output interval of the adaptive solvers.
     pub max_steps: usize,
+    /// Checkpointing of adjoint (reverse) sensitivities through CVODES or
+    /// IDAS, for example a
+    /// [`SensitivityRecommendation::checkpointing`](crate::SensitivityRecommendation::checkpointing);
+    /// `None` keeps SUNDIALS' defaults. The fixed-step solvers have no
+    /// checkpoints and reject it.
+    pub checkpointing: Option<Checkpointing>,
 }
 
 impl Default for OdeOptions {
     /// CVODES with tolerances `1e-10` absolute and relative and at most
-    /// 10 000 steps per output interval.
+    /// 10 000 steps per output interval, without checkpointing options.
     fn default() -> Self {
         Self {
             solver: OdeSolver::Cvodes,
             abstol: 1e-10,
             reltol: 1e-10,
             max_steps: 10_000,
+            checkpointing: None,
         }
     }
 }
@@ -69,6 +76,11 @@ impl OdeOptions {
     fn casadi(&self) -> Result<(&'static str, ca::Dict)> {
         let mut opts = ca::Dict::new();
         let invalid = |what: &str| Err(Error::Invalid(format!("integrator: {what}")));
+        if self.checkpointing.is_some()
+            && !matches!(self.solver, OdeSolver::Cvodes | OdeSolver::Idas)
+        {
+            return invalid("checkpointing needs CVODES or IDAS");
+        }
         let plugin = match self.solver {
             OdeSolver::Cvodes | OdeSolver::Idas => {
                 if !(self.abstol > 0.0 && self.reltol > 0.0) {
@@ -82,6 +94,16 @@ impl OdeOptions {
                 opts.insert("max_num_steps", to_i64(self.max_steps));
                 // Failures come back as errors; SUNDIALS' own printing is noise.
                 opts.insert("disable_internal_warnings", true);
+                if let Some(checkpointing) = self.checkpointing {
+                    if checkpointing.steps == 0 {
+                        return invalid("checkpointing needs at least 1 step per checkpoint");
+                    }
+                    opts.insert("steps_per_checkpoint", to_i64(checkpointing.steps));
+                    opts.insert(
+                        "interpolation_type",
+                        checkpointing.interpolation.casadi_name().to_owned(),
+                    );
+                }
                 if self.solver == OdeSolver::Cvodes {
                     "cvodes"
                 } else {

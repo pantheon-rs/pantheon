@@ -25,6 +25,7 @@
 
 mod calculus;
 mod compiled;
+mod diagnostics;
 mod error;
 mod finite_difference;
 mod function;
@@ -37,7 +38,9 @@ mod logic;
 mod matrix;
 mod ode;
 pub mod opti;
+pub mod quadrature;
 mod scalar;
+mod sensitivity;
 mod spacing;
 mod sparsity;
 pub mod spectral;
@@ -47,6 +50,7 @@ pub mod testing;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
+pub use diagnostics::{DeficiencyGroup, DiagnosticsReport, Issue, Property, StructuralReport};
 pub use error::{Error, Result};
 pub use finite_difference::{
     IntegrationMethod, backward_difference, central_difference, finite_difference_coefficients,
@@ -65,6 +69,10 @@ pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
 pub use opti::{Opti, Solution};
 pub use scalar::Scalar;
+pub use sensitivity::{
+    CheckpointInterpolation, Checkpointing, SensitivityRecommendation, SensitivityRegime,
+    SensitivitySwitchOptions, select_sensitivity_regime,
+};
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
