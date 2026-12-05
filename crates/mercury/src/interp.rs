@@ -341,7 +341,7 @@ fn linear_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
     for j in 0..n - 1 {
         let in_cell = step[j] - step[j + 1];
         let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
-        weights[j] = weights[j] + if_else(in_cell, one - t, zero);
+        weights[j] += if_else(in_cell, one - t, zero);
         weights[j + 1] = if_else(in_cell, t, zero);
     }
     weights
