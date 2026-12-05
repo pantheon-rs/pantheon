@@ -11,6 +11,10 @@ use std::collections::{BTreeMap, HashMap};
 use casadi as ca;
 use casadi::dict;
 
+mod sweep;
+
+pub use sweep::SweepResult;
+
 use crate::error::expect_len;
 use crate::lock::{CasadiLock, casadi_lock};
 use crate::sym::OwnedFrame;
@@ -454,14 +458,17 @@ impl Opti {
     /// or `value` is NaN.
     pub fn set_value(&mut self, parameter: Sym, value: f64) -> Result<()> {
         check_not_nan("parameter value", &[value])?;
-        let i = self
-            .frame
-            .owns(parameter)
-            .then(|| self.parameter_of.get(&parameter.index()))
-            .flatten()
-            .ok_or_else(|| Error::Invalid("symbol is not a parameter of this Opti".to_owned()))?;
-        self.p_values[*i] = value;
+        let i = self.parameter_index(parameter)?;
+        self.p_values[i] = value;
         Ok(())
+    }
+
+    fn parameter_index(&self, parameter: Sym) -> Result<usize> {
+        self.frame
+            .owns(parameter)
+            .then(|| self.parameter_of.get(&parameter.index()).copied())
+            .flatten()
+            .ok_or_else(|| Error::Invalid("symbol is not a parameter of this Opti".to_owned()))
     }
 
     /// Adds a constraint.
@@ -617,6 +624,12 @@ impl Opti {
     /// [`Error::Solve`] with the solver's statistics if IPOPT does not
     /// report success. No solution is returned on failure.
     pub fn solve(&self, options: &SolveOptions) -> Result<Solution> {
+        self.solve_from(options, None)
+    }
+
+    /// Solves from `warm`'s primal and dual point if given, else from the
+    /// initial guesses.
+    fn solve_from(&self, options: &SolveOptions, warm: Option<&Solution>) -> Result<Solution> {
         if self.x.is_empty() {
             return Err(Error::Invalid(
                 "the problem has no decision variables".to_owned(),
@@ -634,7 +647,7 @@ impl Opti {
         let print_level: i64 = if options.verbose { 5 } else { 0 };
         let solver = ca::catch(|| {
             let nlp = dict! {"x" => &x, "p" => &p, "f" => &f, "g" => &g};
-            let opts = dict! {
+            let mut opts = dict! {
                 "error_on_fail" => false,
                 "print_time" => options.verbose,
                 "ipopt.print_level" => print_level,
@@ -643,18 +656,28 @@ impl Opti {
                 "ipopt.tol" => options.tol,
                 "ipopt.max_cpu_time" => options.max_cpu_time,
             };
+            if warm.is_some() {
+                opts.insert("ipopt.warm_start_init_point", "yes");
+                opts.insert("ipopt.warm_start_bound_push", WARM_PUSH);
+                opts.insert("ipopt.warm_start_mult_bound_push", WARM_PUSH);
+                opts.insert("ipopt.mu_init", WARM_MU_INIT);
+            }
             ca::nlpsol_with("opti", "ipopt", &nlp, &opts)
         })?;
         // nlpsol inputs, in order: x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0.
+        let zeros = (vec![0.0; self.x.len()], vec![0.0; self.g.len()]);
+        let (start, multipliers) = warm.map_or((&self.x0, (&zeros.0, &zeros.1)), |w| {
+            (&w.x_values, (&w.lam_x, &w.lam_g))
+        });
         let args: Vec<ca::DM> = [
-            &self.x0,
+            start,
             &self.p_values,
             &self.lbx,
             &self.ubx,
             &self.lbg,
             &self.ubg,
-            &vec![0.0; self.x.len()],
-            &vec![0.0; self.g.len()],
+            multipliers.0,
+            multipliers.1,
         ]
         .into_iter()
         .map(|v| ca::DM::from(v.clone()))
@@ -664,7 +687,7 @@ impl Opti {
         if !stats.success {
             return Err(Error::Solve(Box::new(stats)));
         }
-        let [x_opt, f_opt, ..] = out.as_slice() else {
+        let [x_opt, f_opt, _, lam_x, lam_g, ..] = out.as_slice() else {
             return Err(Error::Casadi("nlpsol returned too few outputs".to_owned()));
         };
         Ok(Solution {
@@ -672,6 +695,8 @@ impl Opti {
             x,
             p,
             x_values: ca::densify(x_opt).nonzeros(),
+            lam_x: ca::densify(lam_x).nonzeros(),
+            lam_g: ca::densify(lam_g).nonzeros(),
             p_values: self.p_values.clone(),
             objective: f_opt.to_double() * factor,
             stats,
@@ -703,6 +728,9 @@ pub struct Solution {
     x: ca::SX,
     p: ca::SX,
     x_values: Vec<f64>,
+    /// Multipliers of the variable bounds and constraints, for warm starts.
+    lam_x: Vec<f64>,
+    lam_g: Vec<f64>,
     p_values: Vec<f64>,
     objective: f64,
     stats: SolveStats,
@@ -718,6 +746,8 @@ impl Clone for Solution {
             x: self.x.clone(),
             p: self.p.clone(),
             x_values: self.x_values.clone(),
+            lam_x: self.lam_x.clone(),
+            lam_g: self.lam_g.clone(),
             p_values: self.p_values.clone(),
             objective: self.objective,
             stats: self.stats.clone(),
@@ -792,6 +822,11 @@ impl Solution {
         self.stats.n_eval_f
     }
 }
+
+/// IPOPT's bound push and initial barrier parameter for a warm start: small,
+/// so the start stays at the previous optimum.
+const WARM_PUSH: f64 = 1e-9;
+const WARM_MU_INIT: f64 = 1e-6;
 
 fn column(xs: &[ca::SX]) -> ca::SX {
     if xs.is_empty() {
