@@ -165,6 +165,17 @@ pub trait Scalar:
     /// behind [`Interpolator::eval_with_values`], which checks sizes.
     #[doc(hidden)]
     fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self>;
+
+    /// Solves `A X = B`, column-major, `A` square of order `n`: LU with
+    /// partial pivoting for `f64`, CasADi's `solve` as one operation for
+    /// `Sym`. Prefer [`linalg::solve`](crate::linalg::solve).
+    #[doc(hidden)]
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>>;
+
+    /// The determinant of the column-major square `a` of order `n`. Prefer
+    /// [`linalg::det`](crate::linalg::det).
+    #[doc(hidden)]
+    fn det_dense(a: &[Self], n: usize) -> Self;
 }
 
 impl Scalar for f64 {
@@ -303,6 +314,12 @@ impl Scalar for f64 {
     }
     fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self> {
         table.eval_native_with(values, x)
+    }
+    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>> {
+        crate::dense::solve_columns(a, b, n)
+    }
+    fn det_dense(a: &[Self], n: usize) -> Self {
+        crate::dense::determinant(a, n)
     }
 }
 
