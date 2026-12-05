@@ -99,6 +99,17 @@ fn surrogates_stay_finite_at_extreme_inputs() {
         -(-1.0_f64).exp().ln_1p()
     );
     assert_eq!(ks_max(&[1.0], 1e-310).unwrap(), 1.0);
+    // Hardness near the top of the range keeps the value at 0 and the
+    // traced derivatives finite.
+    assert_eq!(smooth_abs(0.0, 1e308).unwrap(), LN_2 / 1e308);
+    assert_eq!(smooth_abs(-3.0, 1e308).unwrap(), 3.0);
+    let [v, _, _] = derivatives(|x| smooth_abs(x, 1e308).unwrap(), 0.0);
+    assert_eq!(v, LN_2 / 1e308);
+    // Derivatives pass through `2 h`, so check them one step lower.
+    let [v, d1, _] = derivatives(|x| smooth_abs(x, 1e300).unwrap(), 0.0);
+    assert_eq!((v, d1), (LN_2 / 1e300, 0.0));
+    let [_, d1, _] = derivatives(|x| smooth_abs(x, 1e300).unwrap(), 1e-3);
+    assert_eq!(d1, 1.0);
     assert_eq!(softmax(&[1.0], 1e-310).unwrap(), 1.0);
     assert_eq!(sigmoid(0.0, SigmoidType::Tanh, -1e308, 1e308), 0.0);
     assert_eq!(sigmoid(1e300, SigmoidType::Tanh, -1e308, 1e308), 1e308);

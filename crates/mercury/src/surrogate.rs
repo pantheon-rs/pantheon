@@ -98,8 +98,12 @@ pub fn ks_max<T: Scalar>(values: &[T], rho: f64) -> Result<T> {
 /// [`Error::Invalid`] unless `hardness` is positive and finite.
 pub fn smooth_abs<T: Scalar>(x: T, hardness: f64) -> Result<T> {
     positive("smooth_abs", "hardness", hardness)?;
-    let z = x * (2.0 * hardness);
-    let (above, below) = log1p_exp_arms(z);
+    // Double only after clamping: `2 * hardness` overflows for hardness
+    // near the top of the range (`0 * inf` is NaN), and CasADi folds
+    // `(x * h) * 2` back into `x * (2h)`.
+    let z = x * hardness;
+    let above = ((-(z.max(T::from(-0.5)))) * 2.0).exp().ln_1p();
+    let below = (z.min(T::from(0.5)) * 2.0).exp().ln_1p();
     Ok(if_else(
         gt(z, T::from(0.0)),
         x + above / hardness,
