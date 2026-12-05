@@ -43,6 +43,7 @@ mod logic;
 mod matrix;
 mod ode;
 pub mod opti;
+pub mod pce;
 pub mod quad;
 pub mod quadrature;
 pub mod quaternion;

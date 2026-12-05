@@ -71,6 +71,14 @@ fn gauss_rules_are_exact_to_degree_2n_minus_1() {
         (Distribution::Uniform, 1e-13),
         (Distribution::Normal, 1e-11),
         (BETA, 1e-12),
+        // alpha + beta = -1 (Chebyshev): removable 0/0s in the recurrence.
+        (
+            Distribution::Beta {
+                alpha: -0.5,
+                beta: -0.5,
+            },
+            1e-12,
+        ),
         (GAMMA, 1e-11),
         (Distribution::Gamma { alpha: 1.5 }, 1e-11),
     ] {
