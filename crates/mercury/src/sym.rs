@@ -491,6 +491,16 @@ impl Scalar for Sym {
         }
         push(ca::det(square(a, n)))
     }
+    fn eig_symmetric_dense(a: &[Self], n: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
+        crate::eigen::symmetric_closed_form(a, n)
+    }
+    fn eig_dense(_: &[Self], _: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
+        Err(crate::Error::Invalid(
+            "eig: traced general eigen-decomposition is not supported; \
+             use linalg::eig_symmetric for symmetric matrices up to 3x3"
+                .to_owned(),
+        ))
+    }
 }
 
 /// A matrix dimension as CasADi's integer type.

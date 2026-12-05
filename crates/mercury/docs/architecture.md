@@ -58,6 +58,9 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   operation, so no pivot is baked into the graph, and a singular input
   evaluates to non-finite values. The lanes agree to rounding, not bit for
   bit.
+- `linalg::eig_symmetric` traces branch-free closed forms for symmetric
+  matrices up to 3x3 and returns `Error` above that; `linalg::eig` (general
+  matrices) is native only and returns `Error` on `Sym`.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because
@@ -193,6 +196,13 @@ call nodes, as in any traced function.
 
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
+
+Optimal-control transcriptions (`transcription.rs`) are bookkeeping on top
+of an `Opti`: a `Transcription` holds the node grid and the state and control
+`Sym`s it created in that problem, and each method adds its dynamics as
+ordinary constraints built from generic `Scalar` model code. They take the
+`Opti` by `&mut` per call rather than holding it. A method builds every
+defect before adding any, so a failed call leaves the problem unchanged.
 
 ## Threads
 
