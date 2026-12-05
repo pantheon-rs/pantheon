@@ -33,6 +33,7 @@
 //! # Ok::<(), mercury::Error>(())
 //! ```
 
+use crate::dense::Lu;
 use crate::error::expect_len;
 use crate::{Error, Result, Scalar, and, ge, gt, if_else, le, lt, or};
 
@@ -45,6 +46,12 @@ pub enum Method {
     /// exactly halfway between two points takes the upper one. Piecewise
     /// constant, so its derivative is zero.
     Nearest,
+    /// The cubic B-spline through every table value with not-a-knot end
+    /// conditions (CasADi's `bspline` interpolant), tensor-product in N
+    /// dimensions: twice continuously differentiable, so suited to
+    /// optimization, and exact for cubic data. Needs at least 4 points per
+    /// dimension.
+    BSpline,
 }
 
 /// What a query outside the grid returns.
@@ -71,6 +78,10 @@ pub struct Interpolator {
     extrapolation: Extrapolation,
     lower: Option<f64>,
     upper: Option<f64>,
+    /// [`Method::BSpline`]'s knot vector per dimension and coefficient table
+    /// (column-major like `values`); empty otherwise.
+    knots: Vec<Vec<f64>>,
+    coefficients: Vec<f64>,
 }
 
 impl Interpolator {
@@ -81,8 +92,8 @@ impl Interpolator {
     ///
     /// # Errors
     /// [`Error::Invalid`] if there are no grids, a grid has fewer than two
-    /// points, is not strictly increasing or is not finite, or a value is
-    /// not finite. [`Error::Shape`] if `values.len()` is not the product of
+    /// points (four for [`Method::BSpline`]), is not strictly increasing or
+    /// is not finite, or a value is not finite. [`Error::Shape`] if `values.len()` is not the product of
     /// the grid sizes.
     pub fn new(grids: Vec<Vec<f64>>, values: Vec<f64>, method: Method) -> Result<Self> {
         if grids.is_empty() {
@@ -115,6 +126,19 @@ impl Interpolator {
                 "Interpolator: values must be finite".to_owned(),
             ));
         }
+        let (knots, coefficients) = if method == Method::BSpline {
+            if let Some(d) = grids.iter().position(|g| g.len() < 4) {
+                return Err(Error::Invalid(format!(
+                    "Interpolator: Method::BSpline needs at least 4 points per grid, grid {d} has {}",
+                    grids[d].len()
+                )));
+            }
+            let knots: Vec<Vec<f64>> = grids.iter().map(|g| not_a_knot(g)).collect();
+            let coefficients = fit_bspline(&grids, &knots, &values)?;
+            (knots, coefficients)
+        } else {
+            (Vec::new(), Vec::new())
+        };
         Ok(Self {
             grids,
             values,
@@ -122,16 +146,28 @@ impl Interpolator {
             extrapolation: Extrapolation::Clamp,
             lower: None,
             upper: None,
+            knots,
+            coefficients,
         })
+    }
+
+    /// The table the weights contract: the values, or the B-spline
+    /// coefficients.
+    fn table(&self) -> &[f64] {
+        if self.method == Method::BSpline {
+            &self.coefficients
+        } else {
+            &self.values
+        }
     }
 
     /// Sets what queries outside the grid return.
     ///
     /// # Errors
-    /// [`Error::Invalid`] for [`Extrapolation::Linear`] with
-    /// [`Method::Nearest`], which has no slope to continue.
+    /// [`Error::Invalid`] for [`Extrapolation::Linear`] with a method other
+    /// than [`Method::Linear`].
     pub fn with_extrapolation(mut self, extrapolation: Extrapolation) -> Result<Self> {
-        if extrapolation == Extrapolation::Linear && self.method == Method::Nearest {
+        if extrapolation == Extrapolation::Linear && self.method != Method::Linear {
             return Err(Error::Invalid(
                 "Interpolator: linear extrapolation needs Method::Linear".to_owned(),
             ));
@@ -200,17 +236,25 @@ impl Interpolator {
 
     /// The `f64` lane: binary search, then the cell's `2^N` corners.
     pub(crate) fn eval_native(&self, x: &[f64]) -> f64 {
-        let mut cells = Vec::with_capacity(self.dims());
-        for (grid, &xd) in self.grids.iter().zip(x) {
+        let mut cells: Vec<(usize, Vec<f64>, usize)> = Vec::with_capacity(self.dims());
+        for (d, (grid, &xd)) in self.grids.iter().zip(x).enumerate() {
             let q = self.query(grid, xd);
             cells.push(match self.method {
                 Method::Linear => {
                     // Cell j = #{k in 1..=n-2 : g_k <= q}, as the traced lane.
                     let j = grid[1..grid.len() - 1].partition_point(|&g| g <= q);
                     let t = (q - grid[j]) / (grid[j + 1] - grid[j]);
-                    (j, [1.0 - t, t], 2)
+                    (j, vec![1.0 - t, t], 2)
                 }
-                Method::Nearest => (nearest(grid, q), [1.0, 0.0], 1),
+                Method::Nearest => (nearest(grid, q), vec![1.0], 1),
+                Method::BSpline => {
+                    // The traced lane's weights; at most 4 consecutive are
+                    // nonzero, and skipping exact zeros changes no sum.
+                    let w = bspline_weights(&self.knots[d], q);
+                    let j = w.iter().position(|&v| v != 0.0).unwrap_or(0);
+                    let width = 4.min(w.len() - j);
+                    (j, w[j..j + width].to_vec(), width)
+                }
             });
         }
         // Contract dimension by dimension over the active block, in the
@@ -223,8 +267,10 @@ impl Interpolator {
                 .collect();
             stride *= grid.len();
         }
-        let mut block: Vec<f64> = offsets.iter().map(|&o| self.values[o]).collect();
-        for &(_, weights, width) in &cells {
+        let table = self.table();
+        let mut block: Vec<f64> = offsets.iter().map(|&o| table[o]).collect();
+        for (_, weights, width) in &cells {
+            let width = *width;
             let rest = block.len() / width;
             block = (0..rest)
                 .map(|s| {
@@ -241,12 +287,13 @@ impl Interpolator {
     /// `f64` it is a slow reference for the native lane.
     pub(crate) fn eval_dense<T: Scalar>(&self, x: &[T]) -> T {
         let zero = T::from(0.0);
-        let mut table: Vec<T> = self.values.iter().map(|&v| T::from(v)).collect();
-        for (grid, &xd) in self.grids.iter().zip(x) {
+        let mut table: Vec<T> = self.table().iter().map(|&v| T::from(v)).collect();
+        for (d, (grid, &xd)) in self.grids.iter().zip(x).enumerate() {
             let q = self.query(grid, xd);
             let weights = match self.method {
                 Method::Linear => linear_weights(grid, q),
                 Method::Nearest => nearest_weights(grid, q),
+                Method::BSpline => bspline_weights(&self.knots[d], q),
             };
             let n = grid.len();
             table = table
@@ -361,6 +408,90 @@ fn nearest_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
     (0..n)
         .map(|i| at_or_above[i] - at_or_above[i + 1])
         .collect()
+}
+
+/// The cubic not-a-knot knot vector on `grid` (at least 4 points): the
+/// ends four times, then the interior points except the first and last.
+fn not_a_knot(grid: &[f64]) -> Vec<f64> {
+    let n = grid.len();
+    let mut knots = vec![grid[0]; 4];
+    knots.extend_from_slice(&grid[2..n - 2]);
+    knots.extend([grid[n - 1]; 4]);
+    knots
+}
+
+/// Every cubic B-spline basis function on `knots` at `q`, by the Cox-de
+/// Boor recursion from interval indicators, without value branches. The
+/// last interval is closed so the right end of the grid is covered.
+fn bspline_weights<T: Scalar>(knots: &[f64], q: T) -> Vec<T> {
+    let zero = T::from(0.0);
+    let m = knots.len();
+    // The last nonempty interval, [t_{n-1}, t_n] for n = m - 4 functions.
+    let last = m - 5;
+    let mut basis: Vec<T> = (0..m - 1)
+        .map(|i| {
+            if knots[i] >= knots[i + 1] {
+                zero
+            } else if i == last {
+                ge(q, T::from(knots[i])) - gt(q, T::from(knots[i + 1]))
+            } else {
+                ge(q, T::from(knots[i])) - ge(q, T::from(knots[i + 1]))
+            }
+        })
+        .collect();
+    for p in 1..=3 {
+        basis = (0..m - 1 - p)
+            .map(|i| {
+                let mut b = zero;
+                let left = knots[i + p] - knots[i];
+                if left > 0.0 {
+                    b = b + (q - knots[i]) / left * basis[i];
+                }
+                let right = knots[i + p + 1] - knots[i + 1];
+                if right > 0.0 {
+                    b = b + (T::from(knots[i + p + 1]) - q) / right * basis[i + 1];
+                }
+                b
+            })
+            .collect();
+    }
+    basis
+}
+
+/// The coefficients of the tensor-product spline through `values`: one
+/// collocation solve per dimension, applied to every fiber along it.
+fn fit_bspline(grids: &[Vec<f64>], knots: &[Vec<f64>], values: &[f64]) -> Result<Vec<f64>> {
+    let mut coefficients = values.to_vec();
+    let mut stride = 1;
+    for (d, (grid, knots)) in grids.iter().zip(knots).enumerate() {
+        let n = grid.len();
+        // Column k holds basis function k at every grid point.
+        let rows: Vec<Vec<f64>> = grid.iter().map(|&g| bspline_weights(knots, g)).collect();
+        let collocation: Vec<f64> = (0..n)
+            .flat_map(|k| rows.iter().map(move |row| row[k]))
+            .collect();
+        let lu = Lu::new(collocation, n).ok_or_else(|| {
+            Error::Invalid(format!(
+                "Interpolator: B-spline collocation on grid {d} is singular"
+            ))
+        })?;
+        let block = stride * n;
+        for start in (0..coefficients.len()).step_by(block) {
+            for offset in 0..stride {
+                let fiber: Vec<f64> = (0..n)
+                    .map(|i| coefficients[start + offset + i * stride])
+                    .collect();
+                let solved = lu.solve(&fiber).ok_or_else(|| {
+                    Error::Invalid("Interpolator: B-spline coefficients are not finite".to_owned())
+                })?;
+                for (i, c) in solved.into_iter().enumerate() {
+                    coefficients[start + offset + i * stride] = c;
+                }
+            }
+        }
+        stride = block;
+    }
+    Ok(coefficients)
 }
 
 /// Interpolates `points`, each with one coordinate per dimension, in the
