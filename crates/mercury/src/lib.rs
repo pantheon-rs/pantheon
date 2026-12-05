@@ -43,6 +43,7 @@ mod ode;
 pub mod quad;
 pub mod quadrature;
 mod scalar;
+pub mod scattered;
 mod sensitivity;
 mod spacing;
 mod sparsity;
