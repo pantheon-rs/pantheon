@@ -25,6 +25,7 @@
 
 mod calculus;
 mod compiled;
+mod dense;
 mod diagnostics;
 mod error;
 mod finite_difference;
@@ -34,6 +35,7 @@ mod integrate_discrete;
 pub mod integrator;
 pub mod interp;
 pub mod ivp;
+pub mod linalg;
 mod lock;
 mod logic;
 mod matrix;
@@ -41,15 +43,21 @@ mod ode;
 pub mod opti;
 pub mod quad;
 pub mod quadrature;
+pub mod quaternion;
+pub mod rotation;
 mod scalar;
+pub mod scattered;
 mod sensitivity;
 mod spacing;
 mod sparsity;
 pub mod spectral;
+pub mod surrogate;
 mod sym;
+mod table_csv;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod transcription;
+mod transforms;
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
@@ -79,6 +87,10 @@ pub use sensitivity::{
 pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
+pub use transforms::{Alias, AliasElimination, Block, Blt, StructuralAnalysis};
+
+/// nalgebra, the version Mercury's [`linalg`] types come from.
+pub use nalgebra;
 
 /// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
 ///
