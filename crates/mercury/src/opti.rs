@@ -1,15 +1,23 @@
-//! `Opti`: nonlinear programs written as generic model code, solved by IPOPT.
+//! `Opti`: nonlinear programs written as generic model code, solved by IPOPT
+//! by default.
 //!
 //! Decision variables and parameters are ordinary [`Sym`]s in a trace frame
 //! that the [`Opti`] owns, so objectives and constraints are built by the
 //! same generic [`Scalar`](crate::Scalar) code that runs natively on `f64`.
 //! At [`Opti::solve`] the problem is stacked into one SX function
-//! `(x, p) -> (f, g)` and handed to CasADi's `nlpsol("ipopt")`.
+//! `(x, p) -> (f, g)` and handed to CasADi's `nlpsol("ipopt")`, or to the
+//! [`Solver`] chosen in [`SolveOptions`].
 
 use std::collections::{BTreeMap, HashMap};
 
 use casadi as ca;
 use casadi::dict;
+
+mod options;
+
+pub use options::{
+    IpoptOptions, LinearSolver, MuStrategy, SnoptOptions, SolveOptions, Solver, solver_available,
+};
 
 use crate::error::expect_len;
 use crate::lock::{CasadiLock, casadi_lock};
@@ -170,30 +178,6 @@ impl Constraint {
 fn constant(s: Sym) -> Option<f64> {
     let node = s.node();
     node.is_constant().then(|| node.to_double())
-}
-
-/// Options for [`Opti::solve`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct SolveOptions {
-    /// Maximum IPOPT iterations.
-    pub max_iter: usize,
-    /// IPOPT's convergence tolerance (`tol`).
-    pub tol: f64,
-    /// Maximum CPU time in seconds.
-    pub max_cpu_time: f64,
-    /// Print IPOPT's iteration log.
-    pub verbose: bool,
-}
-
-impl Default for SolveOptions {
-    fn default() -> Self {
-        Self {
-            max_iter: 1000,
-            tol: 1e-8,
-            max_cpu_time: 1e20,
-            verbose: false,
-        }
-    }
 }
 
 /// What the solver reported about a solve, successful or not.
@@ -693,13 +677,16 @@ impl Opti {
         self.g.len()
     }
 
-    /// Solves the problem with IPOPT from the initial guesses.
+    /// Solves the problem from the initial guesses with the solver chosen
+    /// in `options`.
     ///
     /// # Errors
-    /// [`Error::Invalid`] if the problem has no decision variables,
-    /// [`Error::Casadi`] if CasADi cannot build the solver, and
-    /// [`Error::Solve`] with the solver's statistics if IPOPT does not
-    /// report success. No solution is returned on failure.
+    /// [`Error::Invalid`] if the problem has no decision variables, the
+    /// solver is not available ([`solver_available`]), an option is out of
+    /// range, or qpOASES is asked to solve a problem that is not a QP;
+    /// [`Error::Casadi`] if CasADi cannot build the solver; and
+    /// [`Error::Solve`] with the solver's statistics if it does not report
+    /// success. No solution is returned on failure.
     pub fn solve(&self, options: &SolveOptions) -> Result<Solution> {
         if self.x.is_empty() {
             return Err(Error::Invalid(
@@ -713,23 +700,23 @@ impl Opti {
             .clone()
             .unwrap_or_else(|| (ca::SX::from(0.0), 1.0));
         let g = column(&self.g);
-        let max_iter = i64::try_from(options.max_iter)
-            .map_err(|_| Error::Invalid("max_iter exceeds i64::MAX".to_owned()))?;
-        let print_level: i64 = if options.verbose { 5 } else { 0 };
+        options::require(options.solver)?;
+        let opts = options.to_casadi()?;
+        if options.solver == Solver::QpOases && !(ca::is_quadratic(&f, &x) && ca::is_linear(&g, &x))
+        {
+            return Err(Error::Invalid(
+                "qpOASES needs a quadratic objective and linear constraints".to_owned(),
+            ));
+        }
         let solver = ca::catch(|| {
-            let nlp = dict! {"x" => &x, "p" => &p, "f" => &f, "g" => &g};
-            let opts = dict! {
-                "error_on_fail" => false,
-                "print_time" => options.verbose,
-                "ipopt.print_level" => print_level,
-                "ipopt.sb" => "yes",
-                "ipopt.max_iter" => max_iter,
-                "ipopt.tol" => options.tol,
-                "ipopt.max_cpu_time" => options.max_cpu_time,
-            };
-            ca::nlpsol_with("opti", "ipopt", &nlp, &opts)
+            let problem = dict! {"x" => &x, "p" => &p, "f" => &f, "g" => &g};
+            if options.solver == Solver::QpOases {
+                ca::qpsol_with("opti", options.solver.name(), &problem, &opts)
+            } else {
+                ca::nlpsol_with("opti", options.solver.name(), &problem, &opts)
+            }
         })?;
-        // nlpsol inputs, in order: x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0.
+        // Solver inputs, in order: x0, p, lbx, ubx, lbg, ubg, lam_x0, lam_g0.
         let args: Vec<ca::DM> = [
             &self.x0,
             &self.p_values,
