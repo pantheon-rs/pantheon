@@ -103,10 +103,11 @@ fn traced_endpoints_are_the_inputs() {
     }
 }
 
-/// Endpoints known only at evaluation take the same overflow-safe path as
-/// constants: `end - start` overflows here, the points do not.
+/// Endpoints known only at evaluation take the same paths as constants:
+/// `end - start` overflows for the wide interval, the points do not, and a
+/// subnormal interval keeps every bit.
 #[test]
-fn traced_wide_intervals_stay_finite() {
+fn traced_wide_and_subnormal_intervals() {
     for (name, _) in all::<f64>() {
         if name == "logspace" || name == "geomspace" {
             continue;
@@ -133,6 +134,16 @@ fn traced_wide_intervals_stay_finite() {
         .clone()
         .into_vec();
     assert!((v[1] - 1.0).abs() < 1e-12, "{v:?}");
+    // Subnormal intervals keep every bit, traced as natively.
+    let f = Function::trace("l", &[("a", 1), ("b", 1)], &["v"], |x| {
+        vec![linspace(x[0][0], x[1][0], 5).unwrap()]
+    })
+    .unwrap();
+    let u = f64::from_bits(1);
+    let v = f.eval(&[&[u], &[u]]).unwrap()[0].clone().into_vec();
+    assert_eq!(v, [u; 5]);
+    let v = f.eval(&[&[u], &[9.0 * u]]).unwrap()[0].clone().into_vec();
+    assert_eq!(v, [u, 3.0 * u, 5.0 * u, 7.0 * u, 9.0 * u]);
 }
 
 struct Spaced {

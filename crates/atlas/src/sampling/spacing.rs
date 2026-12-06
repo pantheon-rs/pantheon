@@ -23,7 +23,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 use core::fmt;
 
-use crate::Real;
+use crate::{Real, clamp, if_else, le};
 
 /// Why a distribution could not be built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,22 +143,33 @@ pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), Spacing
 /// Fills `out` with points at fractions `s` from 0 to 1 of the way from
 /// `start` to `end`: `start + (end - start) · s`, monotone in `s`.
 ///
-/// It is evaluated on halved endpoints and doubled back,
-/// `(start/2 + (end/2 - start/2) · s) · 2`. Scaling by 2 is exact, so this
-/// gives the same bits as the plain form wherever no value is subnormal,
-/// but `end/2 - start/2` cannot overflow, and the halved point lies between
-/// the halved endpoints, so neither can its double. One form serves
-/// endpoints known only at evaluation too, where no branch is possible.
+/// For finite endpoints of opposite sign `end - start` can overflow. Then,
+/// and only then, the point is taken on halved endpoints and doubled back,
+/// `(start/2 + (end/2 - start/2) · s) · 2`: the halved span cannot
+/// overflow, and the halved point lies between the halved endpoints, so
+/// neither can its double. Every value involved is then far from
+/// subnormal, so halving loses nothing. The choice is an `if_else`, so it
+/// holds for endpoints known only at evaluation too; the plain arm uses
+/// the span clamped to finite, so both arms stay finite.
 fn by_fraction<T: Real>(
     start: T,
     end: T,
     out: &mut [T],
     fraction: impl Fn(f64) -> f64,
 ) -> Result<(), SpacingError> {
+    let max = T::from(f64::MAX);
+    let span = end - start;
+    let fits = le(span.abs(), max);
+    let finite_span = clamp(span, -max, max);
     let half_start = start * 0.5;
     let half_span = end * 0.5 - half_start;
     fill(start, end, out, |s| {
-        (half_start + half_span * fraction(s)) * 2.0
+        let f = fraction(s);
+        if_else(
+            fits,
+            start + finite_span * f,
+            (half_start + half_span * f) * 2.0,
+        )
     })
 }
 

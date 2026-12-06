@@ -194,3 +194,25 @@ fn finite_endpoints_never_overflow_an_interior_point() {
         assert!(v.windows(2).all(|w| w[0] <= w[1]), "{name}: {v:?}");
     }
 }
+
+#[test]
+fn subnormal_intervals_keep_every_bit() {
+    let u = f64::from_bits(1);
+    for (name, fill) in ALL {
+        if name == "logspace" || name == "geomspace" {
+            continue;
+        }
+        let mut v = [0.0; 5];
+        fill(u, u, &mut v).unwrap();
+        assert_eq!(v, [u; 5], "{name}");
+        fill(u, 9.0 * u, &mut v).unwrap();
+        assert!(v.windows(2).all(|w| w[0] <= w[1]), "{name}: {v:?}");
+        assert!(
+            v.iter().all(|&x| (u..=9.0 * u).contains(&x)),
+            "{name}: {v:?}"
+        );
+    }
+    let mut v = [0.0; 5];
+    linspace(u, 9.0 * u, &mut v).unwrap();
+    assert_eq!(v, [u, 3.0 * u, 5.0 * u, 7.0 * u, 9.0 * u]);
+}
