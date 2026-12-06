@@ -16,12 +16,35 @@ fn listed() -> BTreeSet<String> {
         .collect()
 }
 
-/// Whether a page has a Rust code block that rustdoc would run.
-fn has_runnable_rust(text: &str) -> bool {
-    text.lines().map(str::trim_start).any(|line| {
-        line.strip_prefix("```rust")
-            .is_some_and(|attrs| !attrs.split(',').any(|a| a.trim() == "ignore"))
+/// Whether rustdoc would compile and run a fenced block with this info
+/// string: no tokens, or only Rust attributes and no `ignore`.
+fn runs_as_rust(info: &str) -> bool {
+    let mut tokens = info
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|t| !t.is_empty());
+    tokens.all(|t| {
+        matches!(
+            t,
+            "rust" | "no_run" | "should_panic" | "compile_fail" | "test_harness"
+        ) || t.starts_with("edition")
     })
+}
+
+/// Whether a page has a code block that rustdoc would run.
+fn has_runnable_rust(text: &str) -> bool {
+    let mut in_block = false;
+    for line in text.lines().map(str::trim_start) {
+        if let Some(info) = line.strip_prefix("```") {
+            if in_block {
+                in_block = false;
+            } else if runs_as_rust(info) {
+                return true;
+            } else {
+                in_block = true;
+            }
+        }
+    }
+    false
 }
 
 fn markdown_pages(dir: &Path, root: &Path, out: &mut Vec<String>) {
@@ -57,6 +80,21 @@ fn every_runnable_page_is_doctested() {
 fn every_listed_page_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     for page in listed() {
-        assert!(root.join(&page).is_file(), "guide!(..) names missing {page}");
+        assert!(
+            root.join(&page).is_file(),
+            "guide!(..) names missing {page}"
+        );
     }
+}
+
+#[test]
+fn runnable_fences() {
+    for info in ["", "rust", "rust,no_run", "should_panic", "edition2021"] {
+        assert!(runs_as_rust(info), "{info:?} runs");
+    }
+    for info in ["rust,ignore", "ignore", "text", "bash", "rustc", "toml"] {
+        assert!(!runs_as_rust(info), "{info:?} does not run");
+    }
+    assert!(!has_runnable_rust("```text\n```\n```bash\n```\n"));
+    assert!(has_runnable_rust("```text\n```\n```\nlet x = 1;\n```\n"));
 }
