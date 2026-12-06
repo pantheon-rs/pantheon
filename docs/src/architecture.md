@@ -46,12 +46,7 @@ later stage starts from GNC that already works.
 
 ```mermaid
 flowchart LR
-    S0["Foundations: atlas, mercury"]
-    S1["MIL: closed loop in one process"]
-    S2["SITL: flight binary in its own process"]
-    S3["PITL: flight binary on its processor"]
-    S4["HITL: flight computer, real sensors"]
-    S0 --> S1 --> S2 --> S3 --> S4
+    S0[Foundations] --> S1[MIL] --> S2[SITL] --> S3[PITL] --> S4[HITL]
     subgraph nohw [No hardware]
         S0
         S1
@@ -119,33 +114,17 @@ vehicle named `vehicle`:
 
 ```mermaid
 flowchart BT
-    subgraph vehicle [Vehicle repository]
-        plant["vehicle-plant: the truth model"]
-        icd["vehicle-icd: messages and buses"]
-        gnc["vehicle-gnc: navigation, guidance, control"]
-        fsw["vehicle-fsw: the flight binary"]
-        sim["vehicle-sim: sim executables, device models"]
-    end
-    subgraph pantheon [pantheon]
-        icarus
-        vulcan
-        mercury
-        hermes
-        argus
-        athena
-        talos
-        helios
-        medusa
-        daedalus
-    end
-    plant --> icarus & vulcan & mercury
-    icd --> hermes
-    gnc --> argus & athena & vulcan
-    fsw --> talos & gnc & icd
-    sim --> helios & medusa & daedalus & plant & icd
+    plant["vehicle-plant<br/>icarus, vulcan, mercury"]
+    icd["vehicle-icd<br/>hermes"]
+    gnc["vehicle-gnc<br/>argus, athena, vulcan"]
+    fsw["vehicle-fsw<br/>talos"]
+    sim["vehicle-sim<br/>helios, medusa, daedalus"]
+    fsw --> gnc & icd
+    sim --> plant & icd
 ```
 
-An arrow points from a crate to a crate it builds on.
+Each box is a crate of the vehicle repository and the pantheon crates it
+builds on; an arrow points from a crate to a crate it builds on.
 
 - The plant never depends on the ICD: it produces typed values, never wire
   bytes.
@@ -171,31 +150,34 @@ only where the code runs and how bytes move.
 | HITL | stimulus, bus tap | flight binary on the flight computer, real sensors | real bus, direct | real time |
 
 ```mermaid
-flowchart LR
-    subgraph MIL [MIL: one process]
+flowchart TB
+    subgraph MIL
+        direction LR
         p1[plant] <-->|typed values| g1[GNC]
     end
-    subgraph SITL [SITL: two processes on a host]
-        p2[plant + device models] <-->|FIFO or UDP| f2[flight binary]
+    subgraph SITL
+        direction LR
+        p2[plant, device models] <-->|FIFO or UDP| f2[flight binary process]
     end
-    subgraph PITL [PITL: host and target]
-        p3[plant + device models] <-->|real bus| f3[flight binary on the target]
+    subgraph PITL
+        direction LR
+        p3[plant, device models] <-->|real bus| f3[flight binary on the target]
     end
-    subgraph HITL [HITL: the vehicle's hardware]
-        p4[stimulus + bus tap] <-->|real sensors and buses| f4[flight computer]
+    subgraph HITL
+        direction LR
+        p4[stimulus, bus tap] <-->|real sensors and buses| f4[flight computer]
     end
-    MIL ~~~ SITL
-    PITL ~~~ HITL
+    MIL ~~~ SITL ~~~ PITL ~~~ HITL
 ```
 
 Emulating hardware is three layers, each with one owner:
 
 ```mermaid
-flowchart LR
-    truth[plant truth] --> meas["Measurement model: icarus component"]
-    meas -- measurement --> dev["Device model: helios device trait"]
-    dev -- ICD messages --> tx["Transport: helios or a bus interface"]
-    tx -- bytes --> fsw[flight software]
+flowchart TB
+    truth[truth] --> meas[Measurement model]
+    meas -->|measurement| dev[Device model]
+    dev -->|ICD messages| tx[Transport]
+    tx -->|bytes| fsw[flight software]
 ```
 
 | Layer | Does | Lives in | Bytes |
