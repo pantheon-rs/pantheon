@@ -28,7 +28,7 @@
 //!
 //! | Module | What it holds |
 //! | --- | --- |
-//! | [`real`] | The [`Real`] contract and its `f64` implementation |
+//! | [`Real`] | The scalar contract and its `f64` implementation |
 //! | [`logic`] | Branch-free comparisons and selection: [`if_else`], [`lt`], [`select`], ... |
 //! | [`linalg`] | nalgebra's fixed-size types and the norms written over `Real` |
 //! | [`quaternion`] | Unit quaternions for attitude, with every conversion branch-free |
@@ -54,7 +54,7 @@
 pub mod linalg;
 pub mod logic;
 pub mod quaternion;
-pub mod real;
+mod real;
 pub mod rotation;
 pub mod spacing;
 
