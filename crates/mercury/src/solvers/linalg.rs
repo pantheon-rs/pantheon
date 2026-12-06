@@ -59,42 +59,12 @@
 //! and read results back with [`from_column_major`] or
 //! [`Matrix::to_smatrix`].
 
+pub use atlas::linalg::{inner, norm, normalize};
 pub use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3, Vector4};
 
 pub use crate::eigen::{EigenDecomposition, eig, eig_symmetric};
 
 use crate::{Error, Matrix, Result, Scalar};
-
-/// Sum of the element-wise products, `Σ a_ij b_ij`: the dot product for
-/// vectors, the Frobenius inner product for matrices.
-pub fn inner<T: Scalar, const R: usize, const C: usize>(
-    a: &SMatrix<T, R, C>,
-    b: &SMatrix<T, R, C>,
-) -> T {
-    let mut products = a.iter().zip(b.iter()).map(|(&x, &y)| x * y);
-    products
-        .next()
-        .map_or_else(T::zero, |first| products.fold(first, |acc, p| acc + p))
-}
-
-/// Euclidean norm of a vector, Frobenius norm of a matrix:
-/// `sqrt(inner(a, a))`.
-///
-/// It is not scaled against overflow, and its derivative at the zero vector
-/// is NaN, as for `sqrt` at zero.
-pub fn norm<T: Scalar, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T {
-    inner(a, a).sqrt()
-}
-
-/// `a / norm(a)`. The zero vector gives NaN elements: model code cannot
-/// branch on the norm, so guard the input (for example with
-/// [`if_else`](crate::if_else)) where it can vanish.
-pub fn normalize<T: Scalar, const R: usize, const C: usize>(
-    a: &SMatrix<T, R, C>,
-) -> SMatrix<T, R, C> {
-    let n = norm(a);
-    a.map(|x| x / n)
-}
 
 /// An `R × C` matrix from column-major `data`, such as one input or output
 /// of a [`Function`](crate::Function).

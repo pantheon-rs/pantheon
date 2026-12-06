@@ -1,6 +1,7 @@
 # pantheon
 
 [![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
+[![atlas](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
 [![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
@@ -14,18 +15,30 @@ C++ stack [Metis](https://github.com/tanged123/metis),
 
 ## Crates
 
-The workspace is layered. A crate depends only on crates to its left, and CI
-checks the direction (`crate-layers` in `nix flake check`).
+Crates fall in two worlds. Flight crates are `no_std`, allocate nothing,
+never panic and never link CasADi, so they build for the flight target;
+host crates may use `std` and CasADi. Each crate builds only on the crates
+below it in the graph, and CI checks both the edges and the world line
+(`crate-layers` in `nix flake check`). The target architecture is
+[#106](https://github.com/pantheon-rs/pantheon/issues/106).
 
 ```text
-mercury  <-  vulcan  <-  icarus
+flight:  atlas  <-  vulcan  <-  argus, athena
+         atlas  <-  hermes  <-  talos
+host:    atlas  <-  mercury
+         hermes, mercury, vulcan  <-  icarus  <-  helios  <-  medusa, daedalus
 ```
 
-| Crate | What it is | Guide | API |
-| --- | --- | --- | --- |
-| **[Mercury](mercury/index.md)** | Write-once numeric and symbolic modeling on CasADi: tracing, exact derivatives, generated C, ODEs, optimization and optimal control. Counterpart of Metis. | [Guide](mercury/index.md) | [`mercury`](api/mercury/index.html) |
-| **Vulcan** | Aerospace plant models (atmosphere, gravity, propulsion, aerodynamics) over Mercury's `Scalar`. Port of the C++ Vulcan. | Not yet started | |
-| **Icarus** | Deterministic simulation on Vulcan models. Port of the C++ Icarus. | Not yet started | |
+| Crate | World | What it is | Guide | API |
+| --- | --- | --- | --- | --- |
+| **[Atlas](atlas/index.md)** | flight | The `Real` scalar contract (`f64` through libm), branch-free logic, fixed-size linear algebra, quaternions, rotations and spacing. | [Guide](atlas/index.md) | [`atlas`](api/atlas/index.html) |
+| **[Mercury](mercury/index.md)** | host | Write-once numeric and symbolic modeling on CasADi: tracing, exact derivatives, generated C, ODEs, optimization and optimal control. Counterpart of Metis. | [Guide](mercury/index.md) | [`mercury`](api/mercury/index.html) |
+| **Vulcan** | flight | Physics over Atlas's `Real`: gravity, magnetic field, ephemeris, atmosphere, equations of motion, frames. Port of the C++ Vulcan. | Not yet started | |
+| **Icarus** | host | Plant components, rates and dispersions; standalone runs. Port of the C++ Icarus. | Not yet started | |
+
+The other crates of the graph (hermes, argus, athena, talos, helios,
+medusa, daedalus) start when they have code and a consumer; each has an
+issue.
 
 Each crate's pages follow the same layout: a landing page with a quick
 example, the architecture notes that hold its contracts, one guide per area,

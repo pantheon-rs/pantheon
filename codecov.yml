@@ -17,10 +17,15 @@ flag_management:
   default_rules:
     carryforward: true
   individual_flags:
+    - name: atlas
+      paths: [crates/atlas/]
     - name: mercury
       paths: [crates/mercury/]
 component_management:
   individual_components:
+    - component_id: atlas
+      name: atlas
+      paths: [crates/atlas/**]
     - component_id: mercury
       name: mercury
       paths: [crates/mercury/**]

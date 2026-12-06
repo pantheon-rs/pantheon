@@ -5,7 +5,7 @@
 #![allow(clippy::float_cmp)] // Edge cases must agree bit for bit.
 
 use mercury::testing::{Model, Options, Tolerance, verify_differentiable, verify_dual_mode};
-use mercury::{Function, Scalar, model};
+use mercury::{Function, Real, Scalar, model};
 
 const UNARY: [&[f64]; 7] = [&[-2.5], &[-1.0], &[-0.0], &[0.0], &[0.4], &[1.0], &[3.75]];
 /// Away from kinks, jumps and domain edges of every unary case.

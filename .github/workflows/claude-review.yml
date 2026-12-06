@@ -67,8 +67,8 @@ jobs:
                panics or unwraps reachable from public API, edge cases, and
                partial outputs or stale caches returned as success after a
                failure.
-            2. Architecture: crate layering (mercury <- vulcan <- icarus, see
-               nix/crate-layers.nix), model code generic over `Scalar` and
+            2. Architecture: the crate graph and flight/host line (see
+               nix/crate-layers.nix), model code generic over `Real` and
                written once, one generic implementation per primitive,
                explicit boundary validation, speculative abstractions, empty
                crates or stubs, copy-pasted logic, dead code.

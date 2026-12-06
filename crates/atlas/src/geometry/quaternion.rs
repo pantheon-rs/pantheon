@@ -1,4 +1,4 @@
-//! Quaternions for attitude, written once over [`Scalar`]: every operation
+//! Quaternions for attitude, written once over [`Real`]: every operation
 //! is branch-free, so it traces into one graph valid at every input.
 //!
 //! A unit quaternion `q = (w, x, y, z)` represents the rotation by `2
@@ -12,9 +12,9 @@
 //! [`normalized`] on accumulated products.
 //!
 //! ```
-//! use std::f64::consts::FRAC_PI_2;
-//! use mercury::linalg::Vector3;
-//! use mercury::quaternion::Quaternion;
+//! use core::f64::consts::FRAC_PI_2;
+//! use atlas::linalg::Vector3;
+//! use atlas::quaternion::Quaternion;
 //!
 //! let q = Quaternion::from_euler(0.0, 0.0, FRAC_PI_2);
 //! let v = q.rotate(&Vector3::x());
@@ -25,10 +25,10 @@
 //! [`from_euler`]: Quaternion::from_euler
 //! [`normalized`]: Quaternion::normalized
 
-use std::ops::{Add, Mul, Neg};
+use core::ops::{Add, Mul, Neg};
 
 use crate::linalg::{Matrix3, Vector3, Vector4, inner, normalize};
-use crate::{Scalar, and, gt, if_else, lt};
+use crate::{Real, and, gt, if_else, lt};
 
 /// Below this `cos(pitch)`, [`Quaternion::to_euler`] treats the attitude as
 /// gimbal-locked. Near `sqrt(ε)` it balances the two errors there: roll and
@@ -58,7 +58,7 @@ pub struct Quaternion<T> {
     pub z: T,
 }
 
-impl<T: Scalar> Quaternion<T> {
+impl<T: Real> Quaternion<T> {
     /// `w + x i + y j + z k`.
     pub const fn new(w: T, x: T, y: T, z: T) -> Self {
         Self { w, x, y, z }
@@ -99,8 +99,9 @@ impl<T: Scalar> Quaternion<T> {
         self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z
     }
 
-    /// The Euclidean norm of the coefficients, scaled so it neither
-    /// overflows nor underflows for any finite quaternion.
+    /// The Euclidean norm of the coefficients. The coefficients are scaled
+    /// by the largest before squaring, so the result is finite whenever the
+    /// true norm is representable, and nonzero for a nonzero quaternion.
     pub fn norm(&self) -> T {
         let (unit, m) = self.balanced();
         unit.squared_norm().sqrt() * m
@@ -112,8 +113,10 @@ impl<T: Scalar> Quaternion<T> {
         unit.scale(T::one() / unit.squared_norm().sqrt())
     }
 
-    /// The multiplicative inverse, `conjugate / squared_norm`, for any
-    /// nonzero finite quaternion; NaN for zero.
+    /// The multiplicative inverse, `conjugate / squared_norm`; NaN for
+    /// zero. No intermediate overflows, so coefficients are finite whenever
+    /// the true ones are representable: not for `1e-310`, whose inverse
+    /// `1e310` is beyond `f64`.
     pub fn inverse(&self) -> Self {
         let (unit, m) = self.balanced();
         unit.conjugate()
@@ -216,8 +219,12 @@ impl<T: Scalar> Quaternion<T> {
 
         let x_largest = and(gt(e(0, 0), e(1, 1)), gt(e(0, 0), e(2, 2)));
         let y_largest = gt(e(1, 1), e(2, 2));
-        let diagonal = select(x_largest, from_x, select(y_largest, from_y, from_z));
-        select(gt(trace, T::zero()), from_trace, diagonal)
+        let diagonal = if_else_quaternion(
+            x_largest,
+            from_x,
+            if_else_quaternion(y_largest, from_y, from_z),
+        );
+        if_else_quaternion(gt(trace, T::zero()), from_trace, diagonal)
     }
 
     /// The unit quaternion of Z-Y-X Euler angles; see the
@@ -314,14 +321,14 @@ impl<T: Scalar> Quaternion<T> {
     }
 }
 
-impl<T: Scalar> Default for Quaternion<T> {
+impl<T: Real> Default for Quaternion<T> {
     /// The identity.
     fn default() -> Self {
         Self::identity()
     }
 }
 
-impl<T: Scalar> Mul for Quaternion<T> {
+impl<T: Real> Mul for Quaternion<T> {
     type Output = Self;
 
     /// The Hamilton product: `(a * b).rotate(v) == a.rotate(&b.rotate(v))`.
@@ -336,7 +343,7 @@ impl<T: Scalar> Mul for Quaternion<T> {
     }
 }
 
-impl<T: Scalar> Add for Quaternion<T> {
+impl<T: Real> Add for Quaternion<T> {
     type Output = Self;
 
     fn add(self, b: Self) -> Self {
@@ -344,7 +351,7 @@ impl<T: Scalar> Add for Quaternion<T> {
     }
 }
 
-impl<T: Scalar> Neg for Quaternion<T> {
+impl<T: Real> Neg for Quaternion<T> {
     type Output = Self;
 
     /// Every component negated: the same rotation.
@@ -362,7 +369,7 @@ impl<T: Scalar> Neg for Quaternion<T> {
 /// the weights use their Taylor series instead of dividing by `sin(angle)`,
 /// so the value and its derivatives stay exact as the endpoints meet. The
 /// result is normalized.
-pub fn slerp<T: Scalar>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
+pub fn slerp<T: Real>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
     let (a, b) = (q0.coeffs(), q1.coeffs());
     let b = b * if_else(lt(inner(&a, &b), T::zero()), -T::one(), T::one());
     // For unit a and b at angle φ, |b - a|² = 4 sin²(φ/2) = φ² (1 - φ²/12 +
@@ -381,11 +388,12 @@ pub fn slerp<T: Scalar>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quatern
 }
 
 /// `1 - x / d`, a series term.
-fn one_minus<T: Scalar>(x: T, d: f64) -> T {
+fn one_minus<T: Real>(x: T, d: f64) -> T {
     T::one() - x / d
 }
 
-fn select<T: Scalar>(c: T, a: Quaternion<T>, b: Quaternion<T>) -> Quaternion<T> {
+/// `a` where `c` is nonzero, else `b`, component by component.
+fn if_else_quaternion<T: Real>(c: T, a: Quaternion<T>, b: Quaternion<T>) -> Quaternion<T> {
     Quaternion::new(
         if_else(c, a.w, b.w),
         if_else(c, a.x, b.x),

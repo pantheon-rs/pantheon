@@ -8,7 +8,7 @@ use mercury::linalg::{
     Matrix2, Matrix3, SMatrix, Vector3, from_column_major, inner, norm, normalize,
 };
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Matrix, Scalar, Sym, model};
+use mercury::{Error, Function, Matrix, Real, Scalar, Sym, model};
 
 fn exact() -> Options {
     Options {
@@ -62,7 +62,7 @@ fn every_operation_agrees_natively_and_traced() {
         "cross": |x| v3(&x[9..]).cross(&v3(&x[12..])).as_slice().to_vec(),
         "component_mul": |x| v3(&x[9..]).component_mul(&v3(&x[12..])).as_slice().to_vec(),
         "outer": |x| (v3(&x[9..]) * v3(&x[12..]).transpose()).as_slice().to_vec(),
-        "map": |x| m3(x).map(Scalar::sin).as_slice().to_vec(),
+        "map": |x| m3(x).map(Real::sin).as_slice().to_vec(),
         "inner-vec": |x| vec![inner(&v3(&x[9..]), &v3(&x[12..]))],
         "inner-mat": |x| vec![inner(&m3(x), &m3(x).transpose())],
         "norm": |x| vec![norm(&v3(&x[9..])), norm(&m3(x))],
@@ -117,6 +117,18 @@ fn gradients_match_analytic_answers() {
     }
     let g = f.gradient(1, 0).unwrap().eval(&[&a, &b]).unwrap();
     assert_eq!(g[0].as_slice(), b);
+    // The scaling inside `norm` cancels from the traced value and gradient,
+    // which stay right where unscaled squares would underflow or overflow.
+    let grad = f.gradient(0, 0).unwrap();
+    for scale in [1e-200, 1e200] {
+        let s = a.map(|x| x * scale);
+        let value = f.eval(&[&s, &b]).unwrap();
+        assert!((value[0][0] / (13.0 * scale) - 1.0).abs() < 1e-15);
+        let g = grad.eval(&[&s, &b]).unwrap();
+        for i in 0..3 {
+            assert!((g[0][i] - a[i] / 13.0).abs() < 1e-15, "{scale:e}");
+        }
+    }
 }
 
 #[test]

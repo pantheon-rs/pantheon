@@ -1,0 +1,30 @@
+[package]
+name = "atlas"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Flight-safe math foundation for pantheon-rs: the Real scalar contract, branch-free logic, quaternions, rotations and spacing; no_std and alloc-free."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["no-std", "aerospace", "quaternion", "embedded", "autodiff"]
+categories = ["mathematics", "no-std", "embedded", "science"]
+publish = false
+
+[dependencies]
+# The f64 math functions. A pure-Rust port of musl's libm, so a model gives
+# the same bits on the host and on the flight target.
+libm = "0.2"
+# Small fixed-size vectors and matrices over `Real` (`SMatrix<T, R, C>`).
+# `libm` gives f64 its `RealField` impl without std, for the numeric checks
+# such as `is_valid_rotation_matrix`.
+nalgebra = { version = "0.35", default-features = false, features = ["libm"] }
+# `Zero`/`One`, as nalgebra's arithmetic bounds require.
+num-traits = { version = "0.2", default-features = false }
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "attitude_f64"
+harness = false

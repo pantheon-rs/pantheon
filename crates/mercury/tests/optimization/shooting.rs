@@ -8,7 +8,7 @@ use mercury::transcription::{
     CollocationOptions, CollocationScheme, DirectCollocation, FinalTime, MultipleShooting,
     ShootingOptions,
 };
-use mercury::{Error, OdeOptions, OdeSolver, Scalar, Sym};
+use mercury::{Error, OdeOptions, OdeSolver, Real, Scalar, Sym};
 
 use crate::brachistochrone;
 

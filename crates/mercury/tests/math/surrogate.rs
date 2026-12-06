@@ -196,7 +196,8 @@ fn ks_max_converges_and_averages_ties() {
 #[test]
 fn sigmoids_match_their_definitions() {
     let x = 0.7;
-    assert_eq!(sigmoid(x, SigmoidType::Tanh, -1.0, 1.0), x.tanh());
+    // Atlas's libm tanh and the platform's may differ in the last bits.
+    close(sigmoid(x, SigmoidType::Tanh, -1.0, 1.0), x.tanh(), 4e-16);
     close(
         sigmoid(x, SigmoidType::Logistic, 0.0, 1.0),
         logistic(x),

@@ -17,11 +17,17 @@ public path (`mercury::interp`, `mercury::Function`), re-exported from
 | Folder | Contents |
 | --- | --- |
 | `symbolic/` | `Scalar`, `Sym`, `Function`, compiled functions, graph inspection, sparsity, diagnostics, structural transforms, the CasADi lock |
-| `math/` | calculus, finite differences, discrete integrals, spacing, logic, smooth surrogates, quaternions, rotations, spectral operators, quadrature rules, polynomial chaos |
+| `math/` | calculus, finite differences, discrete integrals, spacing, logic, smooth surrogates, spectral operators, quadrature rules, polynomial chaos |
 | `solvers/` | fixed-size linear algebra, dense LU, sparse linear solves, eigen-decomposition, root finding, implicit functions |
 | `interpolation/` | gridded tables and their CSV form, scattered RBF interpolation |
 | `dynamics/` | integrator steps, adaptive IVP solves, differentiable ODE solves, definite integrals, sensitivity selection |
 | `optimization/` | `Opti` (options, scaling, sweeps) and optimal-control transcriptions |
+
+Quaternions, rotations, the comparisons and `if_else`, the norms in
+`linalg`, and the spacing rules live in the flight-safe `atlas` crate and
+are re-exported here (`mercury::quaternion`, `mercury::if_else`, ...).
+Mercury keeps the allocating and fallible wrappers around them, such as
+`linspace` returning a `Vec` and `select` over slices.
 
 `error.rs` and the feature-gated `testing.rs` stay at the crate root. Tests
 that need a process of their own (`compile_build_dir`, `compile_failure`,
@@ -41,14 +47,27 @@ fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
 - **`f64`** runs the code natively and never touches CasADi.
 - **`Sym`** records each operation as a CasADi SX node.
 
-`Scalar` requires `Copy`, arithmetic with `Self` and `f64`, and the math
-functions. Ordinary Rust controls **structure**: loop counts, sizes and
+`Scalar` extends [`atlas::Real`](../api/atlas/trait.Real.html), which
+requires `Copy`, arithmetic with `Self` and `f64`, and the math functions;
+`Scalar` adds the operations that still need Mercury: calling a traced
+`Function`, table lookups, and dense `solve`, `det` and `eig`. Code that
+needs only `Real` builds without CasADi and runs on the flight target, and
+Mercury still traces it, because `Sym` implements `Real`. Calling a math
+method on a concrete `Sym` (`x.sin()` outside generic code) needs `Real`
+in scope: `use mercury::Real`.
+
+The `f64` lane computes every math function with `libm` (through Atlas), so
+it gives the same bits on every platform. CasADi's VM uses the platform's
+C library, so native and traced values of transcendental functions can
+differ in the last bit or two.
+
+Ordinary Rust controls **structure**: loop counts, sizes and
 configuration all run while tracing and are unrolled into the graph.
 **Values** cannot drive an `if`. Branch on values with `if_else` and the
-comparison functions in `math/logic.rs`. They return `1`/`0` in the scalar type,
+comparison functions from `atlas::logic`. They return `1`/`0` in the scalar type,
 as CasADi does, and evaluate both arms.
 
-Argument checks that depend on values use `Scalar::constant`: always
+Argument checks that depend on values use `Real::constant`: always
 known for `f64`, and known for a `Sym` that is a numeric constant. A value
 known on either lane is checked the same way, so `geomspace` rejects a zero
 endpoint natively and in a trace alike; a value only known at evaluation is

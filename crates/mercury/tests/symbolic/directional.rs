@@ -3,7 +3,7 @@
 
 #![allow(clippy::many_single_char_names)] // f, x, p, v, w, h as in the math.
 
-use mercury::{AdMode, Error, Function, Matrix, Scalar};
+use mercury::{AdMode, Error, Function, Matrix, Real, Scalar};
 
 /// 100 explicit steps of vertical flight with quadratic drag.
 fn flight<T: Scalar>(x: &[T]) -> Vec<T> {

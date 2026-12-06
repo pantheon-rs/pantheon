@@ -64,7 +64,7 @@ fn known_values() {
 
 #[test]
 fn endpoints_are_exact_and_points_monotone() {
-    for (start, end) in [(0.3, 7.1), (2.0, -1.0)] {
+    for (start, end) in [(0.3_f64, 7.1_f64), (2.0, -1.0)] {
         for (name, space) in all::<f64>() {
             let (start, end) = if name == "logspace" {
                 (start, end)
@@ -101,6 +101,49 @@ fn traced_endpoints_are_the_inputs() {
         let v = f.eval(&[&[1.7], &[3.9]]).unwrap()[0].clone().into_vec();
         assert_eq!((v[0], v[4]), (1.7, 3.9), "{name}");
     }
+}
+
+/// Endpoints known only at evaluation take the same paths as constants:
+/// `end - start` overflows for the wide interval, the points do not, and a
+/// subnormal interval keeps every bit.
+#[test]
+fn traced_wide_and_subnormal_intervals() {
+    for (name, _) in all::<f64>() {
+        if name == "logspace" || name == "geomspace" {
+            continue;
+        }
+        let f = Function::trace("s", &[("a", 1), ("b", 1)], &["v"], |x| {
+            let space = all::<Sym>().into_iter().find(|s| s.0 == name).unwrap().1;
+            vec![space(x[0][0], x[1][0], 9).unwrap()]
+        })
+        .unwrap();
+        let v = f.eval(&[&[-1e308], &[1e308]]).unwrap()[0]
+            .clone()
+            .into_vec();
+        assert!(v.iter().all(|x| x.is_finite()), "{name}: {v:?}");
+        assert!(v.windows(2).all(|w| w[0] <= w[1]), "{name}: {v:?}");
+        if name == "linspace" {
+            assert_eq!(v[4], 0.0);
+        }
+    }
+    let f = Function::trace("g", &[("a", 1), ("b", 1)], &["v"], |x| {
+        vec![geomspace(x[0][0], x[1][0], 3).unwrap()]
+    })
+    .unwrap();
+    let v = f.eval(&[&[1e-300], &[1e300]]).unwrap()[0]
+        .clone()
+        .into_vec();
+    assert!((v[1] - 1.0).abs() < 1e-12, "{v:?}");
+    // Subnormal intervals keep every bit, traced as natively.
+    let f = Function::trace("l", &[("a", 1), ("b", 1)], &["v"], |x| {
+        vec![linspace(x[0][0], x[1][0], 5).unwrap()]
+    })
+    .unwrap();
+    let u = f64::from_bits(1);
+    let v = f.eval(&[&[u], &[u]]).unwrap()[0].clone().into_vec();
+    assert_eq!(v, [u; 5]);
+    let v = f.eval(&[&[u], &[9.0 * u]]).unwrap()[0].clone().into_vec();
+    assert_eq!(v, [u, 3.0 * u, 5.0 * u, 7.0 * u, 9.0 * u]);
 }
 
 struct Spaced {
@@ -142,6 +185,10 @@ fn rejects_too_few_points_and_invalid_ranges() {
     assert!(invalid(&geomspace(0.0, 10.0, 4)));
     assert!(invalid(&geomspace(-1.0, 10.0, 4)));
     assert!(invalid(&geomspace(1.0, f64::INFINITY, 4)));
+    // Endpoints are checked before the output is allocated, so a request
+    // too large to allocate still reports them.
+    assert!(invalid(&geomspace(0.0, 1.0, usize::MAX)));
+    assert!(invalid(&logspace(f64::NAN, 1.0, usize::MAX)));
 }
 
 #[test]

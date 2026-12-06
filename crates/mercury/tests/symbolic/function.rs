@@ -2,7 +2,7 @@
 
 #![allow(clippy::float_cmp)] // Bit-for-bit agreement is the property under test.
 
-use mercury::{Error, Function, Scalar, Sym};
+use mercury::{Error, Function, Real, Scalar, Sym};
 
 /// 100 explicit steps of vertical flight with quadratic drag.
 fn flight<T: Scalar>(h0: T, v0: T, mass: T, thrust: T) -> [T; 2] {

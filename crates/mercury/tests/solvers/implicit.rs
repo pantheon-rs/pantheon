@@ -7,7 +7,7 @@
 
 use mercury::root::{RootOptions, RootStrategy};
 use mercury::testing::{Model, Options, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, ImplicitOptions, Scalar};
+use mercury::{Error, Function, ImplicitOptions, Real, Scalar};
 
 fn close(a: f64, b: f64, tol: f64) -> bool {
     (a - b).abs() <= tol * b.abs().max(1.0)

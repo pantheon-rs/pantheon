@@ -101,7 +101,7 @@ bench crate *args="":
 [group('workspace')]
 fmt-check: (flake-check "formatting")
 
-# Fail if a crate depends on a crate in a later layer (nix/crate-layers.nix).
+# Fail if a crate depends on one it does not build on, or a flight crate reaches CasADi (nix/crate-layers.nix).
 [group('workspace')]
 layers: (flake-check "crate-layers")
 

@@ -1,7 +1,7 @@
 //! Printing traced expressions and exporting graphs, after Metis
 //! `MetisIO.hpp` and `examples/math/graph_visualization.cpp`.
 
-use mercury::{Error, Function, Parallelization, Scalar, Sym, if_else, lt};
+use mercury::{Error, Function, Parallelization, Real, Sym, if_else, lt};
 
 /// `y = rho·v² / 2`, `z = sin(v) + 2v`: a small model with a shared input
 /// and a constant.

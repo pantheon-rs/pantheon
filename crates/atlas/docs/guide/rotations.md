@@ -1,0 +1,108 @@
+# Vectors, rotations and quaternions
+
+## Fixed-size vectors and matrices
+
+[`linalg`](../../api/atlas/linalg/index.html) re-exports nalgebra's
+statically sized types. With `T: Real` everything nalgebra builds from
+arithmetic works: `+`, `-`, scalar and matrix `*`, `transpose`, `dot`,
+`cross`, `component_mul`, `map` and outer products. They live on the
+stack, so nothing allocates.
+
+nalgebra's own `norm`, `normalize` and decompositions need comparisons to
+pivot or branch, which a traced scalar cannot do, so they do not compile
+for `T: Real`. Use Atlas's [`inner`](../../api/atlas/linalg/fn.inner.html),
+[`norm`](../../api/atlas/linalg/fn.norm.html) and
+[`normalize`](../../api/atlas/linalg/fn.normalize.html):
+
+```rust
+use atlas::Real;
+use atlas::linalg::{Vector3, norm, normalize};
+
+/// Unit line-of-sight vector and range from `a` to `b`.
+fn line_of_sight<T: Real>(a: &Vector3<T>, b: &Vector3<T>) -> (Vector3<T>, T) {
+    let d = b - a;
+    (normalize(&d), norm(&d))
+}
+
+let (u, range) = line_of_sight(&Vector3::new(1.0, 1.0, 0.0), &Vector3::new(1.0, 4.0, 4.0));
+assert_eq!(range, 5.0);
+assert_eq!(u, Vector3::new(0.0, 0.6, 0.8));
+```
+
+## Conventions
+
+Rotations are active and right-handed: a positive angle turns a vector
+counterclockwise about its axis seen from the axis tip. Euler angles are
+the aerospace Z-Y-X sequence: yaw about z, then pitch about the new y, then
+roll about the newest x. `R = Rz(yaw) Ry(pitch) Rx(roll)` maps body-frame
+vectors to the reference frame. Quaternions follow the same conventions.
+
+## Rotation matrices
+
+[`rotation`](../../api/atlas/rotation/index.html) builds rotation matrices
+about a coordinate axis, from Euler angles, and in 2-D, and checks one
+numerically:
+
+```rust
+use core::f64::consts::FRAC_PI_2;
+use atlas::linalg::Vector3;
+use atlas::rotation::{Axis, is_valid_rotation_matrix, rotation_matrix_3d,
+    rotation_matrix_from_euler_angles};
+
+let rz = rotation_matrix_3d(Axis::Z, FRAC_PI_2);
+assert!((rz * Vector3::x() - Vector3::y()).amax() < 1e-15);
+
+let body_to_reference = rotation_matrix_from_euler_angles(0.1, -0.2, 2.0);
+assert!(is_valid_rotation_matrix(&body_to_reference, 1e-12));
+```
+
+`is_valid_rotation_matrix` is `f64` only: a traced matrix has no values to
+judge.
+
+## Quaternions
+
+A unit [`Quaternion`](../../api/atlas/quaternion/struct.Quaternion.html)
+`(w, x, y, z)` rotates by `q v q*`, the same as its rotation matrix times
+`v`; `q` and `-q` are the same rotation. The Hamilton product composes:
+`(a * b).rotate(v) == a.rotate(&b.rotate(v))`.
+
+```rust
+use core::f64::consts::FRAC_PI_2;
+use atlas::linalg::Vector3;
+use atlas::quaternion::{Quaternion, slerp};
+
+let yaw = Quaternion::from_euler(0.0, 0.0, FRAC_PI_2);
+let pitch = Quaternion::from_axis_angle(&Vector3::y(), -FRAC_PI_2);
+let both = yaw * pitch;
+let v = Vector3::new(1.0, 0.0, 0.0);
+assert!((both.rotate(&v) - yaw.rotate(&pitch.rotate(&v))).amax() < 1e-15);
+
+// Halfway between identity and a 90° yaw is a 45° yaw.
+let half = slerp(&Quaternion::identity(), &yaw, 0.5);
+assert!((half.to_euler()[2] - FRAC_PI_2 / 2.0).abs() < 1e-15);
+```
+
+Conversions: Euler angles, rotation matrices (Shepperd's method), axis and
+angle, and rotation vectors, each way. Every one is branch-free on values,
+so it traces into one graph valid at every input:
+
+- **From a rotation matrix**, all four Shepperd candidates are computed and
+  one is selected with `if_else`; the others have their square-root
+  arguments floored so they stay finite.
+- **To Euler angles**, pitch comes from `atan2` of its sine and cosine, so
+  it stays accurate next to ±90°. At gimbal lock only roll ∓ yaw is
+  defined: roll is set to zero and yaw carries the combined angle. Near
+  lock, roll and yaw lose about `ε / cos(pitch)` each, as any Euler
+  decomposition must. The [`gimbal_lock`](../examples.md#gimbal_lock)
+  example measures it.
+- **Rotation vectors and `slerp`** switch to Taylor series near zero angle,
+  so their values and derivatives stay exact where the general formulas
+  divide by the angle.
+- **Norms** are scaled by the largest coefficient before squaring, so for
+  a nonzero finite quaternion the largest square is 1: nothing overflows, and a
+  square that underflows is negligible beside it. `norm`, `normalized` and `inverse` are finite
+  whenever the true result is representable and, for the last two, the
+  quaternion is nonzero; `norm` of a nonzero quaternion is nonzero.
+
+Conversions assume unit quaternions except where noted; call
+`normalized()` on accumulated products.
