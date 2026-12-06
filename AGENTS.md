@@ -17,8 +17,9 @@ Elsewhere `nix flake check` runs only the checks that build nothing.
 
 ## Rules
 
-- Crates are layered `mercury` <- `vulcan` <- `icarus` (`crate-layers`).
-  `crate-wiring` lists what else a new crate needs.
+- Which crate builds on which, and the flight/host line, is the graph in
+  `nix/crate-layers.nix` (`crate-layers`). `crate-wiring` lists what else
+  a new crate needs.
 - Add a crate only with real code and a consumer. No empty crates, stub
   modules or design docs ahead of the code.
 - When a rule here gains a check, delete the prose and name the check.
