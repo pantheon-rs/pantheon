@@ -23,46 +23,27 @@
 //! # Ok::<(), mercury::Error>(())
 //! ```
 
-mod calculus;
-mod compiled;
-mod dense;
-mod diagnostics;
-mod eigen;
+mod dynamics;
 mod error;
-mod finite_difference;
-mod function;
-mod graph;
-mod implicit;
-mod integrate_discrete;
-pub mod integrator;
-pub mod interp;
-pub mod ivp;
-pub mod linalg;
-pub mod linsolve;
-mod lock;
-mod logic;
-mod matrix;
-mod ode;
-pub mod opti;
-pub mod pce;
-pub mod quad;
-pub mod quadrature;
-pub mod quaternion;
-pub mod root;
-pub mod rotation;
-mod scalar;
-pub mod scattered;
-mod sensitivity;
-mod spacing;
-mod sparsity;
-pub mod spectral;
-pub mod surrogate;
-mod sym;
-mod table_csv;
+mod interpolation;
+mod math;
+mod optimization;
+mod solvers;
+mod symbolic;
 #[cfg(feature = "testing")]
 pub mod testing;
-pub mod transcription;
-mod transforms;
+
+// The source is grouped by category; every module keeps its flat path
+// (`mercury::interp`, `crate::scalar`, ...), as in Metis' single namespace.
+pub use dynamics::{integrator, ivp, quad};
+use dynamics::{ode, sensitivity};
+pub use interpolation::{interp, scattered};
+use math::{calculus, finite_difference, integrate_discrete, logic, spacing};
+pub use math::{pce, quadrature, quaternion, rotation, spectral, surrogate};
+pub use optimization::{opti, transcription};
+use solvers::{dense, eigen, implicit};
+pub use solvers::{linalg, linsolve, root};
+use symbolic::{compiled, diagnostics, function, lock, matrix, scalar, sparsity, sym, transforms};
 
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;

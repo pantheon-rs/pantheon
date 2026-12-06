@@ -9,9 +9,7 @@ use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{CollocationOptions, CollocationScheme, DirectCollocation, FinalTime};
 use mercury::{Error, IntegrationMethod, Scalar, linspace};
 
-#[path = "../examples/brachistochrone.rs"]
-#[allow(dead_code)]
-mod brachistochrone;
+use crate::brachistochrone;
 
 fn assert_near(actual: f64, expected: f64, tol: f64) {
     assert!(

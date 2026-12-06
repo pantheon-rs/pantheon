@@ -10,9 +10,7 @@ use mercury::transcription::{
 };
 use mercury::{Error, Scalar};
 
-#[path = "../examples/brachistochrone.rs"]
-#[allow(dead_code)]
-mod brachistochrone;
+use crate::brachistochrone;
 
 fn assert_near(actual: f64, expected: f64, tol: f64) {
     assert!(
