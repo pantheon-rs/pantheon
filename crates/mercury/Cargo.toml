@@ -14,7 +14,7 @@ publish = false
 [dependencies]
 # The flight-safe half of the write-once contract: `Real`, branching,
 # quaternions, rotations and spacing.
-atlas = { path = "../atlas" }
+atlas = { version = "0.1", path = "../atlas" }
 # CasADi's official Rust front end (casadi/casadi#3821), not yet on crates.io.
 # Pinned to the main revision that the prebuilt libraries in nix/casadi.nix
 # were built from; its build script finds them through CASADI_RUST_GEN.
