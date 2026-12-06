@@ -119,6 +119,10 @@ flight: (flake-check "flight-build")
 [group('workspace')]
 no-panic: (flake-check "no-panic")
 
+# Run atlas's golden bit patterns on a Cortex-M4F under QEMU (nix/arm-golden.nix).
+[group('workspace')]
+arm-golden: (flake-check "arm-golden")
+
 # Dependency bans, licenses and sources (deny.toml).
 [group('workspace')]
 deny:

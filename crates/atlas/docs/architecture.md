@@ -50,9 +50,10 @@ by construction:
 - **No `unsafe`.** The library forbids it.
 - **Same bits everywhere.** Every `f64` math function goes through
   [libm](https://crates.io/crates/libm), a pure-Rust port of musl's math
-  library, never the platform's. Golden bit patterns in
-  `tests/scalar/real.rs` pin the results; running them on ARM is part of
-  #110.
+  library, never the platform's. `tests/golden.rs` pins the bits of libm
+  and the dense kernels; `cargo test` checks them on the host and
+  `arm-golden` (`just arm-golden`) on a Cortex-M4F under QEMU, where `f64`
+  is software floating point.
 
 ## The `Real` contract
 
@@ -112,7 +113,7 @@ same way. The [scalar guide](guide/scalar.md) has the rules.
 Each primitive has one generic implementation, tested two ways:
 
 - **Atlas** tests `f64` behavior against independent answers: Metis's
-  known values, round trips through every representation, golden libm bit
+  known values, round trips through every representation, golden bit
   patterns, and edge cases (NaN, ±0, ±∞, subnormals, gimbal lock).
 - **Mercury** runs the same primitives native-vs-traced with derivatives,
   through its `testing` feature, so a primitive that only works on `f64`

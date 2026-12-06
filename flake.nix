@@ -104,6 +104,11 @@
               pkgs = flightPkgs;
               src = ./.;
             };
+            arm-golden = import ./nix/arm-golden.nix {
+              inherit crane;
+              pkgs = flightPkgs;
+              src = ./.;
+            };
           };
           devShells = import ./nix/dev-shells.nix {
             inherit pkgs formatter casadi;

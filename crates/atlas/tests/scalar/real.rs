@@ -1,7 +1,7 @@
 //! `Real for f64`: the semantics every lane must share (CasADi's `sign`,
-//! NaN-skipping `min`/`max`, C's `fmod`, `round` and `copysign`), libm's
-//! accuracy against the platform's math library, and golden bit patterns
-//! that the flight target must reproduce.
+//! NaN-skipping `min`/`max`, C's `fmod`, `round` and `copysign`) and libm's
+//! accuracy against the platform's math library. The bits the flight
+//! target must reproduce are in `tests/golden.rs`.
 
 #![allow(clippy::float_cmp)] // Exact values are the property under test.
 
@@ -172,29 +172,6 @@ fn libm_agrees_with_the_platform() {
         assert!(
             close(Real::powf(x.abs(), y), x.abs().powf(y)),
             "powf({x}, {y})"
-        );
-    }
-}
-
-/// Golden bit patterns of libm on this host. The flight target runs the
-/// same libm code, so these must hold bit for bit there too; a cross build
-/// that runs this test on ARM checks it.
-#[test]
-fn golden_bits() {
-    let golden: [(&str, f64, u64); 6] = [
-        ("sin(0.5)", Real::sin(0.5), 0x3fde_aee8_744b_05f0),
-        ("cos(0.5)", Real::cos(0.5), 0x3fec_1528_065b_7d50),
-        ("exp(1.5)", Real::exp(1.5), 0x4011_ed3f_e64f_c541),
-        ("ln(3)", Real::ln(3.0), 0x3ff1_93ea_7aad_030a),
-        ("atan2(1, 3)", Real::atan2(1.0, 3.0), 0x3fd4_978f_a326_9ee1),
-        ("tanh(0.7)", Real::tanh(0.7), 0x3fe3_56fb_17af_2e90),
-    ];
-    for (name, value, bits) in golden {
-        assert_eq!(
-            value.to_bits(),
-            bits,
-            "{name} = {value:e} ({:#018x})",
-            value.to_bits()
         );
     }
 }

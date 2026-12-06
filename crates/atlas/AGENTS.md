@@ -10,6 +10,7 @@
   tests run each primitive native-vs-traced; Atlas's own tests check `f64`
   behavior against independent answers.
 - `f64` math goes through `libm`, never `std`, so host and target agree bit
-  for bit. In tests, call `Real::sin(x)`, not `x.sin()`, which is `std`'s.
+  for bit; `arm-golden` runs `tests/golden.rs` on the target to check. In
+  tests, call `Real::sin(x)`, not `x.sin()`, which is `std`'s.
 - Favor clarity over cleverness: plain functions, the formula in the doc
   comment, and the conventions in [docs](docs/index.md).
