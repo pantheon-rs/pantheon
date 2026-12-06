@@ -1,0 +1,31 @@
+name: Set up Nix and the cargo cache
+description: >-
+  Installs Nix and restores this job's cargo registry and target directory.
+  The cache is saved only on pushes to main, so pull requests reuse main's
+  build without filling the repository cache with one entry per branch.
+inputs:
+  cache-key:
+    description: Name of this job's cache, unique per workflow and job.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v31
+    - name: Restore cargo cache
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+        restore-keys: cargo-${{ inputs.cache-key }}-
+    - name: Remember the cache to save
+      shell: bash
+      run: |
+        {
+          echo "CARGO_CACHE_KEY=cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}"
+          echo "CARGO_CACHE_HIT=${{ steps.restore.outputs.cache-hit }}"
+        } >> "$GITHUB_ENV"

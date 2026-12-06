@@ -1,0 +1,46 @@
+# Every check for one workspace crate, one job per kind of check. Called by
+# the per-crate workflows (mercury.yml, ...); each step is a `just` recipe, so
+# `just <recipe> <crate>` reproduces any job locally.
+name: crate
+on:
+  workflow_call:
+    inputs:
+      crate:
+        description: Directory name under crates/.
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: unit tests, recipe: test-unit }
+          - { name: integration tests, recipe: test-integration }
+          - { name: doc tests, recipe: test-doc }
+          - { name: examples, recipe: examples }
+          - { name: benchmarks, recipe: bench }
+          - { name: clippy, recipe: lint }
+          - { name: rustdoc, recipe: docs }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: ${{ inputs.crate }}-${{ matrix.recipe }}
+      - name: just ${{ matrix.recipe }} ${{ inputs.crate }}
+        run: nix develop --command just ${{ matrix.recipe }} ${{ inputs.crate }}
+      - name: Save cargo cache
+        if: github.ref == 'refs/heads/main' && env.CARGO_CACHE_HIT != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ env.CARGO_CACHE_KEY }}

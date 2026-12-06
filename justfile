@@ -1,0 +1,114 @@
+# One entry point for humans, agents and CI. `just` lists the recipes.
+#
+# Outside the dev shell every recipe re-enters it through `nix develop`, so
+# `just test mercury` works from a plain terminal with only Nix and just
+# installed. CI runs `nix develop --command just <recipe>`.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Prefix that runs a command inside the dev shell when we are not in it yet.
+nix := if env("IN_NIX_SHELL", "") == "" { "nix develop --command" } else { "" }
+
+# List the recipes.
+default:
+    @just --list --unsorted
+
+# Format every file (Rust, Nix, TOML).
+[group('everyday')]
+fmt:
+    nix fmt
+
+# Unit, integration and doc tests for one crate, or the whole workspace.
+[group('everyday')]
+test crate="":
+    {{ nix }} cargo test --locked {{ if crate == "" { "--workspace" } else { "-p " + crate } }}
+
+# Clippy with pedantic lints as errors, all targets of one crate or all.
+[group('everyday')]
+lint crate="":
+    {{ nix }} cargo clippy --locked --all-targets {{ if crate == "" { "--workspace" } else { "-p " + crate } }} -- -D warnings
+
+# API docs with warnings as errors; `just docs mercury --open` to view.
+[group('everyday')]
+docs crate="" *args="":
+    RUSTDOCFLAGS="-D warnings" {{ nix }} cargo doc --locked --no-deps --all-features {{ if crate == "" { "--workspace" } else { "-p " + crate } }} {{ args }}
+
+# Unit tests: the `#[cfg(test)]` modules inside the crate's sources.
+[group('per-crate')]
+test-unit crate:
+    {{ nix }} cargo test --locked -p {{ crate }} --lib
+
+# Integration tests: every file in `crates/<crate>/tests/`.
+[group('per-crate')]
+test-integration crate:
+    {{ nix }} cargo test --locked -p {{ crate }} --test '*'
+
+# Doc tests: the examples in the crate's rustdoc.
+[group('per-crate')]
+test-doc crate:
+    {{ nix }} cargo test --locked -p {{ crate }} --doc
+
+# Build every example of a crate in release mode, then run each one.
+[group('per-crate')]
+examples crate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just examples {{ crate }}
+    cargo build --locked --release -p {{ crate }} --examples
+    for example in crates/{{ crate }}/examples/*.rs; do
+        name="$(basename "$example" .rs)"
+        echo "--- example $name"
+        cargo run --locked --release -q -p {{ crate }} --example "$name"
+    done
+
+# Run a crate's benchmarks (release).
+[group('per-crate')]
+bench crate *args="":
+    {{ nix }} cargo bench --locked -p {{ crate }} {{ args }}
+
+# Fail if any file is not formatted.
+[group('workspace')]
+fmt-check: (flake-check "formatting")
+
+# Fail if a crate depends on a crate in a later layer (nix/crate-layers.nix).
+[group('workspace')]
+layers: (flake-check "crate-layers")
+
+# Dependency bans, licenses and sources (deny.toml).
+[group('workspace')]
+deny:
+    {{ nix }} cargo deny check bans licenses sources
+
+# RustSec advisories; needs the network, so CI runs it weekly.
+[group('workspace')]
+advisories:
+    {{ nix }} cargo deny check advisories
+
+# Fail on dependencies a crate declares but never uses.
+[group('workspace')]
+machete:
+    {{ nix }} cargo machete
+
+# Every check in the flake, hermetically: the same as CI, from scratch.
+[group('workspace')]
+check:
+    nix flake check --print-build-logs
+
+# Build one flake check, e.g. `just flake-check clippy`.
+[group('workspace')]
+flake-check name:
+    nix build --no-link --print-build-logs ".#checks.$(nix eval --raw --impure --expr builtins.currentSystem).{{ name }}"
+
+# Everything CI runs for every crate, the fast way (incremental cargo).
+[group('workspace')]
+ci:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just ci
+    just fmt-check layers deny machete
+    for crate in $(ls crates); do
+        for recipe in lint docs test-unit test-integration test-doc examples; do
+            just "$recipe" "$crate"
+        done
+        just bench "$crate" --no-run
+    done

@@ -1,0 +1,40 @@
+# Checks that span the whole workspace rather than one crate.
+name: workspace
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: format, run: just fmt-check }
+          - { name: crate layers, run: just layers }
+          - { name: cargo deny, run: just deny }
+          - { name: unused dependencies, run: just machete }
+          # The hermetic build: every flake check from a clean Nix sandbox.
+          - { name: nix flake check, run: just check }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: ${{ matrix.run }}
+        run: nix develop --command ${{ matrix.run }}
+  # The one status branch protection requires for these checks.
+  gate:
+    name: workspace
+    needs: check
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All workspace checks passed
+        run: test "${{ needs.check.result }}" = success

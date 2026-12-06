@@ -1,16 +1,29 @@
 # pantheon
 
-Rust-only monorepo for pantheon-rs: one Cargo workspace, one flake, one CI
-command. Code, types and checks carry the architecture; this file holds only
+Rust-only monorepo for pantheon-rs: one Cargo workspace, one flake, one task
+runner. Code, types and checks carry the architecture; this file holds only
 what they can't yet. A crate's own `AGENTS.md` adds rules for that crate.
 
 ## Commands
 
+Every command humans, agents and CI run is a recipe in the root `justfile`;
+`just` lists them. Recipes enter the Nix dev shell themselves when needed.
+Each CI job runs exactly one recipe, so `just <recipe> <crate>` reproduces it.
+
 | Task | Command |
 | --- | --- |
-| All checks (CI runs exactly this) | `nix flake check` |
-| Format | `nix fmt` |
+| List every recipe | `just` |
+| Test one crate | `just test mercury` |
+| One CI job, e.g. clippy | `just lint mercury` |
+| Everything CI runs, incrementally | `just ci` |
+| Everything, hermetically from scratch | `just check` (`nix flake check`) |
+| Format | `just fmt` |
 | Develop | `nix develop`, then `cargo` as usual |
+
+CI has a workflow per crate (`.github/workflows/<crate>.yml`, one job per
+kind of check via `crate.yml`) and `workspace.yml` for workspace-wide checks.
+Branch protection requires each workflow's gate job, which is named after the
+workflow. A new crate adds a `<crate>.yml` like `mercury.yml`.
 
 Builds and tests need the CasADi libraries, which are pinned for
 x86_64-linux only. On other systems `nix flake check` runs the formatting and
@@ -24,7 +37,7 @@ Each crate lives at `crates/<name>` and inherits `[workspace.package]` and
 Crates depend only on crates earlier in the `layers` list in
 `nix/crate-layers.nix` (`mercury` <- `vulcan` <- `icarus`). The `crate-layers`
 check fails on any other workspace dependency or on a crate missing from the
-list. Add a crate to the list in the same PR that creates it.
+list. Add a crate to the list, and its CI workflow, in the same PR that creates it.
 
 ## Rules
 

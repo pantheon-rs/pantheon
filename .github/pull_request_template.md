@@ -5,7 +5,7 @@
 ## How
 
 ## Evidence
-- [ ] `nix flake check` passes
+- [ ] `just ci` passes
 - Not tested:
 
 ## Risk
