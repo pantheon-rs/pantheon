@@ -95,13 +95,25 @@ let
 
   # The event names under a workflow's top-level `on:`, in any of its
   # forms (scalar, list or mapping, any indentation).
+  # The event names of a workflow's top-level `on:`: the inline scalar or
+  # list, or the keys (or list items) at its first indentation level, so
+  # options such as `branches: [merge_group]` are not events.
   triggers =
     file:
-    builtins.filter builtins.isString (
-      builtins.split "[^A-Za-z_]+" (
-        lib.concatStringsSep " " (yamlSection "on" (yamlLines (workflowDir + "/${file}")))
-      )
-    );
+    let
+      section = yamlSection "on" (yamlLines (workflowDir + "/${file}"));
+      inline = builtins.head (builtins.match "[^:]*:(.*)" (builtins.head section));
+      body = builtins.filter (line: builtins.match "[[:space:]]*" line == null) (builtins.tail section);
+      indent = line: lib.stringLength (builtins.head (builtins.match "([[:space:]]*).*" line));
+      outer = lib.foldl' lib.min 1000 (map indent body);
+      keys = map (
+        line: builtins.head (builtins.match "[[:space:]]*-?[[:space:]]*[\"']?([A-Za-z_]+).*" line)
+      ) (builtins.filter (line: indent line == outer) body);
+    in
+    if section == [ ] then
+      [ ]
+    else
+      builtins.filter builtins.isString (builtins.split "[^A-Za-z_]+" inline) ++ keys;
 
   # ci-pass waits on every Actions check, so a pull-request workflow that
   # does not also run on merge_group is never tested in the merge queue.
