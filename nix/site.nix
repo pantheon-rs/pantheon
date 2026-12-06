@@ -1,9 +1,11 @@
 # The GitHub Pages site: the mdBook in docs/ (the workspace overview plus
 # each crate's guides from crates/<name>/docs/) with the workspace rustdoc
-# under api/. Local links, including guide links into api/, are checked.
+# under api/. lychee checks every local link in the book, including guide
+# links into api/; it does not scan the rustdoc pages themselves.
 {
   pkgs,
-  # The rustdoc check's output (target/doc).
+  # The rustdoc check (crane's cargoDoc), which installs target/doc at
+  # share/doc.
   rustdoc,
 }:
 
@@ -28,9 +30,9 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     mdbook build docs --dest-dir "$out"
-    api=$(dirname "$(find ${rustdoc} -path '*/mercury/index.html' -print -quit)")
-    test -n "$api" && test "$api" != . || { echo "rustdoc output not found in ${rustdoc}"; exit 1; }
-    cp -r "$(dirname "$api")" "$out/api"
+    api=${rustdoc}/share/doc
+    test -f "$api/mercury/index.html" || { echo "no rustdoc at $api"; exit 1; }
+    cp -r "$api" "$out/api"
     chmod -R u+w "$out/api"
     lychee --offline --no-progress --exclude-path "$out/api" --exclude-path "404\\.html" "$out"
     runHook postBuild
