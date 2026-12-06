@@ -15,7 +15,7 @@ use mercury::{Function, Scalar};
 fn flight<T: Scalar>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
     let (mut h, mut v) = (h, v);
     for _ in 0..100 {
-        let a = (thrust - v * v.abs() * 0.05) / mass - 9.806_65;
+        let a = (thrust - v * (v * v + 1e-6).sqrt() * 0.05) / mass - 9.806_65;
         h = h + v * 0.01;
         v = v + a * 0.01;
     }
@@ -31,6 +31,7 @@ let model = Function::trace("flight", &[("x", 4)], &["state"], |x| {
 })?;
 let mut jacobian = model.jacobian(0, 0)?.compile()?;
 let j = jacobian.eval(&[&[100.0, 0.0, 2.0, 30.0]])?;
+# Ok::<(), mercury::Error>(())
 ```
 
 See [`examples/`](examples/) for runnable programs.

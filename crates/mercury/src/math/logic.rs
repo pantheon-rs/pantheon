@@ -2,8 +2,9 @@
 //!
 //! Conditions are scalars: `1` for true, `0` for false. Both arms of
 //! [`if_else`] are always computed, so keep each arm finite over the whole
-//! domain (e.g. guard a `sqrt` argument with `max`), because a NaN in the
-//! unused arm still poisons derivatives.
+//! domain, derivatives included (e.g. floor a `sqrt` argument at a small
+//! positive value with `max`, not at zero), because a NaN in the unused arm
+//! still poisons derivatives.
 
 use crate::error::expect_len;
 use crate::{Error, Result, Scalar};

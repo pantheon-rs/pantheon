@@ -96,6 +96,7 @@ mod guides {
             struct $name;
         };
     }
+    guide!(Readme, "../README.md");
     guide!(Landing, "../docs/index.md");
     guide!(Tracing, "../docs/guide/tracing.md");
     guide!(Branching, "../docs/guide/branching.md");
