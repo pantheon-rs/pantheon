@@ -491,7 +491,7 @@ fn warm_start_from_a_previous_solution_takes_fewer_iterations() {
 
 /// The beam model, shared with the example so the test checks what the
 /// example runs.
-#[path = "../examples/beam_deflection.rs"]
+#[path = "../../examples/beam_deflection.rs"]
 #[allow(dead_code)] // The example's `main` is unused here.
 mod beam_example;
 
