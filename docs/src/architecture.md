@@ -14,6 +14,8 @@ roles, the boundaries between them, and the decisions that cross crates.
 
 ## Crate roles
 
+This is the target. A crate's own docs say what exists today.
+
 | Crate | World | Role |
 | --- | --- | --- |
 | atlas | flight | `Real`, branch-free logic, fixed-size math, time, the frame builder |
@@ -47,7 +49,7 @@ drone-plant   icarus, vulcan, mercury       the truth model, owned by modsim
 drone-icd     hermes                        the vehicle's messages and buses, owned by FSW
 drone-gnc     argus, athena, vulcan         navigation, guidance and control
 drone-fsw     talos, drone-gnc, drone-icd   the flight binary
-drone-sim     helios, medusa, daedalus,     one binary per sim level, device models
+drone-sim     helios, medusa, daedalus,     the sim executables: one per level, device models
               drone-plant, drone-icd
 ```
 
@@ -120,14 +122,16 @@ propagator, the C++ Vulcan's outputs as fixtures), never only against itself.
 
 ## Parameters
 
-Each vehicle parameter has one typed, reviewed definition in the vehicle
-repository: value, unit, frame, provenance, owner and dispersion. The plant
-reads the truth value; the flight software reads its knowledge value, which
-is the same entry unless an explicit override with a reason says otherwise.
+Parameters belong to the vehicle repository that builds the vehicle, not to
+pantheon. Each has one typed, reviewed definition there: value, unit, frame,
+provenance, owner and dispersion. The plant reads the truth value; the
+flight software reads its knowledge value, which is the same entry unless an
+explicit override with a reason says otherwise. The build generates the
+flight software's constant tables (no parsing on the target), and every run
+log records the parameter set's hash.
 
-From that source the build generates the flight software's constant tables
-(no parsing on the target) and a readable parameter page. Every run log
-records the parameter set's hash.
+pantheon adds parameter tooling only when a second vehicle needs the same
+code. hermes stays messages and their schemas.
 
 ## Monte Carlo
 
@@ -161,7 +165,9 @@ and standalone icarus write it on the host.
   join a C codebase (an autopilot, a customer RTOS), the same crates build as
   a static library behind a C interface. mercury's generated C is for
   optimization-based GNC.
-- Flight crates use no `unsafe` outside named wrapper modules and no
-  floating-point paths that change bits between host and target.
-- Each flight crate's results are pinned by golden vectors that CI checks on
-  x86 and on the target architecture.
+- Target rules for flight crates, each to become a check as the crates land:
+  no `unsafe` outside named wrapper modules (`#![forbid(unsafe_code)]`
+  first), no floating-point paths that change bits between host and target,
+  and golden vectors run on x86 and on the target architecture.
+- Flight code is generic over `Real`. Which precision a vehicle flies in
+  follows its processor, so it is the vehicle's choice.
