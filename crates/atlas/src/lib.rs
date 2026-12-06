@@ -8,8 +8,9 @@
 //!
 //! Atlas is `no_std`, never allocates and has no panic path. CI builds it
 //! for the bare-metal `thumbv7em-none-eabihf` and links a probe of every
-//! entry point whose panic handler does not exist, so an implicit panic
-//! (an index, a slice, an assertion inside nalgebra) fails the build.
+//! entry point, matrices of order 1 to 9 and 12, whose panic handler does
+//! not exist, so an implicit panic (an index, a slice, an assertion inside
+//! nalgebra) at those sizes fails the build.
 //!
 //! ```
 //! use atlas::Real;

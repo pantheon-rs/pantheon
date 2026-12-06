@@ -44,7 +44,7 @@ fn pivot_row<const N: usize, const C: usize>(rows: &[[f64; C]; N], col: usize) -
             best = (row, candidate);
         }
     }
-    (best.0.min(N - 1), best.1)
+    (best.0.min(N.saturating_sub(1)), best.1)
 }
 
 /// The binary exponent `e` with `max|a| = f · 2^e`, `f` in `[0.5, 1)`;

@@ -1,5 +1,5 @@
-//! Calls every public `f64` entry point of the flight crates, at the
-//! matrix sizes flight code uses, from a bare-metal binary whose panic
+//! Calls every public `f64` entry point of the flight crates, matrices at
+//! every order from 1 to 9 and at 12, from a bare-metal binary whose panic
 //! handler calls a symbol that does not exist. nix/no-panic.nix links it:
 //! the link fails if any panic path survives optimization.
 
@@ -56,6 +56,15 @@ fn rectangular<const R: usize, const C: usize>() {
 fn attitude() {
     let q = opaque(Quaternion::<f64>::identity());
     let v = opaque(SVector::<f64, 3>::zeros());
+    keep(Quaternion::new(opaque(1.0), 0.0, 0.0, 0.0));
+    keep(Quaternion::from_coeffs(&q.coeffs()));
+    keep(q.vector());
+    keep(q.scale(opaque(2.0)));
+    keep(q.conjugate());
+    keep(q.squared_norm());
+    keep(q.norm());
+    keep(q + q);
+    keep(-q);
     keep(q.normalized());
     keep(q.inverse());
     keep(q.rotate(&v));
@@ -83,6 +92,9 @@ fn sampling_and_logic() {
     keep(spacing::geomspace(opaque(1.0), 2.0, out));
     let x = opaque(0.5_f64);
     keep(logic::if_else(logic::lt(x, 1.0), x, 2.0));
+    keep(logic::and(logic::le(x, 1.0), logic::gt(x, 0.0)));
+    keep(logic::or(logic::ge(x, 1.0), logic::eq(x, 0.0)));
+    keep(logic::not(logic::ne(x, 0.0)));
     keep(logic::clamp(x, 0.0, 1.0));
     keep(logic::all(out));
     keep(logic::any(out));
@@ -96,8 +108,12 @@ extern "C" fn _start() -> ! {
     square::<2>();
     square::<3>();
     square::<4>();
+    square::<5>();
     square::<6>();
+    square::<7>();
+    square::<8>();
     square::<9>();
+    square::<12>();
     rectangular::<3, 2>();
     rectangular::<2, 3>();
     rectangular::<6, 3>();

@@ -172,6 +172,48 @@ fn elimination_never_overflows() {
     assert!((x - Vector3::new(0.5, 0.5, -1.0)).err() < 1e-15, "{x}");
 }
 
+/// Without row exchanges the first pivot, `1e-20`, would wipe out the
+/// second row: `1 - 1e20` rounds to `-1e20` and the answer to `[0, 1]`.
+#[test]
+fn elimination_pivots_on_the_largest_entry() {
+    let x = solve(&Matrix2::new(1e-20, 1.0, 1.0, 1.0), &Vector2::new(1.0, 2.0)).unwrap();
+    assert_eq!(x, Vector2::new(1.0, 1.0));
+}
+
+/// The exact bits of one pivoting-sensitive solve and determinant (a zero
+/// leading pivot and a tiny one, two right-hand sides), so a rewrite of
+/// the `f64` kernels that changes the order of operations shows up here.
+/// The residual is at rounding level, so these are the answers, not
+/// merely stable ones.
+#[test]
+fn solve_and_det_bits_are_pinned() {
+    #[rustfmt::skip]
+    let a = SMatrix::<f64, 4, 4>::new(
+        0.0, 2.0, 1.0, -3.0,
+        1e-3, 1.0, 1.0, 0.5,
+        2.0, 1.0, 0.0, 7.0,
+        -4.0, 0.25, 3.0, 1.0,
+    );
+    let b = SMatrix::<f64, 4, 2>::new(1.0, 0.1, 2.0, -0.3, 3.0, 0.7, 4.0, 1e-3);
+    let x = solve(&a, &b).unwrap();
+    assert!((a * x - b).amax() < 1e-15);
+    let bits: [u64; 8] = [
+        0x3fdb_85ca_6f33_3fcc,
+        0x3fa8_06b1_894b_c978,
+        0x3ffc_d9ae_012e_1f9c,
+        0x3fd3_22cc_2259_259a,
+        0xbff1_a653_1f6a_58ee,
+        0x3ff3_c134_49a8_9e8e,
+        0xbffa_7288_318e_ce6f,
+        0x3fce_90bc_c06c_e2de,
+    ];
+    // Column-major, as nalgebra stores it.
+    for (got, want) in x.iter().zip(bits) {
+        assert_eq!(got.to_bits(), want, "{x}");
+    }
+    assert_eq!(det(&a).to_bits(), 0x4035_ccdd_2f1a_9fc0);
+}
+
 /// Entries of `B` far apart in magnitude all survive: `B` is scaled with
 /// `A`, not to its own largest entry, which would flush `1e-100` to zero
 /// next to `1e308`.
