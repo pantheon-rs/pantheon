@@ -24,10 +24,12 @@ Elsewhere `nix flake check` runs only the checks that build nothing.
   else a new crate needs.
 - Add a crate only with real code and a consumer. No empty crates or stub
   modules.
-- The target architecture is `docs/src/architecture.md` and nowhere else:
-  no other design docs ahead of the code, no decision records. Edit it only
-  when the architecture changes; when a point there gains a check or lands
-  in a crate's docs, delete it there.
+- The target architecture and the order of work are
+  `docs/src/architecture.md` and nowhere else: no other design docs ahead
+  of the code, no decision records. Work on the current roadmap stage
+  unless an issue says otherwise. Edit the page only when the architecture
+  or the stages change; when a point there gains a check or lands in a
+  crate's docs, delete it there.
 - When a rule here gains a check, delete the prose and name the check.
 - Rationale goes in the commit message and PR. Plans go in GitHub issues.
   API docs are rustdoc.

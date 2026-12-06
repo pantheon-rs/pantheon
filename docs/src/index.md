@@ -20,7 +20,8 @@ never panic and never link CasADi, so they build for the flight target;
 host crates may use `std` and CasADi. Each crate builds only on the crates
 below it in the graph, and CI checks both the edges and the world line
 (`crate-layers` in `nix flake check`). How the crates fit together into a
-vehicle's simulations and flight software is the [architecture](architecture.md).
+vehicle's simulations and flight software, and the order they are built in,
+is the [architecture](architecture.md).
 
 ```text
 flight:  atlas  <-  vulcan  <-  argus, athena
@@ -37,8 +38,8 @@ host:    atlas  <-  mercury
 | **Icarus** | host | Plant components, rates and dispersions; standalone runs. Port of the C++ Icarus. | Not yet started | |
 
 The other crates of the graph (hermes, argus, athena, talos, helios,
-medusa, daedalus) start when they have code and a consumer; each has an
-issue.
+medusa, daedalus) start when they have code and a consumer, in the order of
+the [roadmap](architecture.md#roadmap); each has an issue.
 
 Each crate's pages follow the same layout: a landing page with a quick
 example, the architecture notes that hold its contracts, one guide per area,
