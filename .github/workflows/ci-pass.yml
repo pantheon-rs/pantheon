@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests each pull request merged onto main before it lands.
+  merge_group:
 permissions:
   checks: read
 concurrency:
@@ -32,7 +34,7 @@ jobs:
                | "\(.status) \(.conclusion) \(.name)"' | sort
           }
           # Done once nothing is pending and the set has not changed for two
-          # polls: a gate job is only created after the jobs it needs finish.
+          # polls: a job with `needs` is only created after those finish.
           previous=""
           stable=0
           sleep 30
@@ -49,7 +51,7 @@ jobs:
               stable=0
             fi
             previous="$current"
-            sleep 20
+            sleep 10
           done
           echo "$current"
           failed="$(grep -Ev '^completed (success|skipped|neutral) ' <<<"$current" || true)"

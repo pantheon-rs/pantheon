@@ -3,11 +3,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests each pull request merged onto main before it lands.
+  merge_group:
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request supersedes its old run; runs on main all
+  # finish, so each one saves its caches.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
     uses: ./.github/workflows/crate.yml
@@ -15,12 +19,3 @@ jobs:
       crate: mercury
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-  # One status for the whole crate (ci-pass requires it with the rest).
-  gate:
-    name: mercury
-    needs: checks
-    if: always()
-    runs-on: ubuntu-24.04
-    steps:
-      - name: All mercury checks passed
-        run: test "${{ needs.checks.result }}" = success

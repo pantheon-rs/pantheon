@@ -130,6 +130,22 @@ site:
 check:
     nix flake check --print-build-logs
 
+# The flake checks no other CI job runs: evaluate every check, then build
+# all but clippy, docs, examples, deny, formatting and crate-layers, whose
+# cargo or `just` twins run as their own jobs. CI runs this, not `check`.
+[group('workspace')]
+hermetic:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    system="$(nix eval --raw --impure --expr builtins.currentSystem)"
+    nix flake check --no-build
+    covered='[ "clippy" "docs" "examples" "deny" "formatting" "crate-layers" ]'
+    mapfile -t checks < <(nix eval --raw ".#checks.$system" --apply \
+        "checks: builtins.concatStringsSep \"\n\" (builtins.attrNames (removeAttrs checks $covered))")
+    [ "${#checks[@]}" -gt 0 ] || { echo "no flake checks to build" >&2; exit 1; }
+    echo "building: ${checks[*]}"
+    nix build --no-link --print-build-logs "${checks[@]/#/.#checks.$system.}"
+
 # Build one flake check, e.g. `just flake-check clippy`.
 [group('workspace')]
 flake-check name:

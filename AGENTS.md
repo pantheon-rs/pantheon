@@ -27,6 +27,8 @@ Branch protection requires only `ci-pass` (`ci-pass.yml`), which waits for
 every other Actions check on the commit and fails if any failed, so a new
 crate adds a `<crate>.yml` like `mercury.yml` and no ruleset change, plus
 its flag and component in `codecov.yml` so Codecov reports it separately.
+Every workflow ci-pass waits on triggers on `merge_group` too, so the merge
+queue tests each pull request merged onto main before it lands.
 
 Builds and tests need the CasADi libraries, which are pinned for
 x86_64-linux only. On other systems `nix flake check` runs the formatting and
