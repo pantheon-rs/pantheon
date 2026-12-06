@@ -17,7 +17,10 @@ let
       filter =
         path: type:
         craneLib.filterCargoSources path type
-        || (builtins.match ".*/crates/[^/]+/docs(/.*)?" path != null && (type == "directory" || pkgs.lib.hasSuffix ".md" path));
+        || (
+          builtins.match ".*/crates/[^/]+/docs(/.*)?" path != null
+          && (type == "directory" || pkgs.lib.hasSuffix ".md" path)
+        );
     };
     strictDeps = true;
     CASADI_RUST_GEN = "${casadi}";
