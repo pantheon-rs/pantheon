@@ -105,6 +105,11 @@ fmt-check: (flake-check "formatting")
 [group('workspace')]
 layers: (flake-check "crate-layers")
 
+# Fail if a crate misses its workspace lints, CI workflow or Codecov flag,
+# its README outgrows a splash page, or a PR workflow skips the merge queue.
+[group('workspace')]
+wiring: (flake-check "crate-wiring")
+
 # Dependency bans, licenses and sources (deny.toml).
 [group('workspace')]
 deny:
@@ -131,15 +136,16 @@ check:
     nix flake check --print-build-logs
 
 # The flake checks no other CI job runs: evaluate every check, then build
-# all but clippy, docs, examples, deny, formatting and crate-layers, whose
-# cargo or `just` twins run as their own jobs. CI runs this, not `check`.
+# all but clippy, docs, examples, deny, formatting, crate-layers and
+# crate-wiring, whose cargo or `just` twins run as their own jobs. CI runs
+# this, not `check`.
 [group('workspace')]
 hermetic:
     #!/usr/bin/env bash
     set -euo pipefail
     system="$(nix eval --raw --impure --expr builtins.currentSystem)"
     nix flake check --no-build
-    covered='[ "clippy" "docs" "examples" "deny" "formatting" "crate-layers" ]'
+    covered='[ "clippy" "docs" "examples" "deny" "formatting" "crate-layers" "crate-wiring" ]'
     mapfile -t checks < <(nix eval --raw ".#checks.$system" --apply \
         "checks: builtins.concatStringsSep \"\n\" (builtins.attrNames (removeAttrs checks $covered))")
     [ "${#checks[@]}" -gt 0 ] || { echo "no flake checks to build" >&2; exit 1; }
@@ -157,7 +163,7 @@ ci:
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just ci
-    just fmt-check layers deny machete
+    just fmt-check layers wiring deny machete
     for crate in $(ls crates); do
         for recipe in lint docs test-unit test-integration test-doc examples; do
             just "$recipe" "$crate"

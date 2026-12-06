@@ -1,6 +1,6 @@
 # Each crate's coverage job (.github/workflows/crate.yml) uploads under a flag
 # named after the crate. Components give the per-crate table in PR comments.
-# Add a crate's flag and component in the PR that adds the crate.
+# `crate-wiring` fails until a new crate has its flag and component here.
 codecov:
   require_ci_to_pass: true
 coverage:

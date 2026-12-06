@@ -106,7 +106,6 @@ The rules:
 - A guard removes the frame even if the model panics, so the thread stays
   usable. Removal is by id, so frames dropped out of order leave the others
   intact; only the newest frame's symbols are usable.
-- `Sym` is neither `Send` nor `Sync`.
 
 ## Functions (`symbolic/function.rs`)
 
@@ -207,10 +206,9 @@ variable vector.
 compiles it with `$CC` (default `cc`) at `-O3`, and loads it.
 `Function::compile_sparse` keeps each output's pattern, so `eval_into`
 writes only the nonzeros of each output. `symbolic/compiled.rs`
-is the only module with `unsafe` code. It calls CasADi's generated-code ABI
+(the one module allowed `unsafe`) calls CasADi's generated-code ABI
 using argument, result and work buffers that the `CompiledFunction` owns,
-after checking every length against the function's signature. A
-`CompiledFunction` is `Send` but not `Sync`: compile one per thread.
+after checking every length against the function's signature.
 `Function::c_source` returns the same C for ahead-of-time builds.
 
 ## Optimization (`optimization/opti.rs`)

@@ -42,6 +42,16 @@ type ReleaseFn = unsafe extern "C" fn(std::ffi::c_int);
 /// no CasADi objects are built per call and [`eval_into`](Self::eval_into)
 /// does not allocate. Not `Sync`: each thread needs its own (cheap to make
 /// with [`Function::compile`], or share the `Function` and compile per thread).
+///
+/// ```
+/// fn send<T: Send>() {}
+/// send::<mercury::CompiledFunction>();
+/// ```
+///
+/// ```compile_fail
+/// fn sync<T: Sync>() {}
+/// sync::<mercury::CompiledFunction>();
+/// ```
 pub struct CompiledFunction {
     name: String,
     input_shapes: Vec<(usize, usize)>,

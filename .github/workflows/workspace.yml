@@ -24,6 +24,7 @@ jobs:
         include:
           - { name: format, recipe: fmt-check }
           - { name: crate layers, recipe: layers }
+          - { name: crate wiring, recipe: wiring }
           - { name: cargo deny, recipe: deny }
           - { name: unused dependencies, recipe: machete }
     steps:

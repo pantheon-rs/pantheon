@@ -23,6 +23,16 @@ use crate::{Function, Result, Scalar, error::expect_len};
 /// Only exists inside [`Function::trace`](crate::Function::trace). It is
 /// `Copy` and deliberately neither `Send` nor `Sync`: nodes belong to the
 /// thread's active trace.
+///
+/// ```compile_fail
+/// fn send<T: Send>() {}
+/// send::<mercury::Sym>();
+/// ```
+///
+/// ```compile_fail
+/// fn sync<T: Sync>() {}
+/// sync::<mercury::Sym>();
+/// ```
 #[derive(Clone, Copy)]
 pub struct Sym {
     frame: u64,
