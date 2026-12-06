@@ -1,8 +1,10 @@
 # Working on Atlas
 
 - Atlas is flight code. It stays `no_std` with no `alloc`, adds no panic
-  paths, never depends on CasADi or a host crate, and builds for
-  `thumbv7em-none-eabihf`. Failures are typed `Result`s; sizes are const
+  paths, never depends on CasADi or a host crate, and must build for
+  `thumbv7em-none-eabihf` (check by hand with
+  `cargo build -p atlas --target thumbv7em-none-eabihf` until #110 puts it
+  in CI). Failures are typed `Result`s; sizes are const
   generics or caller-provided slices.
 - Everything generic is written once over `Real` and must also trace: no
   `if` on a value, no `==` on `T`, both arms of `if_else` finite. Mercury's
