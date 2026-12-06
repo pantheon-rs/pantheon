@@ -14,7 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      # The same derivation `nix flake check` builds on every PR, so a
+      # Reuse the hermetic build job's Nix store (workspace.yml), which holds
+      # the site's dependencies; that job saves it.
+      - name: Restore Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-hermetic-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-prefixes-first-match: nix-hermetic-
+          save: false
+      # The same derivation the hermetic build job builds on every PR, so a
       # change that breaks the site fails CI before it reaches main.
       - name: Build site
         run: nix build .#site --print-build-logs
