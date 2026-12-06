@@ -18,7 +18,7 @@ trajectory access read the same whichever method you pick.
 | Method | Decision variables | Dynamics imposed by | Converges | Good for |
 | --- | --- | --- | --- | --- |
 | [`DirectCollocation`](../../api/mercury/transcription/struct.DirectCollocation.html) | States and controls at uniform nodes | Trapezoidal or Hermite-Simpson defects per interval ([`CollocationScheme`](../../api/mercury/transcription/enum.CollocationScheme.html)) | Algebraically in node count | Robust default; non-smooth controls |
-| [`MultipleShooting`](../../api/mercury/transcription/struct.MultipleShooting.html) | States at interval boundaries, piecewise-constant controls | Continuity through an ODE solver per interval | To the integrator's tolerance | Stiff or long dynamics; few, accurate intervals |
+| [`MultipleShooting`](../../api/mercury/transcription/struct.MultipleShooting.html) | States at interval boundaries, piecewise-constant controls | Continuity through an ODE solver per interval | To the integrator's tolerance | Stiff or long dynamics; smooth controls on few intervals |
 | [`Pseudospectral`](../../api/mercury/transcription/struct.Pseudospectral.html) | States and controls at Gauss-Lobatto nodes ([`PseudospectralScheme`](../../api/mercury/transcription/enum.PseudospectralScheme.html)) | Spectral differentiation matrix | Exponentially, for smooth solutions | Smooth problems needing high accuracy |
 | [`Birkhoff`](../../api/mercury/transcription/struct.Birkhoff.html) | States, controls and state derivatives at nodes | Integration matrix (integral form) | Exponentially, better conditioned at high node counts | Many nodes, where differentiation matrices become ill-conditioned |
 
@@ -62,10 +62,11 @@ assert!((sol.objective() - 1.5).abs() < 1e-6);
 # Ok::<(), mercury::Error>(())
 ```
 
-Swapping the method is a change of type and options: the same problem with
-`DirectCollocation::new(.., &CollocationOptions::default())` or
-`MultipleShooting::new(.., &ShootingOptions::default())` needs no other
-edits.
+Swapping to `DirectCollocation::new(.., &CollocationOptions::default())`
+or `Birkhoff::new(.., &PseudospectralOptions::default())` is a change of
+type and options only. `MultipleShooting` has no `integrate`: add the
+running cost as an extra state whose derivative is the integrand and
+minimize its final value.
 
 ## Choosing node counts
 
@@ -74,9 +75,11 @@ Direct collocation's error falls like a fixed power of the node count
 pseudospectral methods' error falls exponentially while the solution is
 smooth: on the problem below, about 10 nodes reach machine precision
 while Hermite-Simpson collocation is still near `1e-8` at 21. At high node
-counts the Birkhoff form keeps the problem well conditioned. Multiple shooting's
-accuracy is the integrator's, set through
-[`ShootingOptions::ode`](../../api/mercury/transcription/struct.ShootingOptions.html).
+counts the Birkhoff form keeps the problem well conditioned. Multiple
+shooting integrates each interval to the tolerance in
+[`ShootingOptions::ode`](../../api/mercury/transcription/struct.ShootingOptions.html),
+but its piecewise-constant controls add their own discretization error,
+which only more intervals reduce.
 
 ![Terminal error against node count for x' = -x + u: pseudospectral LGL and CGL fall to machine precision by 11 nodes; Hermite-Simpson and trapezoidal collocation fall algebraically](../images/pseudospectral-convergence.png)
 

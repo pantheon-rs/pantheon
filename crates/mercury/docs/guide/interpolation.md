@@ -19,8 +19,9 @@ the first dimension running fastest.
 [`eval`](../../api/mercury/interp/struct.Interpolator.html#method.eval) is
 generic over `Scalar`:
 
-- **`f64`** finds the cell by binary search and touches only its `2^N`
-  corners. It never calls CasADi.
+- **`f64`** finds the cell by binary search and touches only the table
+  values around it: the `2^N` corners for `Linear`, up to `4^N` values for
+  `Hermite` and `BSpline`. It never calls CasADi.
 - **`Sym`** builds the same arithmetic as a branch-free expression over the
   whole table, so the graph grows with the table; traced lookups suit
   tables up to a few thousand entries.
@@ -60,7 +61,9 @@ chooses what a query outside the grid returns
 `Clamp` (the default) clamps each coordinate first, `Linear` continues the
 boundary cell outward, and `Fill(v)` returns a constant.
 [`with_output_bounds`](../../api/mercury/interp/struct.Interpolator.html#method.with_output_bounds)
-clamps the result, for tables that must stay physical.
+clamps interpolated and extrapolated results, for tables that must stay
+physical. A `Fill` value is returned as given, outside the bounds too, so
+choose one within them.
 
 ### Tables whose values are variables
 
@@ -69,7 +72,7 @@ fixes only the grids; [`eval_with_values`](../../api/mercury/interp/struct.Inter
 then takes the table values as `Scalar`s, so the values themselves can be
 decision variables, for example when fitting a table to data with
 [`Opti`](optimization.md). [`interpn`](../../api/mercury/interp/fn.interpn.html)
-is the one-call form.
+is a one-call convenience for fixed `f64` values.
 
 ## Scattered data
 

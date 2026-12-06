@@ -42,14 +42,20 @@ finds the pattern of a black-box numeric function by NaN propagation.
 and [`sparse_hessian`](../../api/mercury/struct.Function.html#method.sparse_hessian)
 return a [`SparseJacobian`](../../api/mercury/struct.SparseJacobian.html) or
 [`SparseHessian`](../../api/mercury/struct.SparseHessian.html): a function
-that returns only the nonzero values, the pattern they belong to, and the
-graph [`Coloring`](../../api/mercury/struct.Coloring.html)s that compress
-the evaluation. With a coloring, a Jacobian with a few nonzeros per row
-costs a few directional derivatives instead of one per input;
+that returns only the structural nonzeros, the pattern they belong to, and
+graph [`Coloring`](../../api/mercury/struct.Coloring.html)s of that pattern
+as information. A coloring with `c` colors means the Jacobian can be
+recovered from `c` directional derivatives instead of one per input;
 [`compression`](../../api/mercury/struct.Coloring.html#method.compression)
-reports the saving. Compile the value function for repeated evaluation, or
-pass it to [`linsolve`](linear-algebra.md#large-numeric-systems) as a
-`SparseMatrix`.
+reports that ratio. Few nonzeros per row usually, but not always, give few
+colors.
+
+Compile the value function for repeated evaluation. To solve with the
+Jacobian, evaluate the value function at the point of interest, pair the
+nonzeros with the pattern in
+[`SparseMatrix::new`](../../api/mercury/linsolve/struct.SparseMatrix.html#method.new),
+and pass that to [`solve_sparse`](linear-algebra.md#large-numeric-systems);
+re-evaluate when the point changes.
 
 ## Structural transforms
 

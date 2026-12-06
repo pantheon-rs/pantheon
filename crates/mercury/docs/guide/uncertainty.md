@@ -7,16 +7,27 @@ design parameters? Mercury answers them with deterministic quadrature and
 polynomial chaos, after Metis' `Quadrature.hpp` and `PolynomialChaos.hpp`.
 
 Both are `f64` setup (nodes, weights, bases) applied to generic model code,
-so the model's sample values may be traced: the mean and variance are then
-exact, differentiable expressions in the model's parameters, ready for
-robust optimization with [`Opti`](optimization.md).
+so the model's sample values may be traced: the estimated mean and
+variance are then differentiable expressions in the model's parameters,
+ready for robust optimization with [`Opti`](optimization.md). They are
+estimates, exact only when the integrand is a polynomial the rule or
+truncation covers, so check them against a higher order before trusting a
+small difference.
 
 ## Distributions
 
 [`Distribution`](../../api/mercury/quadrature/enum.Distribution.html) names
-the input's probability measure on its natural support: `Normal` (standard
-normal), `Uniform`, `Beta { alpha, beta }` and `Gamma { alpha }`. Shift and
-scale inputs into these in model code.
+the input's probability measure, with these conventions:
+
+| Variant | Support | Density ∝ | Textbook equivalent |
+| --- | --- | --- | --- |
+| `Normal` | ℝ | `e^{-x²/2}` | `N(0, 1)` |
+| `Uniform` | `[-1, 1]` | `1` | `U(-1, 1)` |
+| `Beta { alpha, beta }` | `[-1, 1]` | `(1 - x)^alpha (1 + x)^beta` | `X = 2U - 1`, `U ~ Beta(beta + 1, alpha + 1)` |
+| `Gamma { alpha }` | `[0, ∞)` | `x^alpha e^{-x}` | `Gamma(shape alpha + 1, scale 1)` |
+
+Map physical inputs onto these in model code, for example
+`mass = m0 * (1 + 0.05 * x)` for a uniform ±5 % mass.
 [`moment`](../../api/mercury/quadrature/enum.Distribution.html#method.moment)
 gives exact raw moments for checking rules.
 
@@ -28,7 +39,7 @@ Every rule integrates against a probability measure, so its weights sum to
 | Function | Gives |
 | --- | --- |
 | [`stochastic_quadrature_rule`](../../api/mercury/quadrature/fn.stochastic_quadrature_rule.html) | A 1-D rule with `n` points, by [`RuleFamily`](../../api/mercury/quadrature/enum.RuleFamily.html): Gauss (Golub-Welsch), Clenshaw-Curtis, Gauss-Kronrod |
-| [`stochastic_quadrature_level`](../../api/mercury/quadrature/fn.stochastic_quadrature_level.html) | A nested 1-D rule by refinement level |
+| [`stochastic_quadrature_level`](../../api/mercury/quadrature/fn.stochastic_quadrature_level.html) | A 1-D rule by refinement level; nested (later levels reuse earlier nodes) for Clenshaw-Curtis, not for Gauss |
 | [`tensor_product_quadrature`](../../api/mercury/quadrature/fn.tensor_product_quadrature.html) | The full grid over several inputs; cost grows exponentially with dimension |
 | [`smolyak_sparse_grid`](../../api/mercury/quadrature/fn.smolyak_sparse_grid.html) | A Smolyak sparse grid ([`SmolyakOptions`](../../api/mercury/quadrature/struct.SmolyakOptions.html)), far fewer points in higher dimensions |
 | [`gauss_from_jacobi_matrix`](../../api/mercury/quadrature/fn.gauss_from_jacobi_matrix.html) | A Gauss rule from any three-term recurrence |

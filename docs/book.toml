@@ -10,7 +10,6 @@ create-missing = false
 
 [output.html]
 git-repository-url = "https://github.com/pantheon-rs/pantheon"
-edit-url-template = "https://github.com/pantheon-rs/pantheon/edit/main/{path}"
 site-url = "/pantheon/"
 
 [output.html.playground]

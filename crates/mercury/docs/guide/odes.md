@@ -6,9 +6,10 @@ the result is for:
 | Need | Use | Runs on |
 | --- | --- | --- |
 | Model code that steps its own loop (fixed `dt`) | [`integrator`](../../api/mercury/integrator/index.html) steps | `f64` and traced: the loop unrolls into the graph |
-| Fast, accurate simulation with adaptive steps | [`ivp::solve_ivp`](../../api/mercury/ivp/fn.solve_ivp.html) and friends | `f64` only, no CasADi |
+| Fast, accurate simulation with adaptive steps | [`ivp::solve_ivp`](../../api/mercury/ivp/fn.solve_ivp.html) | `f64` only, no CasADi |
+| Second-order systems `q'' = a(t, q)` at fixed substeps | [`solve_second_order_ivp`](../../api/mercury/ivp/fn.solve_second_order_ivp.html) | `f64` only |
 | A solve that must be differentiated or optimized through | [`Function::integrator`](../../api/mercury/struct.Function.html#method.integrator) | CasADi's CVODES, IDAS, RK or collocation |
-| Stiff or singular-mass systems `M y' = f` | [`solve_ivp_mass_matrix`](../../api/mercury/ivp/fn.solve_ivp_mass_matrix.html) or [`Function::mass_matrix_integrator`](../../api/mercury/struct.Function.html#method.mass_matrix_integrator) | Numeric or differentiable |
+| Stiff or singular-mass systems `M y' = f` | [`solve_ivp_mass_matrix`](../../api/mercury/ivp/fn.solve_ivp_mass_matrix.html) (fixed substeps) or [`Function::mass_matrix_integrator`](../../api/mercury/struct.Function.html#method.mass_matrix_integrator) (adaptive, differentiable) | Numeric or differentiable |
 
 ## Fixed-step steps in model code
 
@@ -35,12 +36,19 @@ sets tolerances, step limits and the evaluation budget, and the
 [`IvpSolution`](../../api/mercury/ivp/struct.IvpSolution.html) reports the
 step and rejection counts.
 
+The other two solvers step at fixed substeps without error control, so
+check convergence by refining `substeps`:
+
 - [`solve_second_order_ivp`](../../api/mercury/ivp/fn.solve_second_order_ivp.html)
   integrates `q'' = a(t, q)` without doubling the state, by
-  [`SecondOrderMethod`](../../api/mercury/ivp/enum.SecondOrderMethod.html).
+  [`SecondOrderMethod`](../../api/mercury/ivp/enum.SecondOrderMethod.html),
+  with `substeps` per output interval in
+  [`SecondOrderOptions`](../../api/mercury/ivp/struct.SecondOrderOptions.html).
 - [`solve_ivp_mass_matrix`](../../api/mercury/ivp/fn.solve_ivp_mass_matrix.html)
   handles stiff `M(t, y) y' = f(t, y)`, singular `M` (index-1 DAEs)
-  included, by [`MassMatrixMethod`](../../api/mercury/ivp/enum.MassMatrixMethod.html).
+  included, by implicit [`MassMatrixMethod`](../../api/mercury/ivp/enum.MassMatrixMethod.html)s,
+  with `substeps` and Newton settings in
+  [`MassMatrixOptions`](../../api/mercury/ivp/struct.MassMatrixOptions.html).
 
 These never call CasADi. They fail rather than return a partial solution.
 
@@ -86,7 +94,8 @@ for the forward trajectory.
 [`select_sensitivity_regime`](../../api/mercury/fn.select_sensitivity_regime.html)
 (and [`Function::sensitivity_regime`](../../api/mercury/struct.Function.html#method.sensitivity_regime))
 recommends a [`SensitivityRegime`](../../api/mercury/enum.SensitivityRegime.html)
-from the problem sizes, horizon and memory budget in
+from the parameter and output counts, the horizon in steps, and whether the
+system is stiff, against the parameter and horizon thresholds in
 [`SensitivitySwitchOptions`](../../api/mercury/struct.SensitivitySwitchOptions.html),
 including checkpointed adjoints with
 [`Checkpointing`](../../api/mercury/struct.Checkpointing.html) settings to pass

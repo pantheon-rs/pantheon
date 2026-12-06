@@ -109,10 +109,12 @@ a table. Fix flagged items with `Var::scale`, scaled constraints and
 ## Parametric sweeps
 
 [`solve_sweep`](../../api/mercury/opti/struct.Opti.html#method.solve_sweep)
-solves once per value of a parameter, warm-starting each solve from the
-previous converged primal and dual point. Failures of individual points are
-recorded in the [`SweepResult`](../../api/mercury/opti/struct.SweepResult.html)
-instead of aborting the sweep.
+solves once per value of a parameter. A solve that follows a converged one
+warm-starts from its primal and dual point; the first solve, and any solve
+right after a failed point, starts cold from the initial guesses. Failures
+of individual points are recorded in the
+[`SweepResult`](../../api/mercury/opti/struct.SweepResult.html) instead of
+aborting the sweep, so order the values so that neighbours are close.
 
 ## Examples
 

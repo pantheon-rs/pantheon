@@ -52,5 +52,7 @@ assert_differentiable(&energy, &points, &Options::default());
   negative).
 - Check outputs against independent answers (closed forms, conservation
   laws) as well: agreement between lanes does not prove either is right.
-- Mercury's own `tests/scalar.rs` runs the harness on every operation,
-  including NaN, ±0 and ±∞; it is a good template.
+- Mercury's own `tests/symbolic/scalar.rs` runs the harness on every
+  operation and is a good template. The harness compares values, so it
+  treats `-0.0` and `+0.0` as equal; that file checks signed zeros, NaN and
+  ±∞ with separate edge-case tests.

@@ -33,7 +33,7 @@ An aircraft's coordinated turn: Euler angles, rotation matrices and quaternions,
 
 ## beam_deflection
 
-Cantilever beam under uniform load: the Euler-Bernoulli equations, discretized with the trapezoidal rule, solved as equality constraints and compared with the analytic deflection `w = q x^2 (x^2 - 4Lx + 6L^2) / 24EI`. `tests/opti.rs` includes this file and checks [`solve`] against the analytic profile.
+Cantilever beam under uniform load: the Euler-Bernoulli equations, discretized with the trapezoidal rule, solved as equality constraints and compared with the analytic deflection `w = q x^2 (x^2 - 4Lx + 6L^2) / 24EI`. `tests/optimization/opti.rs` includes this file and checks `solve` against the analytic profile.
 
 ```rust,ignore
 {{#include ../examples/beam_deflection.rs}}

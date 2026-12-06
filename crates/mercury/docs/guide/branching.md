@@ -38,7 +38,7 @@ fn saturate<T: Scalar>(x: T) -> T {
 assert_eq!(saturate(3.0), 1.0);
 assert_eq!(saturate(0.25), 0.25);
 
-// The traced version takes the same branch at every input.
+// The traced version takes the same branch as the native one, input by input.
 let f = Function::trace("sat", &[("x", 1)], &["y"], |x| vec![vec![saturate(x[0][0])]])?;
 assert_eq!(f.eval(&[&[-7.0]])?[0][0], -1.0);
 assert_eq!(f.eval(&[&[0.5]])?[0][0], 0.5);
@@ -47,11 +47,13 @@ assert_eq!(f.eval(&[&[0.5]])?[0][0], 0.5);
 
 ### Both arms are always evaluated
 
-`if_else` computes both arms and multiplies by the condition. If the unused
-arm is NaN or infinite, it still poisons the result's derivatives, and on
-some paths the value. Keep each arm finite over the whole domain: guard a
-`sqrt` argument with a `max`, a division with a floor, a `ln` with a small
-offset.
+In a trace, `if_else` builds both arms and selects one at evaluation time
+(any nonzero condition picks the first). The unused arm is still computed,
+so a NaN or infinity in it, or in its derivative, can poison the result's
+derivatives. Keep each arm and its derivative finite over the whole domain:
+floor a `sqrt` or `ln` argument at a small positive value (`x.max(1e-12)`,
+not `x.max(0.0)`, whose `sqrt` has an infinite derivative), and floor a
+divisor away from zero.
 
 ### What may still use `if`
 

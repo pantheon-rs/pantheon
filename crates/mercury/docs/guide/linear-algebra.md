@@ -4,8 +4,10 @@ Mercury has two kinds of linear algebra, for two jobs:
 
 - **Model code** uses small fixed-size vectors and matrices from
   [nalgebra](https://nalgebra.rs) over `T: Scalar`, re-exported in
-  [`linalg`](../../api/mercury/linalg/index.html). They live on the stack, so
-  the `f64` lane never allocates, and they trace like any other arithmetic.
+  [`linalg`](../../api/mercury/linalg/index.html). Their storage is on the
+  stack, so arithmetic on them never allocates on the `f64` lane (a few
+  numeric routines such as `eig_symmetric` use heap workspace), and they
+  trace like any other arithmetic.
   Rotations and quaternions build on them.
 - **Numeric setup and solvers** use [`linsolve`](../../api/mercury/linsolve/index.html)
   for large dense or sparse `f64` systems on [faer](https://docs.rs/faer).
@@ -29,7 +31,8 @@ versions, written once over `Scalar`:
 | [`norm`](../../api/mercury/linalg/fn.norm.html), [`normalize`](../../api/mercury/linalg/fn.normalize.html), [`inner`](../../api/mercury/linalg/fn.inner.html) | Euclidean norm, unit vector, inner product |
 | [`norm_with`](../../api/mercury/linalg/fn.norm_with.html) | 1, 2, ∞ and Frobenius norms by [`NormType`](../../api/mercury/linalg/enum.NormType.html) |
 | [`solve`](../../api/mercury/linalg/fn.solve.html), [`inv`](../../api/mercury/linalg/fn.inv.html), [`det`](../../api/mercury/linalg/fn.det.html), [`pinv`](../../api/mercury/linalg/fn.pinv.html) | `f64` factors with partial pivoting; `Sym` emits one CasADi operation |
-| [`eig_symmetric`](../../api/mercury/linalg/fn.eig_symmetric.html), [`eig`](../../api/mercury/linalg/fn.eig.html) | Numeric for `f64`; closed forms for traced symmetric 1×1 to 3×3 |
+| [`eig_symmetric`](../../api/mercury/linalg/fn.eig_symmetric.html) | Numeric for `f64`; closed forms for traced symmetric 1×1 to 3×3 |
+| [`eig`](../../api/mercury/linalg/fn.eig.html) | General square matrices with a real spectrum; `f64` only, an error for `Sym` |
 | [`from_column_major`](../../api/mercury/linalg/fn.from_column_major.html), [`Matrix::to_smatrix`](../../api/mercury/struct.Matrix.html#method.to_smatrix) | Moving between `Function` arguments and fixed-size types |
 
 ```rust
@@ -42,9 +45,10 @@ assert!((det(&a) - 5.0).abs() < 1e-15);
 # Ok::<(), mercury::Error>(())
 ```
 
-`solve` and friends are the one place the lanes differ by design: `f64`
-returns an error on a singular matrix, while the traced operation evaluates
-to non-finite values there. The lanes agree to rounding rather than bit for
+`solve`, `inv` and `pinv` are the one place the lanes differ by design:
+on a singular (for `pinv`, rank-deficient) matrix `f64` returns an error,
+while the traced operation evaluates to non-finite values. `det` returns a
+value on both lanes, zero for an exactly singular native matrix. The lanes agree to rounding rather than bit for
 bit. The details are in
 [Fixed-size vectors and matrices](../architecture.md#fixed-size-vectors-and-matrices-linalgrs).
 
@@ -96,7 +100,7 @@ on accumulated attitudes.
 | --- | --- | --- |
 | `Dense` | LU, column-pivoted QR (least squares when tall), Cholesky, `LDLᵀ` | Moderate dense systems |
 | `SparseDirect` | faer's sparse LU, QR, Cholesky on a [`SparseMatrix`](../../api/mercury/linsolve/struct.SparseMatrix.html) | Large sparse systems, without densifying |
-| `Iterative` | BiCGSTAB, restarted GMRES, optional Jacobi preconditioner | Very large or matrix-free systems |
+| `Iterative` | BiCGSTAB, restarted GMRES, optional Jacobi preconditioner | Very large assembled systems where a factorization is too costly |
 
 [`solve_dense`](../../api/mercury/linsolve/fn.solve_dense.html) takes a
 [`Matrix`](../../api/mercury/struct.Matrix.html);

@@ -4,9 +4,9 @@ Square nonlinear systems `F(x) = 0` show up as trim conditions, equilibrium
 states, implicit integrator stages and constraint projections. Mercury
 solves them two ways:
 
-| Need | Use | Derivatives |
+| Need | Use | Derivatives of the solution |
 | --- | --- | --- |
-| A numeric answer, robustly, from a poor guess | [`root::RootSolver`](../../api/mercury/root/struct.RootSolver.html) or [`solve_root`](../../api/mercury/root/fn.solve_root.html) | None; `f64` only |
+| A numeric answer, robustly, from a poor guess | [`root::RootSolver`](../../api/mercury/root/struct.RootSolver.html) or [`solve_root`](../../api/mercury/root/fn.solve_root.html) | None: the solution is plain `f64` (the solver itself uses the residual's Jacobian) |
 | A solution `x(p)` that composes and differentiates | [`Function::implicit`](../../api/mercury/struct.Function.html#method.implicit) | Implicit function theorem |
 
 Both take the residual as a traced [`Function`](tracing.md), so the residual

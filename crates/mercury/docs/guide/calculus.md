@@ -13,8 +13,8 @@ Mercury has calculus at three levels:
 
 ## Point distributions
 
-The [spacing functions](../../api/mercury/fn.linspace.html) return exactly
-`n` points with the endpoints placed exactly, and are generic, so endpoints
+The [spacing functions](../../api/mercury/fn.linspace.html) take `n >= 2`
+and return exactly `n` points with the endpoints placed exactly, and are generic, so endpoints
 can be decision variables.
 
 | Function | Distribution |
@@ -84,7 +84,8 @@ and the integration matrix by `(b - a)/2` and the differentiation matrix by
   closure by adaptive Gauss-Kronrod with absolute and relative tolerances
   ([`QuadOptions`](../../api/mercury/quad/struct.QuadOptions.html)) and
   reports the error estimate and evaluation count. It fails rather than
-  return a value that misses the tolerance.
+  return a value whose *estimated* error misses the tolerance; like any
+  adaptive rule, it can still miss a feature narrower than its nodes.
 - [`Function::definite_integral`](../../api/mercury/struct.Function.html#method.definite_integral)
   turns a traced integrand into a `Function` of its parameters, integrated
   by one of CasADi's ODE solvers, so the integral can be differentiated and
