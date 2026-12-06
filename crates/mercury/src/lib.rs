@@ -98,6 +98,7 @@ mod guides {
     }
     guide!(Readme, "../README.md");
     guide!(Landing, "../docs/index.md");
+    guide!(Architecture, "../docs/architecture.md");
     guide!(Tracing, "../docs/guide/tracing.md");
     guide!(Branching, "../docs/guide/branching.md");
     guide!(LinearAlgebra, "../docs/guide/linear-algebra.md");
