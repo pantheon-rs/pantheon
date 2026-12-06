@@ -114,6 +114,11 @@ wiring: (flake-check "crate-wiring")
 [group('workspace')]
 flight: (flake-check "flight-build")
 
+# Link a bare-metal probe of every flight entry point whose panic handler
+# is an undefined symbol, so any surviving panic path fails (nix/no-panic.nix).
+[group('workspace')]
+no-panic: (flake-check "no-panic")
+
 # Dependency bans, licenses and sources (deny.toml).
 [group('workspace')]
 deny:

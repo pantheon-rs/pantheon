@@ -7,7 +7,7 @@
     treefmt-nix.url = "github:numtide/treefmt-nix";
     crane.url = "github:ipetkov/crane";
     # Prebuilt rust-std for the bare-metal flight target (#110), pinned in
-    # nix/flight-build.nix to the workspace's compiler version.
+    # nix/flight-toolchain.nix to the workspace's compiler version.
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -74,6 +74,11 @@
             inherit pkgs;
             rustdoc = checks.docs;
           };
+          # nixpkgs with rust-overlay, for the bare-metal flight checks.
+          flightPkgs = import nixpkgs {
+            inherit system;
+            overlays = [ rust-overlay.overlays.default ];
+          };
         in
         {
           packages = {
@@ -84,10 +89,7 @@
             inherit site;
             flight-build = import ./nix/flight-build.nix {
               inherit crane;
-              pkgs = import nixpkgs {
-                inherit system;
-                overlays = [ rust-overlay.overlays.default ];
-              };
+              pkgs = flightPkgs;
               src = ./.;
               inherit
                 (import ./nix/crate-layers.nix {
@@ -96,6 +98,11 @@
                 })
                 flightCrates
                 ;
+            };
+            no-panic = import ./nix/no-panic.nix {
+              inherit crane;
+              pkgs = flightPkgs;
+              src = ./.;
             };
           };
           devShells = import ./nix/dev-shells.nix {

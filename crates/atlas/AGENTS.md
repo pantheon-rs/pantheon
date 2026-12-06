@@ -1,9 +1,10 @@
 # Working on Atlas
 
-- Atlas is flight code. It stays `no_std` with no `alloc` and adds no panic
-  paths; `crate-layers` and `flight-build` (`just flight`) enforce the
-  dependency and target rules. Failures are typed `Result`s; sizes are
-  const generics or caller-provided slices.
+- Atlas is flight code. `crate-layers`, `flight-build` (`just flight`) and
+  `no-panic` (`just no-panic`) enforce the dependency, target and
+  panic-path rules; `tests/no_panic_probe.rs` fails until a new public
+  function has a call in `nix/no-panic/src/main.rs`. Failures are typed
+  `Result`s; sizes are const generics or caller-provided slices.
 - Everything generic is written once over `Real` and must also trace: no
   `if` on a value, no `==` on `T`, both arms of `if_else` finite. Mercury's
   tests run each primitive native-vs-traced; Atlas's own tests check `f64`

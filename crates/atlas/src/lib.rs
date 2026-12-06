@@ -6,10 +6,11 @@
 //! symbolic `Sym` the same code traces into a CasADi graph for derivatives,
 //! optimization and generated C. Atlas itself never sees CasADi.
 //!
-//! Atlas is `no_std`, never allocates and denies explicit panics. CI
-//! builds it for the bare-metal `thumbv7em-none-eabihf`; it does not yet
-//! check that no implicit panic path (indexing, nalgebra internals)
-//! survives, which is pantheon-rs/pantheon#110.
+//! Atlas is `no_std`, never allocates and has no panic path. CI builds it
+//! for the bare-metal `thumbv7em-none-eabihf` and links a probe of every
+//! entry point, matrices of order 1 to 9 and 12, whose panic handler does
+//! not exist, so an implicit panic (an index, a slice, an assertion inside
+//! nalgebra) at those sizes fails the build.
 //!
 //! ```
 //! use atlas::Real;
@@ -37,9 +38,8 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-// Flight code must not panic. These lints catch explicit panics; indexing
-// is left to fixed sizes and loop bounds, and a link-time check for panic
-// paths is still to come (pantheon-rs/pantheon#106).
+// Flight code must not panic. These lints catch explicit panics early;
+// the `no-panic` check (`just no-panic`) catches every other kind.
 #![cfg_attr(
     not(test),
     deny(
