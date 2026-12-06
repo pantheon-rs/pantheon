@@ -1,87 +1,66 @@
 # Atlas
 
-Atlas is the flight-safe base of pantheon-rs: the scalar contract that
-physics, navigation and guidance code is written against, and the math
-every one of them shares. It is `no_std`, never allocates and never links
-CasADi, so it builds for bare-metal targets such as `thumbv7em-none-eabihf`.
-Host crates build on it; [Mercury](../mercury/index.md) traces the same
-generic code into CasADi.
+[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
+[![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg?flag=atlas)](https://app.codecov.io/gh/pantheon-rs/pantheon?flags%5B0%5D=atlas)
+[![API](https://img.shields.io/badge/api-rustdoc-blue)](../api/atlas/index.html)
+
+The flight-safe math foundation of pantheon-rs. Physics, navigation and
+guidance code is written once against `Real`: it runs as `f64` on the host
+and on the flight target with the same bits, and
+[Mercury](../mercury/index.md) traces the same source into CasADi for
+derivatives, optimization and generated C. Atlas is `no_std`, never
+allocates and never links CasADi.
 
 ```rust
-use atlas::{Real, clamp};
+use atlas::linalg::Vector3;
+use atlas::quaternion::Quaternion;
+use atlas::{Real, if_else, lt};
 
-/// Dynamic pressure, with density floored at zero.
-fn dynamic_pressure<T: Real>(rho: T, v: T) -> T {
-    clamp(rho, T::zero(), T::from(f64::INFINITY)) * v * v * 0.5
+/// Thrust in the reference frame, cut below a minimum throttle.
+fn thrust<T: Real>(attitude: &Quaternion<T>, throttle: T) -> Vector3<T> {
+    let force = if_else(lt(throttle, T::from(0.05)), T::zero(), throttle * 400.0);
+    attitude.rotate(&Vector3::new(force, T::zero(), T::zero()))
 }
 
-assert_eq!(dynamic_pressure(1.225, 10.0), 61.25);
+// Yawed 90°: body x points along reference y.
+let yawed = Quaternion::from_euler(0.0, 0.0, core::f64::consts::FRAC_PI_2);
+let f = thrust(&yawed, 0.5);
+assert!((f - Vector3::new(0.0, 200.0, 0.0)).amax() < 1e-12);
+// Below the cutoff there is no thrust at all.
+assert_eq!(thrust(&yawed, 0.01), Vector3::zeros());
 ```
 
-## The `Real` contract
+## What is in it
 
-[`Real`](../api/atlas/trait.Real.html) is `Copy`, closed under `+ - * / %`
-and negation with itself and with `f64`, and has the math functions of C's
-`<math.h>`. It implies nalgebra's arithmetic bounds, so `Vector3<T>` and
-`Matrix3<T>` work with only `T: Real`.
-
-| Lane | Implemented by | What it is for |
+| Area | Highlights | Guide |
 | --- | --- | --- |
-| `f64` | Atlas, through `libm` | simulation and flight; the same bits on every platform |
-| `Sym` | Mercury | tracing into CasADi for derivatives, optimization and generated C |
+| Scalars and branching | `Real` with libm-backed `f64`; `if_else`, `select`, comparisons, `clamp`, `sigmoid_blend` | [The `Real` contract and branching](guide/scalar.md) |
+| Vectors and attitude | nalgebra fixed-size types over `Real`, norms, rotation matrices, Z-Y-X Euler angles, quaternions, `slerp` | [Vectors, rotations and quaternions](guide/rotations.md) |
+| Sampling | `linspace`, cosine and sine spacing, `logspace`, `geomspace` into caller-owned slices | [Point spacing](guide/spacing.md) |
 
-Only `f64` is a numeric lane today. Whether flight code runs in `f32` is an
-open question in [#106](https://github.com/pantheon-rs/pantheon/issues/106);
-the `T op f64` bounds would need rethinking for it.
+Start with the [architecture](architecture.md): it states the flight-safe
+rules and the `Real` contract every guide builds on. The
+[examples](examples.md) are complete programs that CI builds and runs.
 
-`libm` is a pure-Rust port of musl's math library. The platform's library
-(glibc on Linux) can differ from it in the last bit, so Atlas never calls
-`std`'s `sin`, `exp` or `ln` on `f64`. In generic code `x.sin()` is
-`Real::sin`; on a concrete `f64` it is `std`'s inherent method, so tests
-spell out `Real::sin(x)`.
+## Using Atlas
 
-## Branching
+Inside the workspace, depend on it by path:
 
-A trace has no values, so Rust's `if` cannot branch on a `Real`. Branch on
-values with [`if_else`](../api/atlas/logic/fn.if_else.html) and the
-comparisons in [`logic`](../api/atlas/logic/index.html), which return `1`
-or `0` in the scalar type. Any nonzero condition, NaN included, is true.
-Both arms are computed, so keep each finite over the whole domain,
-derivatives included. Branch on structure (sizes, loop counts,
-configuration) with ordinary Rust.
+```toml
+[dependencies]
+atlas = { version = "0.1", path = "../atlas" }
+```
 
-[`Real::constant`](../api/atlas/trait.Real.html#tymethod.constant) is the
-value when it is known without evaluating: always for `f64`, and for a
-traced constant. Argument checks use it, so they behave the same on both
-lanes; values only known at evaluation are not checked.
+Atlas builds anywhere Rust's `core` does, bare-metal targets included,
+and needs neither CasADi nor the Nix shell's native libraries.
 
-## No allocation, no panics
+## Reference
 
-Fixed sizes are const generics (`SMatrix<T, R, C>`, `select`'s arrays);
-variable sizes are slices the caller owns (`spacing::linspace(start, end,
-&mut out)`). Failures are typed errors such as
-[`SpacingError`](../api/atlas/spacing/enum.SpacingError.html), never
-panics; the crate denies `panic!`, `unwrap`, `expect` and friends outside
-tests. A link-time check that no panic path survives in the flight build is
-still to come.
+- [API reference (rustdoc)](../api/atlas/index.html): every public item,
+  with tested examples.
+- [Source](https://github.com/pantheon-rs/pantheon/tree/main/crates/atlas)
+  and [open issues](https://github.com/pantheon-rs/pantheon/issues).
+- [#106](https://github.com/pantheon-rs/pantheon/issues/106), the crate
+  architecture Atlas is the base of.
 
-## Rotation conventions
-
-Rotations are active and right-handed. Euler angles are the aerospace Z-Y-X
-sequence: yaw about z, pitch about the new y, roll about the newest x, and
-`R = Rz(yaw) Ry(pitch) Rx(roll)` maps body-frame vectors to the reference
-frame. A unit quaternion `(w, x, y, z)` rotates by `q v q*`, equal to its
-rotation matrix times `v`; `q` and `-q` are the same rotation.
-
-Every quaternion conversion is branch-free, so it traces into one graph
-valid at every input: Shepperd's method selects among four candidates with
-`if_else`, Euler angles handle gimbal lock with a selected formula, and the
-rotation-vector maps and `slerp` switch to Taylor series near zero so their
-derivatives stay exact there.
-
-## Testing
-
-Atlas's tests check `f64` against independent answers: Metis's known
-values, round trips through every representation, golden libm bit patterns,
-and edge cases (NaN, ±0, ±∞, subnormals, gimbal lock). Mercury's tests run
-the same primitives native-vs-traced with derivatives.
+Atlas is MIT licensed.

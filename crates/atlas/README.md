@@ -29,4 +29,5 @@ assert_eq!(thrust(&level, 0.01), Vector3::zeros());
 What is here: the `Real` contract and its libm-backed `f64`, branch-free
 logic (`if_else`, `lt`, `select`, ...), fixed-size linear algebra on
 nalgebra, quaternions, rotation matrices and Euler angles, and spacing.
-The [guide](docs/index.md) has the contracts; the API is in rustdoc.
+The [guide](docs/index.md) has the contracts, the [examples](examples/) run
+in CI, and the API is in rustdoc.

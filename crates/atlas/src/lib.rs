@@ -36,6 +36,7 @@
 //! | [`spacing`] | Point distributions written into caller-provided slices |
 
 #![no_std]
+#![forbid(unsafe_code)]
 // Flight code must not panic. These lints catch explicit panics; indexing
 // is left to fixed sizes and loop bounds, and a link-time check for panic
 // paths is still to come (pantheon-rs/pantheon#106).
@@ -51,26 +52,40 @@
     )
 )]
 
-pub mod linalg;
-pub mod logic;
-pub mod quaternion;
-mod real;
-pub mod rotation;
-pub mod spacing;
+mod geometry;
+mod sampling;
+mod scalar;
+
+// The source is grouped by category; every module keeps a flat public path
+// (`atlas::quaternion`, `atlas::Real`, ...).
+pub use geometry::{linalg, quaternion, rotation};
+pub use sampling::spacing;
+pub use scalar::logic;
+pub use scalar::real::Real;
 
 pub use logic::{
     all, and, any, clamp, eq, ge, gt, if_else, le, lt, ne, not, or, select, sigmoid_blend,
 };
-pub use real::Real;
 
 /// nalgebra, the version Atlas's [`linalg`] types come from.
 pub use nalgebra;
 
-/// The README and guide, run as doctests so their examples stay correct.
+/// The README and the site's guide pages, run as doctests so their examples
+/// stay correct. `tests/guides.rs` fails if a page with runnable Rust is
+/// missing here.
 #[cfg(doctest)]
+#[allow(dead_code)]
 mod guides {
-    #[doc = include_str!("../README.md")]
-    struct Readme;
-    #[doc = include_str!("../docs/index.md")]
-    struct Guide;
+    macro_rules! guide {
+        ($name:ident, $path:literal) => {
+            #[doc = include_str!($path)]
+            struct $name;
+        };
+    }
+    guide!(Readme, "../README.md");
+    guide!(Landing, "../docs/index.md");
+    guide!(Architecture, "../docs/architecture.md");
+    guide!(Scalar, "../docs/guide/scalar.md");
+    guide!(Rotations, "../docs/guide/rotations.md");
+    guide!(Spacing, "../docs/guide/spacing.md");
 }

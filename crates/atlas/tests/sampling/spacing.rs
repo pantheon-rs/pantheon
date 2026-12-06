@@ -139,4 +139,12 @@ fn bad_arguments_are_errors() {
         SpacingError::TooFewPoints { got: 1 }.to_string(),
         "n must be at least 2, got 1"
     );
+    assert_eq!(
+        SpacingError::NonFiniteExponent.to_string(),
+        "exponents must be finite"
+    );
+    assert_eq!(
+        SpacingError::InvalidGeometricEndpoints.to_string(),
+        "endpoints must be finite, nonzero and of one sign"
+    );
 }
