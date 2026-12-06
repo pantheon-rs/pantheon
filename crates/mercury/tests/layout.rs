@@ -53,7 +53,7 @@ fn only_the_compiled_abi_allows_unsafe_code() {
                 .to_string_lossy()
                 .replace('\\', "/");
             let text = fs::read_to_string(&path).unwrap_or_default();
-            if text.contains("allow(unsafe_code)") && !ALLOWED.contains(&relative.as_str()) {
+            if allows_unsafe_code(&text) && !ALLOWED.contains(&relative.as_str()) {
                 offenders.push(relative);
             }
         }
@@ -62,4 +62,42 @@ fn only_the_compiled_abi_allows_unsafe_code() {
         offenders.is_empty(),
         "{offenders:?} allow unsafe_code; keep unsafe in symbolic/compiled.rs behind a safe API"
     );
+}
+
+/// Whether source text has an `allow` or `expect` lint attribute naming
+/// `unsafe_code`, in any spelling: listed with other lints, spaced, or
+/// inside `cfg_attr`.
+fn allows_unsafe_code(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    compact.match_indices("unsafe_code").any(|(at, _)| {
+        let before = &compact[..at];
+        before.rfind('(').is_some_and(|open| {
+            let head = &before[..open];
+            let lint = &head[head
+                .rfind(|c: char| !c.is_alphanumeric() && c != '_')
+                .map_or(0, |i| i + 1)..];
+            let list = &before[open + 1..];
+            matches!(lint, "allow" | "expect") && !list.contains(')')
+        })
+    })
+}
+
+#[test]
+fn unsafe_code_allowances_are_recognized_in_every_spelling() {
+    for allowed in [
+        "#![allow(unsafe_code)]",
+        "#![allow(dead_code, unsafe_code)]",
+        "#[allow( unsafe_code )]",
+        "#![expect(unsafe_code)]",
+        "#![cfg_attr(test, allow(unsafe_code))]",
+    ] {
+        assert!(allows_unsafe_code(allowed), "{allowed}");
+    }
+    for denied in [
+        "#![deny(unsafe_code)]",
+        "#![forbid(unsafe_code)]",
+        "#![allow(dead_code)] fn f() { deny(unsafe_code) }",
+    ] {
+        assert!(!allows_unsafe_code(denied), "{denied}");
+    }
 }
