@@ -49,6 +49,7 @@ recipe:
 just test mercury                        # unit, integration and doc tests
 just test-unit mercury                   # or one kind: test-integration, test-doc
 just lint mercury                        # clippy, pedantic, -D warnings
+just example mercury flight              # one example (no name: list them)
 just examples mercury                    # build and run every example
 just bench mercury                       # evaluation-path timings
 just ci                                  # everything CI runs

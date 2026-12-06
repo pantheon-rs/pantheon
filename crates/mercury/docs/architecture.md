@@ -7,9 +7,29 @@ CasADi's official Rust bindings: CasADi owns differentiation, sparsity, code
 generation, integrators and solvers; Mercury owns the write-once contract and
 the evaluation paths.
 
+## Source layout
+
+Sources are grouped by category, as Metis groups its headers; tests mirror
+the same folders, one test binary per category. Every module keeps a flat
+public path (`mercury::interp`, `mercury::Function`), re-exported from
+`lib.rs`, so the folders organize the code without lengthening paths.
+
+| Folder | Contents |
+| --- | --- |
+| `symbolic/` | `Scalar`, `Sym`, `Function`, compiled functions, graph inspection, sparsity, diagnostics, structural transforms, the CasADi lock |
+| `math/` | calculus, finite differences, discrete integrals, spacing, logic, smooth surrogates, quaternions, rotations, spectral operators, quadrature rules, polynomial chaos |
+| `solvers/` | fixed-size linear algebra, dense LU, sparse linear solves, eigen-decomposition, root finding, implicit functions |
+| `interpolation/` | gridded tables and their CSV form, scattered RBF interpolation |
+| `dynamics/` | integrator steps, adaptive IVP solves, differentiable ODE solves, definite integrals, sensitivity selection |
+| `optimization/` | `Opti` (options, scaling, sweeps) and optimal-control transcriptions |
+
+`error.rs` and the feature-gated `testing.rs` stay at the crate root. Tests
+that need a process of their own (`compile_build_dir`, `compile_failure`,
+`threads`) stay single files in `tests/`.
+
 ## The write-once contract
 
-Models are generic functions over [`Scalar`](../src/scalar.rs):
+Models are generic functions over [`Scalar`](../src/symbolic/scalar.rs):
 
 ```rust
 fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
@@ -24,7 +44,7 @@ fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
 functions. Ordinary Rust controls **structure**: loop counts, sizes and
 configuration all run while tracing and are unrolled into the graph.
 **Values** cannot drive an `if`. Branch on values with `if_else` and the
-comparison functions in `logic.rs`. They return `1`/`0` in the scalar type,
+comparison functions in `math/logic.rs`. They return `1`/`0` in the scalar type,
 as CasADi does, and evaluate both arms.
 
 Argument checks that depend on values use `Scalar::constant`: always
@@ -35,10 +55,10 @@ not checked, and the docs of each such function say what it then gives.
 
 Each primitive has a single generic implementation. `mercury::testing`
 (the `testing` feature) checks a generic model natively against traced, and
-its CasADi Jacobian against finite differences; `tests/scalar.rs` uses it on
+its CasADi Jacobian against finite differences; `tests/symbolic/scalar.rs` uses it on
 every operation, including NaN, ±0 and ±∞.
 
-## Fixed-size vectors and matrices (`linalg.rs`)
+## Fixed-size vectors and matrices (`solvers/linalg.rs`)
 
 Model code uses nalgebra's statically sized types (`Vector3<T>`,
 `Matrix3<T>`, `SMatrix<T, R, C>`) with `T: Scalar`. `Scalar` implies
@@ -70,7 +90,7 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   matrix crosses the boundary as `as_slice()` and comes back through
   `linalg::from_column_major` or `Matrix::to_smatrix`.
 
-## Tracing (`sym.rs`)
+## Tracing (`symbolic/sym.rs`)
 
 `Function::trace` and `Opti` open a per-thread **frame** that owns the SX
 nodes created during the trace; a trace's frame lasts for the closure, an
@@ -87,7 +107,7 @@ The rules:
   intact; only the newest frame's symbols are usable.
 - `Sym` is neither `Send` nor `Sync`.
 
-## Functions (`function.rs`)
+## Functions (`symbolic/function.rs`)
 
 A `Function` owns its CasADi function together with its input symbols and
 output expressions. Derivatives are built symbolically from those
@@ -148,7 +168,7 @@ serialization.
 Names are validated as C identifiers at the boundary, because they become
 symbols in generated code.
 
-## Sparsity (`sparsity.rs`)
+## Sparsity (`symbolic/sparsity.rs`)
 
 CasADi tracks which elements of every expression are structural nonzeros.
 `Sparsity` is a plain Rust copy of such a pattern in compressed-column form;
@@ -164,11 +184,11 @@ columns, reverse colors group rows, and Hessians get a star coloring.
 never calls CasADi; NaN-discarding code (`max`, comparisons) hides
 dependencies from it, so prefer the traced pattern when there is one.
 
-Structural diagnostics (`diagnostics.rs`) work on patterns alone, in plain
+Structural diagnostics (`symbolic/diagnostics.rs`) work on patterns alone, in plain
 Rust: a maximum matching gives the structural rank, and the variables a
 `StructuralReport` calls deficient are the Dulmage–Mendelsohn
 underdetermined part, not whole connected components.
-`transforms.rs` builds on the same matching: `block_triangularize` needs a
+`symbolic/transforms.rs` builds on the same matching: `block_triangularize` needs a
 perfect one (otherwise `Error::Invalid`) and returns blocks in solve order,
 and `alias_eliminate` substitutes constant-coefficient linear rows in SX
 and returns the reduced system with a function that reconstructs the full
@@ -185,14 +205,14 @@ variable vector.
 `Function::compile` generates C for the function with dense outputs,
 compiles it with `$CC` (default `cc`) at `-O3`, and loads it.
 `Function::compile_sparse` keeps each output's pattern, so `eval_into`
-writes only the nonzeros of each output. `compiled.rs`
+writes only the nonzeros of each output. `symbolic/compiled.rs`
 is the only module with `unsafe` code. It calls CasADi's generated-code ABI
 using argument, result and work buffers that the `CompiledFunction` owns,
 after checking every length against the function's signature. A
 `CompiledFunction` is `Send` but not `Sync`: compile one per thread.
 `Function::c_source` returns the same C for ahead-of-time builds.
 
-## Optimization (`opti.rs`)
+## Optimization (`optimization/opti.rs`)
 
 `Opti` is SX end to end. Its variables and parameters are `Sym`s in its own
 frame, so objectives and constraints are ordinary generic `Scalar` code, and
@@ -210,7 +230,7 @@ built; integrators enter as call nodes, as in any traced function. An unavailabl
 A solve that IPOPT does not report as successful is `Error::Solve` with the
 solver's statistics; no solution values are returned.
 
-Optimal-control transcriptions (`transcription.rs`) are bookkeeping on top
+Optimal-control transcriptions (`optimization/transcription.rs`) are bookkeeping on top
 of an `Opti`: a `Transcription` holds the node grid and the state and control
 `Sym`s it created in that problem, and each method adds its dynamics as
 ordinary constraints built from generic `Scalar` model code. They take the
@@ -225,7 +245,7 @@ a call node per interval, so its dynamics may use only their arguments.
 CasADi is not safe to call from two threads at once, even on unrelated
 graphs: building or dropping SX and DM matrices updates its process-wide
 sparsity cache and non-atomic reference counts on shared nodes. Mercury
-holds one process-wide lock (`lock.rs`, reentrant on a thread) on every
+holds one process-wide lock (`symbolic/lock.rs`, reentrant on a thread) on every
 path into CasADi: a whole `Function::trace`, every `Function` method that
 builds or evaluates CasADi objects (including
 sparsity, sparse derivatives, `map`, serialization, graph export and ODE
