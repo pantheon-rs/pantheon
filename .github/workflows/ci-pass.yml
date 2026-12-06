@@ -32,7 +32,7 @@ jobs:
                | "\(.status) \(.conclusion) \(.name)"' | sort
           }
           # Done once nothing is pending and the set has not changed for two
-          # polls: a gate job is only created after the jobs it needs finish.
+          # polls: a job with `needs` is only created after those finish.
           previous=""
           stable=0
           sleep 30
@@ -49,7 +49,7 @@ jobs:
               stable=0
             fi
             previous="$current"
-            sleep 20
+            sleep 10
           done
           echo "$current"
           failed="$(grep -Ev '^completed (success|skipped|neutral) ' <<<"$current" || true)"
