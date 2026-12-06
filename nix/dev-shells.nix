@@ -22,8 +22,9 @@
       cargo-semver-checks
     ];
 
-    # casadi-sys finds the native libraries and generated bindings here.
-    CASADI_DIR = "${casadi}";
+    # The casadi crate builds against the generated bindings and links the
+    # native libraries here.
+    CASADI_RUST_GEN = "${casadi}";
 
     shellHook = ''
       export RUST_BACKTRACE=1

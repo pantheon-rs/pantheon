@@ -13,9 +13,9 @@ publish = false
 
 [dependencies]
 # CasADi's official Rust front end (casadi/casadi#3821), not yet on crates.io.
-# Pinned to the revision that the prebuilt libraries in nix/casadi.nix were
-# built from; casadi-sys locates them through CASADI_DIR.
-casadi = { version = "=3.8.2", git = "https://github.com/casadi/casadi", rev = "222724af353a5b8770b83b0b31824fcc874717f7" }
+# Pinned to the main revision that the prebuilt libraries in nix/casadi.nix
+# were built from; its build script finds them through CASADI_RUST_GEN.
+casadi = { version = "=0.1.0", git = "https://github.com/casadi/casadi", rev = "9f0be1f02494a34c686a005108793d23173cc073" }
 faer = { version = "0.24", default-features = false, features = ["std"] }
 libloading = "0.8"
 # Small fixed-size vectors and matrices over `Scalar` (`SMatrix<T, R, C>`).

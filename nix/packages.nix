@@ -11,7 +11,7 @@ let
     version = "0";
     src = craneLib.cleanCargoSource src;
     strictDeps = true;
-    CASADI_DIR = "${casadi}";
+    CASADI_RUST_GEN = "${casadi}";
     # mercury's Function::compile runs the C compiler during tests and examples.
     nativeBuildInputs = [ pkgs.stdenv.cc ];
   };

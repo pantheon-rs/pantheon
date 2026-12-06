@@ -188,7 +188,7 @@ impl Default for SolveOptions {
 
 impl SolveOptions {
     /// The CasADi options dictionary for the chosen solver.
-    pub(super) fn to_casadi(&self) -> Result<ca::rt::Dict> {
+    pub(super) fn to_casadi(&self) -> Result<ca::Dict> {
         let int = |what: &str, n: usize| {
             i64::try_from(n).map_err(|_| Error::Invalid(format!("{what} exceeds i64::MAX")))
         };
@@ -199,7 +199,7 @@ impl SolveOptions {
                 Err(Error::Invalid(format!("{what} must be positive, got {v}")))
             }
         };
-        let mut d = ca::rt::Dict::new();
+        let mut d = ca::Dict::new();
         d.insert("error_on_fail", false);
         d.insert("print_time", self.verbose);
         match self.solver {
