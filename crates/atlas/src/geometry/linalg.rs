@@ -160,7 +160,9 @@ fn check_finite<T: Real, const R: usize, const C: usize>(
 /// Solves `A X = B` for square `A`.
 ///
 /// With `f64` this is Gaussian elimination with partial pivoting on
-/// stack copies, scaled by powers of two so it cannot overflow on the way. A traced scalar solves as one operation on the whole
+/// stack copies, scaled by powers of two so that neither a mix of large
+/// and small entries in `B` nor a solution near `f64::MAX` is lost on the
+/// way. A traced scalar solves as one operation on the whole
 /// matrix (CasADi's `solve`), so the result and its derivatives
 /// `dX = A⁻¹ (dB − dA X)` hold wherever `A` is nonsingular, with no pivot
 /// baked into the graph. A trace cannot check singularity: evaluating it
@@ -201,8 +203,10 @@ pub fn inv<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N
 /// The determinant of square `A`; the empty matrix has determinant 1.
 ///
 /// With `f64` this is Gaussian elimination with partial pivoting and no
-/// threshold, so exactly singular input gives exactly `±0`. Traced, it is
-/// CasADi's `det`.
+/// threshold, so exactly singular input gives exactly `±0`. A determinant
+/// beyond the `f64` range comes out as `±inf` or `±0`, as the product of
+/// the pivots does; compare [`solve`]'s pivots, which are scaled first.
+/// Traced, it is CasADi's `det`.
 pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
     T::linalg_det(a)
 }
@@ -219,7 +223,9 @@ pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
 ///
 /// The normal equations square the condition number, so this suits small,
 /// well-conditioned matrices such as least-squares fits on a few
-/// parameters.
+/// parameters. A full-rank `A` with condition number past about `1e8`
+/// (`1/√ε`) has a numerically singular Gram matrix, so with `f64` it is
+/// [`LinalgError::Singular`]; `diag(1, 1e-10)` is one.
 ///
 /// ```
 /// use atlas::linalg::{SMatrix, pinv};

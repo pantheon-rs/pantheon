@@ -172,6 +172,34 @@ fn elimination_never_overflows() {
     assert!((x - Vector3::new(0.5, 0.5, -1.0)).err() < 1e-15, "{x}");
 }
 
+/// Entries of `B` far apart in magnitude all survive: `B` is scaled with
+/// `A`, not to its own largest entry, which would flush `1e-100` to zero
+/// next to `1e308`.
+#[test]
+fn mixed_magnitude_right_hand_sides_are_kept() {
+    let b = Vector2::new(1e308, 1e-100);
+    assert_eq!(solve(&Matrix2::identity(), &b).unwrap(), b);
+    let wide = SMatrix::<f64, 2, 2>::new(1e308, -1e-300, 1e-200, 3.0);
+    let x = solve(&(Matrix2::identity() * 2.0), &wide).unwrap();
+    assert_eq!(x, wide / 2.0);
+    // Triangular, so the small entry decides its own component.
+    let x = solve(&Matrix2::new(4.0, 1.0, 0.0, 3.0), &b).unwrap();
+    assert_eq!(x, Vector2::new(0.25e308, 1e-100 / 3.0));
+}
+
+/// A solution near `f64::MAX` whose scaled right-hand side `2^-ea B`
+/// overflows: the second pass, with `B` scaled on its own, returns it.
+#[test]
+fn solutions_near_the_top_of_the_range_are_returned() {
+    let a = Matrix2::new(0.3, 0.3, 0.3, -0.3);
+    let b = Vector2::new(0.55 * f64::MAX, 0.0);
+    let x = solve(&a, &b).unwrap();
+    let expected = 0.55 / 0.6 * f64::MAX;
+    for v in x.iter() {
+        assert!((v / expected - 1.0).abs() < 1e-15, "{x}");
+    }
+}
+
 #[test]
 fn pinv_is_scale_invariant() {
     // Unscaled, the Gram matrix of these underflows to zero or overflows.
@@ -203,6 +231,12 @@ fn singular_and_non_finite_input_are_errors() {
     assert_eq!(pinv(&rank_one), Err(LinalgError::Singular));
     assert_eq!(inv(&Matrix3::<f64>::zeros()), Err(LinalgError::Singular));
     assert_eq!(det(&singular), 0.0);
+    // The determinant itself is not scaled.
+    assert_eq!(det(&(Matrix2::identity() * 1e200)), f64::INFINITY);
+    // Full rank, but the Gram matrix squares the condition number to 1e20.
+    let ill = Matrix2::new(1.0, 0.0, 0.0, 1e-10);
+    assert!(inv(&ill).is_ok());
+    assert_eq!(pinv(&ill), Err(LinalgError::Singular));
     // The pivot threshold is N · ε · max|A| = 2ε here: at it is singular,
     // just above it is not.
     let at_threshold = Matrix2::new(1.0, 0.0, 0.0, 2.0 * f64::EPSILON);
