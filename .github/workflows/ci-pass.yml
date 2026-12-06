@@ -1,0 +1,60 @@
+# The one status branch protection requires. It waits for every other
+# GitHub Actions check on the commit (every crate workflow, workspace.yml,
+# and any workflow added later) and passes only if all of them passed, so a
+# new crate's workflow is required without touching the ruleset.
+name: ci-pass
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  checks: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci-pass:
+    name: ci-pass
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Wait for every other check, then require success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Check runs of other GitHub Actions jobs on this commit, as
+          # "status conclusion name" lines.
+          runs() {
+            gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100&filter=latest" --jq \
+              '.check_runs[] | select(.app.slug == "github-actions" and .name != "ci-pass")
+               | "\(.status) \(.conclusion) \(.name)"' | sort
+          }
+          # Done once nothing is pending and the set has not changed for two
+          # polls: a gate job is only created after the jobs it needs finish.
+          previous=""
+          stable=0
+          sleep 30
+          while :; do
+            current="$(runs)"
+            if [ -n "$current" ] && ! grep -qv '^completed ' <<<"$current"; then
+              if [ "$current" = "$previous" ]; then
+                stable=$((stable + 1))
+              else
+                stable=0
+              fi
+              [ "$stable" -ge 2 ] && break
+            else
+              stable=0
+            fi
+            previous="$current"
+            sleep 20
+          done
+          echo "$current"
+          failed="$(grep -Ev '^completed (success|skipped|neutral) ' <<<"$current" || true)"
+          if [ -n "$failed" ]; then
+            echo "::error::Checks that did not pass:"
+            echo "$failed"
+            exit 1
+          fi
