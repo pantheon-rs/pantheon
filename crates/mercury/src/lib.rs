@@ -85,3 +85,30 @@ pub use nalgebra;
 /// direct calls through this crate are not serialized, so make them while no
 /// other thread uses Mercury.
 pub use casadi;
+
+/// The site's guide pages, run as doctests so their examples stay correct.
+#[cfg(doctest)]
+#[allow(dead_code)]
+mod guides {
+    macro_rules! guide {
+        ($name:ident, $path:literal) => {
+            #[doc = include_str!($path)]
+            struct $name;
+        };
+    }
+    guide!(Readme, "../README.md");
+    guide!(Landing, "../docs/index.md");
+    guide!(Architecture, "../docs/architecture.md");
+    guide!(Tracing, "../docs/guide/tracing.md");
+    guide!(Branching, "../docs/guide/branching.md");
+    guide!(LinearAlgebra, "../docs/guide/linear-algebra.md");
+    guide!(Calculus, "../docs/guide/calculus.md");
+    guide!(Interpolation, "../docs/guide/interpolation.md");
+    guide!(Odes, "../docs/guide/odes.md");
+    guide!(Optimization, "../docs/guide/optimization.md");
+    guide!(Transcription, "../docs/guide/transcription.md");
+    guide!(RootFinding, "../docs/guide/root-finding.md");
+    guide!(Structure, "../docs/guide/structure.md");
+    guide!(Uncertainty, "../docs/guide/uncertainty.md");
+    guide!(Testing, "../docs/guide/testing.md");
+}

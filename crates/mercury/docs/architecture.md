@@ -29,9 +29,10 @@ that need a process of their own (`compile_build_dir`, `compile_failure`,
 
 ## The write-once contract
 
-Models are generic functions over [`Scalar`](../src/symbolic/scalar.rs):
+Models are generic functions over [`Scalar`](../api/mercury/trait.Scalar.html):
 
 ```rust
+# use mercury::Scalar;
 fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
     v * v.abs() * rho * cd_a * 0.5
 }

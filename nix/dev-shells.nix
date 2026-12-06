@@ -25,6 +25,7 @@
       # The task runner: `just` lists the recipes every human, agent and CI
       # job runs.
       just
+      mdbook
     ];
 
     # The casadi crate builds against the generated bindings and links the
