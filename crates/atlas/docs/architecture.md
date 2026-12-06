@@ -25,7 +25,9 @@ with runnable Rust is not run as a doctest.
 ## Flight-safe rules
 
 `crate-layers` puts Atlas in the flight world with nothing below it, and
-fails if CasADi appears anywhere in its dependency tree. The rest holds by
+fails if CasADi appears anywhere in its dependency tree. `flight-build`
+(`just flight`) builds every flight crate for `thumbv7em-none-eabihf`, a
+Cortex-M target with no `std` and no allocator. The rest holds by
 construction:
 
 - **`no_std`, no `alloc`.** Fixed sizes are const generics

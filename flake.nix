@@ -6,6 +6,12 @@
     flake-utils.url = "github:numtide/flake-utils";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     crane.url = "github:ipetkov/crane";
+    # Prebuilt rust-std for the bare-metal flight target (#110), pinned in
+    # nix/flight-build.nix to the workspace's compiler version.
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -15,6 +21,7 @@
       flake-utils,
       treefmt-nix,
       crane,
+      rust-overlay,
     }:
     let
       # Checks that need no CasADi: formatting and the crate dependency
@@ -75,6 +82,21 @@
           };
           checks = checks // {
             inherit site;
+            flight-build = import ./nix/flight-build.nix {
+              inherit crane;
+              pkgs = import nixpkgs {
+                inherit system;
+                overlays = [ rust-overlay.overlays.default ];
+              };
+              src = ./.;
+              inherit
+                (import ./nix/crate-layers.nix {
+                  inherit pkgs;
+                  root = ./.;
+                })
+                flightCrates
+                ;
+            };
           };
           devShells = import ./nix/dev-shells.nix {
             inherit pkgs formatter casadi;
