@@ -34,11 +34,23 @@ fn every_category_test_file_is_declared_in_its_main() {
 
 /// The workspace denies `unsafe_code`; only the module that calls CasADi's
 /// generated-code ABI may allow it, so every other `unsafe` is a lint error.
+/// Every cargo target is scanned. Outside the library, a test that sets `CC`
+/// and a bench with a counting global allocator need it too; this file is
+/// listed because its own test cases spell the allowance.
 #[test]
 fn only_the_compiled_abi_allows_unsafe_code() {
-    const ALLOWED: &[&str] = &["symbolic/compiled.rs"];
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut stack = vec![src.clone()];
+    const ALLOWED: &[&str] = &[
+        "src/symbolic/compiled.rs",
+        "tests/compile_failure.rs",
+        "benches/linalg_f64.rs",
+        "tests/layout.rs",
+    ];
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut stack: Vec<_> = ["src", "tests", "benches", "examples"]
+        .iter()
+        .map(|dir| root.join(dir))
+        .filter(|dir| dir.is_dir())
+        .collect();
     let mut offenders = Vec::new();
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).unwrap() {
@@ -47,12 +59,16 @@ fn only_the_compiled_abi_allows_unsafe_code() {
                 stack.push(path);
                 continue;
             }
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
             let relative = path
-                .strip_prefix(&src)
+                .strip_prefix(root)
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            let text = fs::read_to_string(&path).unwrap_or_default();
+            let text =
+                fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {relative}: {e}"));
             if allows_unsafe_code(&text) && !ALLOWED.contains(&relative.as_str()) {
                 offenders.push(relative);
             }
@@ -60,7 +76,7 @@ fn only_the_compiled_abi_allows_unsafe_code() {
     }
     assert!(
         offenders.is_empty(),
-        "{offenders:?} allow unsafe_code; keep unsafe in symbolic/compiled.rs behind a safe API"
+        "{offenders:?} allow unsafe_code; keep unsafe in src/symbolic/compiled.rs behind a safe API"
     );
 }
 

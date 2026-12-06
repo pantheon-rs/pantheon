@@ -14,20 +14,50 @@ let
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir (root + "/crates"))
   );
   workspacePackage = (builtins.fromTOML (builtins.readFile (root + "/Cargo.toml"))).workspace.package;
-  # Lines of a YAML file with comments removed.
+  # Lines of a YAML file without comments: a `#` starts one at the start
+  # of a line or after a space, as in YAML, so `a#b` stays intact.
   yamlLines =
     path:
-    map (line: builtins.head (lib.splitString "#" line)) (
-      lib.splitString "\n" (builtins.readFile path)
-    );
+    map (
+      line:
+      if builtins.match "[[:space:]]*#.*" line != null then
+        ""
+      else
+        builtins.head (lib.splitString " #" (builtins.head (lib.splitString "\t#" line)))
+    ) (lib.splitString "\n" (builtins.readFile path));
+  # The lines of a top-level YAML key: its own line and the indented or
+  # list lines under it, up to the next top-level key.
+  yamlSection =
+    key: lines:
+    (lib.foldl'
+      (
+        state: line:
+        if builtins.match "[A-Za-z\"'].*" line != null then
+          let
+            inKey = builtins.match "[\"']?${key}[\"']?:.*" line != null;
+          in
+          {
+            inherit inKey;
+            lines = state.lines ++ lib.optional inKey line;
+          }
+        else
+          state // { lines = state.lines ++ lib.optional state.inKey line; }
+      )
+      {
+        inKey = false;
+        lines = [ ];
+      }
+      lines
+    ).lines;
   codecovLines = yamlLines (root + "/codecov.yml");
+  # Whether the codecov.yml section has an entry `key: name`.
   codecovHas =
-    key: name:
+    section: key: name:
     builtins.any (
       line:
       builtins.match "[[:space:]]*-?[[:space:]]*${key}:[[:space:]]*[\"']?${name}[\"']?[[:space:]]*" line
       != null
-    ) codecovLines;
+    ) (yamlSection section codecovLines);
   workflowDir = root + "/.github/workflows";
   workflows = builtins.filter (file: lib.hasSuffix ".yml" file || lib.hasSuffix ".yaml" file) (
     builtins.attrNames (builtins.readDir workflowDir)
@@ -54,10 +84,10 @@ let
       !builtins.pathExists (workflowDir + "/${name}.yml")
     ) ".github/workflows/${name}.yml is missing: copy mercury.yml and pass `crate: ${name}`"
     ++ lib.optional (
-      !codecovHas "name" name
+      !codecovHas "flag_management" "name" name
     ) "codecov.yml: add a `${name}` flag under flag_management.individual_flags"
     ++ lib.optional (
-      !codecovHas "component_id" name
+      !codecovHas "component_management" "component_id" name
     ) "codecov.yml: add a `${name}` component under component_management.individual_components"
     ++
       lib.optional (builtins.pathExists readme && readmeLines > readmeMaxLines)
@@ -67,30 +97,11 @@ let
   # forms (scalar, list or mapping, any indentation).
   triggers =
     file:
-    let
-      onLines =
-        (lib.foldl'
-          (
-            state: line:
-            if builtins.match "[A-Za-z\"'].*" line != null then
-              let
-                isOn = builtins.match "[\"']?on[\"']?:.*" line != null;
-              in
-              {
-                inOn = isOn;
-                lines = state.lines ++ lib.optional isOn line;
-              }
-            else
-              state // { lines = state.lines ++ lib.optional state.inOn line; }
-          )
-          {
-            inOn = false;
-            lines = [ ];
-          }
-          (yamlLines (workflowDir + "/${file}"))
-        ).lines;
-    in
-    builtins.filter builtins.isString (builtins.split "[^A-Za-z_]+" (lib.concatStringsSep " " onLines));
+    builtins.filter builtins.isString (
+      builtins.split "[^A-Za-z_]+" (
+        lib.concatStringsSep " " (yamlSection "on" (yamlLines (workflowDir + "/${file}")))
+      )
+    );
 
   # ci-pass waits on every Actions check, so a pull-request workflow that
   # does not also run on merge_group is never tested in the merge queue.
