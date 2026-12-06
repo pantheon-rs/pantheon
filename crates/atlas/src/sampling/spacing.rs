@@ -141,31 +141,25 @@ pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), Spacing
 }
 
 /// Fills `out` with points at fractions `s` from 0 to 1 of the way from
-/// `start` to `end`.
+/// `start` to `end`: `start + (end - start) · s`, monotone in `s`.
 ///
-/// Like C++'s `std::lerp`: endpoints known to have opposite signs use the
-/// weighted sum `start · (1 - s) + end · s`, since `end - start` could
-/// overflow; others use `start + (end - start) · s`, which cannot overflow
-/// for one sign. Both are monotone in `s` where they are used.
+/// It is evaluated on halved endpoints and doubled back,
+/// `(start/2 + (end/2 - start/2) · s) · 2`. Scaling by 2 is exact, so this
+/// gives the same bits as the plain form wherever no value is subnormal,
+/// but `end/2 - start/2` cannot overflow, and the halved point lies between
+/// the halved endpoints, so neither can its double. One form serves
+/// endpoints known only at evaluation too, where no branch is possible.
 fn by_fraction<T: Real>(
     start: T,
     end: T,
     out: &mut [T],
     fraction: impl Fn(f64) -> f64,
 ) -> Result<(), SpacingError> {
-    let opposite = matches!(
-        (start.constant(), end.constant()),
-        (Some(a), Some(b)) if (a < 0.0 && b > 0.0) || (a > 0.0 && b < 0.0)
-    );
-    if opposite {
-        fill(start, end, out, |s| {
-            let f = fraction(s);
-            start * (1.0 - f) + end * f
-        })
-    } else {
-        let span = end - start;
-        fill(start, end, out, |s| start + span * fraction(s))
-    }
+    let half_start = start * 0.5;
+    let half_span = end * 0.5 - half_start;
+    fill(start, end, out, |s| {
+        (half_start + half_span * fraction(s)) * 2.0
+    })
 }
 
 /// Fills `out` with `point(i / (n - 1))`, then sets the ends to `start` and

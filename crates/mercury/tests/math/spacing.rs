@@ -103,6 +103,38 @@ fn traced_endpoints_are_the_inputs() {
     }
 }
 
+/// Endpoints known only at evaluation take the same overflow-safe path as
+/// constants: `end - start` overflows here, the points do not.
+#[test]
+fn traced_wide_intervals_stay_finite() {
+    for (name, _) in all::<f64>() {
+        if name == "logspace" || name == "geomspace" {
+            continue;
+        }
+        let f = Function::trace("s", &[("a", 1), ("b", 1)], &["v"], |x| {
+            let space = all::<Sym>().into_iter().find(|s| s.0 == name).unwrap().1;
+            vec![space(x[0][0], x[1][0], 9).unwrap()]
+        })
+        .unwrap();
+        let v = f.eval(&[&[-1e308], &[1e308]]).unwrap()[0]
+            .clone()
+            .into_vec();
+        assert!(v.iter().all(|x| x.is_finite()), "{name}: {v:?}");
+        assert!(v.windows(2).all(|w| w[0] <= w[1]), "{name}: {v:?}");
+        if name == "linspace" {
+            assert_eq!(v[4], 0.0);
+        }
+    }
+    let f = Function::trace("g", &[("a", 1), ("b", 1)], &["v"], |x| {
+        vec![geomspace(x[0][0], x[1][0], 3).unwrap()]
+    })
+    .unwrap();
+    let v = f.eval(&[&[1e-300], &[1e300]]).unwrap()[0]
+        .clone()
+        .into_vec();
+    assert!((v[1] - 1.0).abs() < 1e-12, "{v:?}");
+}
+
 struct Spaced {
     which: usize,
     n: usize,
