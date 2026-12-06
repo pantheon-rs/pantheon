@@ -110,6 +110,10 @@ layers: (flake-check "crate-layers")
 [group('workspace')]
 wiring: (flake-check "crate-wiring")
 
+# Build every flight crate for bare-metal thumbv7em-none-eabihf (nix/flight-build.nix).
+[group('workspace')]
+flight: (flake-check "flight-build")
+
 # Dependency bans, licenses and sources (deny.toml).
 [group('workspace')]
 deny:

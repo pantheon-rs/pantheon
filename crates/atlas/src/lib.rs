@@ -6,10 +6,10 @@
 //! symbolic `Sym` the same code traces into a CasADi graph for derivatives,
 //! optimization and generated C. Atlas itself never sees CasADi.
 //!
-//! Atlas is `no_std`, never allocates and denies explicit panics, so it is
-//! meant for bare-metal targets such as `thumbv7em-none-eabihf`. CI does
-//! not build for one yet, nor check that no implicit panic path (indexing,
-//! nalgebra internals) survives; both are pantheon-rs/pantheon#110.
+//! Atlas is `no_std`, never allocates and denies explicit panics. CI
+//! builds it for the bare-metal `thumbv7em-none-eabihf`; it does not yet
+//! check that no implicit panic path (indexing, nalgebra internals)
+//! survives, which is pantheon-rs/pantheon#110.
 //!
 //! ```
 //! use atlas::Real;

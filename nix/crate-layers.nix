@@ -396,12 +396,17 @@ let
 
   allProblems = fixtureProblems ++ problems;
 in
-pkgs.runCommand "crate-layers" { } (
-  if allProblems == [ ] then
-    "touch $out"
-  else
-    ''
-      printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" allProblems)} >&2
-      exit 1
-    ''
-)
+pkgs.runCommand "crate-layers"
+  {
+    # The present crates in the flight world, for nix/flight-build.nix.
+    passthru.flightCrates = builtins.filter (name: (crates.${name}.world or "") == "flight") present;
+  }
+  (
+    if allProblems == [ ] then
+      "touch $out"
+    else
+      ''
+        printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" allProblems)} >&2
+        exit 1
+      ''
+  )
