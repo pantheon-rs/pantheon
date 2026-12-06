@@ -48,10 +48,14 @@ fn scaled<const R: usize, const C: usize>(a: &SMatrix<f64, R, C>, e: i32) -> SMa
 /// Solves `A X = B` by Gaussian elimination with partial pivoting, every
 /// column of `B` at once.
 ///
-/// `A` and `B` are first scaled by powers of two, exactly, so their
-/// largest elements lie in `[0.5, 1)`: elimination cannot overflow for
-/// any finite input, and the scale is undone on the solution. `A` is
-/// numerically singular when a pivot is at most `N · ε · max|A|`.
+/// `A` is scaled by a power of two, exactly, so its largest element lies
+/// in `[0.5, 1)`, and `B` by the same power: the system is unchanged and
+/// the solution comes out at its own scale. An entry of `B` lost to
+/// underflow there contributes less to `X` than the smallest subnormal,
+/// times the conditioning of the scaled `A`. Only when that pass overflows
+/// is `B` scaled on its own, largest element into `[0.5, 1)`, and the
+/// solution rescaled; [`LinalgError::Overflow`] means that failed too. `A`
+/// is numerically singular when a pivot is at most `N · ε · max|A|`.
 pub(crate) fn solve<const N: usize, const M: usize>(
     a: &SMatrix<f64, N, N>,
     b: &SMatrix<f64, N, M>,
@@ -59,9 +63,30 @@ pub(crate) fn solve<const N: usize, const M: usize>(
     if !finite(a) || !finite(b) {
         return Err(LinalgError::NotFinite);
     }
-    // (2^-ea A) Y = 2^-eb B, so X = 2^(eb - ea) Y.
-    let (ea, eb) = (exponent(a), exponent(b));
-    let (mut u, mut y) = (scaled(a, -ea), scaled(b, -eb));
+    let ea = exponent(a);
+    let u = scaled(a, -ea);
+    // (2^-ea A) X = 2^-ea B, the same system.
+    let x = eliminate(u, scaled(b, -ea))?;
+    if finite(&x) {
+        return Ok(x);
+    }
+    // (2^-ea A) Y = 2^-eb B, so X = 2^(eb - ea) Y: no intermediate
+    // overflows, at the cost of entries of B far below its largest.
+    let eb = exponent(b);
+    let x = scaled(&eliminate(u, scaled(b, -eb))?, eb - ea);
+    if finite(&x) {
+        Ok(x)
+    } else {
+        Err(LinalgError::Overflow)
+    }
+}
+
+/// Solves `U Y = B` for `U` scaled so its largest element lies in
+/// `[0.5, 1)`, or reports it singular. The result may be non-finite.
+fn eliminate<const N: usize, const M: usize>(
+    mut u: SMatrix<f64, N, N>,
+    mut y: SMatrix<f64, N, M>,
+) -> Result<SMatrix<f64, N, M>, LinalgError> {
     let largest = u.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
     #[allow(clippy::cast_precision_loss)] // Matrix orders are far below 2^52.
     let tiny = N as f64 * f64::EPSILON * largest;
@@ -97,12 +122,7 @@ pub(crate) fn solve<const N: usize, const M: usize>(
             y[(row, k)] = s / u[(row, row)];
         }
     }
-    let x = scaled(&y, eb - ea);
-    if finite(&x) {
-        Ok(x)
-    } else {
-        Err(LinalgError::Overflow)
-    }
+    Ok(y)
 }
 
 /// The determinant, by Gaussian elimination with partial pivoting and no
