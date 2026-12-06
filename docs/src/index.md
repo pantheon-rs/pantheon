@@ -23,12 +23,36 @@ below it in the graph, and CI checks both the edges and the world line
 vehicle's simulations and flight software, and the order they are built in,
 is the [architecture](architecture.md).
 
-```text
-flight:  atlas  <-  vulcan  <-  argus, athena
-         atlas  <-  hermes  <-  talos
-host:    atlas  <-  mercury
-         hermes, mercury, vulcan  <-  icarus  <-  helios  <-  medusa, daedalus
+```mermaid
+flowchart BT
+    subgraph flight [Flight]
+        atlas
+        vulcan
+        hermes
+        argus
+        athena
+        talos
+    end
+    subgraph host [Host]
+        mercury
+        icarus
+        helios
+        medusa
+        daedalus
+    end
+    vulcan --> atlas
+    hermes --> atlas
+    argus --> vulcan
+    athena --> vulcan
+    talos --> hermes
+    mercury --> atlas
+    icarus --> hermes & mercury & vulcan
+    helios --> hermes & icarus
+    medusa --> helios
+    daedalus --> helios & hermes
 ```
+
+An arrow points from a crate to a crate it builds on.
 
 | Crate | World | What it is | Guide | API |
 | --- | --- | --- | --- | --- |

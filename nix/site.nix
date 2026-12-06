@@ -23,12 +23,15 @@ pkgs.stdenvNoCC.mkDerivation {
   };
   nativeBuildInputs = [
     pkgs.mdbook
+    pkgs.mdbook-mermaid
     pkgs.lychee
   ];
   # lychee builds its HTTP client even with --offline.
   SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   buildPhase = ''
     runHook preBuild
+    # The Mermaid scripts that docs/book.toml loads ship with mdbook-mermaid.
+    mdbook-mermaid install docs
     mdbook build docs --dest-dir "$out"
     api=${rustdoc}/share/doc
     test -f "$api/mercury/index.html" || { echo "no rustdoc at $api"; exit 1; }
