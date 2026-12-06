@@ -240,9 +240,9 @@ and standalone icarus write it on the host.
   build both ways. mercury's generated C is for optimization-based GNC.
 - The ground link is MAVLink, defined as messages in the vehicle's ICD, so
   existing ground stations work.
-- Flight code is generic over `Real`. The target is an `f32` and an `f64`
-  lane, with every flight crate built for the target in both, so the lane
-  a vehicle flies in follows its processor.
+- Flight code is generic over `Real`. By design `Real` gets an `f32` lane
+  next to `f64`, so the lane a vehicle flies in follows its processor. No
+  check builds the `f32` lane yet; once one does, name it below.
 - Checks that hold flight crates to these rules: `crate-layers` (no host
   crate or CasADi in the tree), `flight-build` (builds for a bare-metal
   Cortex-M target), `no-panic` (no panic path survives linking a probe
