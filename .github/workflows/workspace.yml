@@ -48,7 +48,7 @@ jobs:
           primary-key: nix-hermetic-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', 'Cargo.lock', '**/Cargo.toml') }}
           restore-prefixes-first-match: nix-hermetic-
           # Like the cargo caches: main saves, pull requests reuse main's.
-          save: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-ifjyjn' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
           # Safety valve: nothing here is a GC root, so a store past this
           # size is collected and the next run on main starts cold.
           gc-max-store-size-linux: 8G
