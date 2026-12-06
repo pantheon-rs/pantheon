@@ -30,7 +30,7 @@
 //! | --- | --- |
 //! | [`Real`] | The scalar contract and its `f64` implementation |
 //! | [`logic`] | Branch-free comparisons and selection: [`if_else`], [`lt`], [`select`], ... |
-//! | [`linalg`] | nalgebra's fixed-size types and the norms written over `Real` |
+//! | [`linalg`] | nalgebra's fixed-size types; norms, `solve`, `det`, `pinv` and `eig_symmetric` over `Real` |
 //! | [`quaternion`] | Unit quaternions for attitude, with every conversion branch-free |
 //! | [`rotation`] | Rotation matrices and Z-Y-X Euler angles |
 //! | [`spacing`] | Point distributions written into caller-provided slices |

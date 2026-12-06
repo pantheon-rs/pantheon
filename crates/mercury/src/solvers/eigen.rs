@@ -1,87 +1,38 @@
-//! Eigen-decomposition of small square matrices: numeric for `f64`, closed
-//! forms for traced symmetric 1×1 to 3×3 matrices.
+//! Eigen-decomposition beyond Atlas: the numeric general [`eig`], and the
+//! branch-free closed forms behind traced
+//! [`eig_symmetric`](crate::linalg::eig_symmetric) for 1×1 to 3×3.
 
+use atlas::linalg::{EigenDecomposition, LinalgError};
 use nalgebra::{DMatrix, SMatrix, SVector, Vector2, Vector3};
 
-use crate::{Error, Result, Scalar, ge, gt, if_else};
-
-/// Eigenvalues in ascending order and matching unit eigenvectors as
-/// columns: `A vectors[:, i] = values[i] · vectors[:, i]`.
-///
-/// An eigenvector's sign is not specified.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EigenDecomposition<T: Scalar, const N: usize> {
-    /// The eigenvalues, ascending.
-    pub values: SVector<T, N>,
-    /// The eigenvectors, one unit column per eigenvalue.
-    pub vectors: SMatrix<T, N, N>,
-}
-
-/// Eigen-decomposition of a symmetric matrix: real eigenvalues in
-/// ascending order with orthonormal eigenvectors.
-///
-/// - **`f64`**: nalgebra's symmetric QR algorithm, any `N`. Repeated
-///   eigenvalues get an orthonormal basis of their eigenspace.
-/// - **[`Sym`](crate::Sym)**: branch-free closed forms for `N ≤ 3`, as in
-///   Metis: the trigonometric cubic solution for the eigenvalues, cross
-///   products of the shifted rows for the eigenvectors. Repeated
-///   eigenvalues still give an orthonormal basis (where Metis divides zero
-///   by zero). The closed forms read only the upper triangle. Near a double
-///   eigenvalue of a 3×3 matrix the cubic's `acos` is ill-conditioned, so
-///   the pair is accurate to about `sqrt(ε) · max|A|`, not `ε · max|A|`.
-///
-/// ```
-/// use mercury::linalg::{Matrix2, eig_symmetric};
-///
-/// let e = eig_symmetric(&Matrix2::new(2.0, 1.0, 1.0, 2.0))?;
-/// assert!((e.values[0] - 1.0).abs() < 1e-15 && (e.values[1] - 3.0).abs() < 1e-15);
-/// # Ok::<(), mercury::Error>(())
-/// ```
-///
-/// # Errors
-/// With `f64`, [`Error::Invalid`] if `A` is not symmetric to within
-/// `1e-12 · max|A|`, or not finite. With `Sym`, [`Error::Invalid`] for
-/// `N > 3`.
-pub fn eig_symmetric<T: Scalar, const N: usize>(
-    a: &SMatrix<T, N, N>,
-) -> Result<EigenDecomposition<T, N>> {
-    let (values, vectors) = T::eig_symmetric_dense(a.as_slice(), N)?;
-    Ok(EigenDecomposition {
-        values: SVector::from_column_slice(&values),
-        vectors: SMatrix::from_column_slice(&vectors),
-    })
-}
+use crate::{Error, Real, Result, ge, gt, if_else};
 
 /// Eigen-decomposition of a general square matrix with a real spectrum,
 /// eigenvalues ascending.
 ///
 /// A repeated eigenvalue gets independent eigenvectors spanning its
-/// eigenspace. Only `f64`: CasADi has no traced general eigensolver.
+/// eigenspace. Only `f64`: CasADi has no traced general eigensolver, so
+/// traced symmetric matrices use
+/// [`eig_symmetric`](crate::linalg::eig_symmetric):
+///
+/// ```compile_fail
+/// # use mercury::{Sym, linalg::{Matrix2, eig}};
+/// fn traced(m: &Matrix2<Sym>) {
+///     let _ = eig(m);
+/// }
+/// ```
 ///
 /// # Errors
 /// [`Error::Invalid`] if an eigenvalue is complex (imaginary part above
 /// `1e-10 · max|A|`), the matrix is defective (a repeated eigenvalue
 /// with fewer independent eigenvectors than its multiplicity) or `A` is
-/// not finite; always for
-/// [`Sym`](crate::Sym), pointing to [`eig_symmetric`].
-pub fn eig<T: Scalar, const N: usize>(a: &SMatrix<T, N, N>) -> Result<EigenDecomposition<T, N>> {
-    let (values, vectors) = T::eig_dense(a.as_slice(), N)?;
+/// not finite.
+pub fn eig<const N: usize>(a: &SMatrix<f64, N, N>) -> Result<EigenDecomposition<f64, N>> {
+    let (values, vectors) = general_native(a.as_slice(), N)?;
     Ok(EigenDecomposition {
         values: SVector::from_column_slice(&values),
         vectors: SMatrix::from_column_slice(&vectors),
     })
-}
-
-/// Sorts eigenpairs ascending by value; vectors are column-major `n × n`.
-fn sorted(values: &[f64], vectors: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&i, &j| values[i].total_cmp(&values[j]));
-    let values = order.iter().map(|&i| values[i]).collect();
-    let vectors = order
-        .iter()
-        .flat_map(|&i| vectors[i * n..(i + 1) * n].iter().copied())
-        .collect();
-    (values, vectors)
 }
 
 fn finite(a: &[f64], what: &str) -> Result<()> {
@@ -92,42 +43,9 @@ fn finite(a: &[f64], what: &str) -> Result<()> {
     }
 }
 
-/// The `f64` lane of [`eig_symmetric`].
-/// The boundary checks of [`eig_symmetric`]: finite and symmetric to
-/// within `1e-12 · max|A|`.
-fn check_symmetric(a: &[f64], n: usize) -> Result<()> {
-    finite(a, "eig_symmetric")?;
-    let scale = a.iter().fold(0.0_f64, |s, x| s.max(x.abs()));
-    for c in 0..n {
-        for r in c + 1..n {
-            if (a[c * n + r] - a[r * n + c]).abs() > 1e-12 * scale {
-                return Err(Error::Invalid(
-                    "eig_symmetric: the matrix is not symmetric".to_owned(),
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The `f64` lane of [`eig_symmetric`].
-pub(crate) fn symmetric_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
-    check_symmetric(a, n)?;
-    let m = DMatrix::from_column_slice(n, n, a);
-    if n == 0 {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let e = m.symmetric_eigen();
-    Ok(sorted(
-        e.eigenvalues.as_slice(),
-        e.eigenvectors.as_slice(),
-        n,
-    ))
-}
-
 /// The `f64` lane of [`eig`]: real Schur form for the eigenvalues, then the
 /// null space of `A - λ I` from its SVD for each distinct eigenvalue.
-pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
+fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
     finite(a, "eig")?;
     if n == 0 {
         return Ok((Vec::new(), Vec::new()));
@@ -195,10 +113,7 @@ pub(crate) fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)
 }
 
 /// `v / |v|`, or `fallback` where `|v|` is zero.
-fn unit_or<T: Scalar, const N: usize>(
-    v: &SVector<T, N>,
-    fallback: &SVector<T, N>,
-) -> SVector<T, N> {
+fn unit_or<T: Real, const N: usize>(v: &SVector<T, N>, fallback: &SVector<T, N>) -> SVector<T, N> {
     let n2 = crate::linalg::inner(v, v);
     let ok = gt(n2, T::zero());
     let n = if_else(ok, n2, T::one()).sqrt();
@@ -206,7 +121,7 @@ fn unit_or<T: Scalar, const N: usize>(
 }
 
 /// `if condition { a } else { b }` element-wise.
-fn pick<T: Scalar, const R: usize, const C: usize>(
+fn pick<T: Real, const R: usize, const C: usize>(
     condition: T,
     a: &SMatrix<T, R, C>,
     b: &SMatrix<T, R, C>,
@@ -214,26 +129,39 @@ fn pick<T: Scalar, const R: usize, const C: usize>(
     a.zip_map(b, |x, y| if_else(condition, x, y))
 }
 
-/// The closed forms behind traced [`eig_symmetric`], written once over
-/// `Scalar` with no branches on values.
-pub(crate) fn symmetric_closed_form<T: Scalar>(a: &[T], n: usize) -> Result<(Vec<T>, Vec<T>)> {
-    // A matrix known while tracing gets the native lane's checks; one only
-    // known at evaluation reads its upper triangle.
-    if let Some(known) = a.iter().map(|x| x.constant()).collect::<Option<Vec<f64>>>() {
-        check_symmetric(&known, n)?;
-    }
-    match n {
-        0 => Ok((Vec::new(), Vec::new())),
-        1 => Ok((vec![a[0]], vec![T::one()])),
-        2 => Ok(closed_form_2(a)),
-        3 => Ok(closed_form_3(a)),
-        _ => Err(Error::Invalid(format!(
-            "eig_symmetric: traced matrices are limited to 3x3, got {n}x{n}"
-        ))),
+/// The closed forms behind traced
+/// [`eig_symmetric`](crate::linalg::eig_symmetric), written once over
+/// `Real` with no branches on values, as in Metis: the trigonometric cubic
+/// solution for the eigenvalues, cross products of the shifted rows for the
+/// eigenvectors. Repeated eigenvalues still give an orthonormal basis
+/// (where Metis divides zero by zero). They read only the upper triangle.
+/// Near a double eigenvalue of a 3×3 matrix the cubic's `acos` is
+/// ill-conditioned, so the pair is accurate to about `sqrt(ε) · max|A|`,
+/// not `ε · max|A|`.
+pub(crate) fn symmetric_closed_form<T: Real, const N: usize>(
+    a: &SMatrix<T, N, N>,
+) -> std::result::Result<(SVector<T, N>, SMatrix<T, N, N>), LinalgError> {
+    match N {
+        0 | 1 => Ok((a.diagonal(), SMatrix::identity())),
+        2 => {
+            let (values, vectors) = closed_form_2(a.as_slice());
+            Ok((
+                SVector::from_column_slice(&values),
+                SMatrix::from_column_slice(&vectors),
+            ))
+        }
+        3 => {
+            let (values, vectors) = closed_form_3(a.as_slice());
+            Ok((
+                SVector::from_column_slice(&values),
+                SMatrix::from_column_slice(&vectors),
+            ))
+        }
+        _ => Err(LinalgError::TooLarge { max: 3 }),
     }
 }
 
-fn closed_form_2<T: Scalar>(a: &[T]) -> (Vec<T>, Vec<T>) {
+fn closed_form_2<T: Real>(a: &[T]) -> ([T; 2], [T; 4]) {
     let (a00, a01, a11) = (a[0], a[2], a[3]);
     let half = T::from(0.5);
     let mean = (a00 + a11) * half;
@@ -253,12 +181,12 @@ fn closed_form_2<T: Scalar>(a: &[T]) -> (Vec<T>, Vec<T>) {
     );
     let v0 = unit_or(&longer, &Vector2::new(T::one(), T::zero()));
     let v1 = Vector2::new(-v0[1], v0[0]);
-    (vec![low, high], vec![v0[0], v0[1], v1[0], v1[1]])
+    ([low, high], [v0[0], v0[1], v1[0], v1[1]])
 }
 
 #[allow(clippy::many_single_char_names)] // The names of the closed form.
 #[allow(clippy::suspicious_operation_groupings)] // A cofactor expansion of B.
-fn closed_form_3<T: Scalar>(a: &[T]) -> (Vec<T>, Vec<T>) {
+fn closed_form_3<T: Real>(a: &[T]) -> ([T; 3], [T; 9]) {
     let m = |i: usize, j: usize| a[i.min(j) + 3 * i.max(j)];
     let (zero, one) = (T::zero(), T::one());
     let three = T::from(3.0);
@@ -348,9 +276,8 @@ fn closed_form_3<T: Scalar>(a: &[T]) -> (Vec<T>, Vec<T>) {
 
     let first = pick(top_first, &other, &w);
     let last = pick(top_first, &w, &other);
-    let mut vectors = Vec::with_capacity(9);
-    for column in [first, middle, last] {
-        vectors.extend(column.iter().copied());
-    }
-    (vec![low, mid, high], vectors)
+    let vectors = [
+        first[0], first[1], first[2], middle[0], middle[1], middle[2], last[0], last[1], last[2],
+    ];
+    ([low, mid, high], vectors)
 }

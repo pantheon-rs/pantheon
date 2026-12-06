@@ -22,6 +22,9 @@ pub enum Error {
     /// A request that is well-formed but not meaningful, e.g. the gradient of
     /// a vector output.
     Invalid(String),
+    /// A dense solve or eigen-decomposition from
+    /// [`linalg`](crate::linalg) failed.
+    Linalg(atlas::linalg::LinalgError),
     /// Generating, compiling or loading native code failed.
     Compile(String),
     /// A solver ran but did not report success; its statistics say why.
@@ -66,6 +69,7 @@ impl fmt::Display for Error {
                 got,
             } => write!(f, "{what}: expected {expected}, got {got}"),
             Self::Invalid(m) => f.write_str(m),
+            Self::Linalg(e) => write!(f, "linear algebra: {e}"),
             Self::Compile(m) => write!(f, "compile: {m}"),
             Self::Solve(stats) => {
                 write!(f, "solver failed: {}", stats.return_status)?;
@@ -92,6 +96,12 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<atlas::linalg::LinalgError> for Error {
+    fn from(e: atlas::linalg::LinalgError) -> Self {
+        Self::Linalg(e)
+    }
+}
 
 impl From<casadi::Error> for Error {
     fn from(e: casadi::Error) -> Self {

@@ -1,4 +1,5 @@
-//! The `f64` lane of Atlas's attitude math: time per call and heap
+//! The `f64` lane of Atlas's attitude math and small dense linear
+//! algebra: time per call and heap
 //! allocations per call, counted by a wrapping global allocator. Flight code
 //! must never allocate, so the bench fails if any call does. Run with
 //! `cargo bench -p atlas --bench attitude_f64`.
@@ -14,7 +15,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use atlas::Real;
-use atlas::linalg::Vector3;
+use atlas::linalg::{Matrix3, SMatrix, Vector3, eig_symmetric, solve};
 use atlas::quaternion::{Quaternion, slerp};
 use atlas::spacing::linspace;
 
@@ -98,4 +99,33 @@ fn main() {
         }),
     );
     black_box(grid);
+
+    let inertia = Matrix3::new(3.0, 0.1, -0.2, 0.1, 2.0, 0.05, -0.2, 0.05, 1.0);
+    let calls = 100_000;
+    report(
+        "3x3 solve",
+        calls,
+        measure(calls, || {
+            black_box(solve(black_box(&inertia), black_box(&v)).ok());
+        }),
+    );
+    report(
+        "3x3 symmetric eigen",
+        calls,
+        measure(calls, || {
+            black_box(eig_symmetric(black_box(&inertia)).ok());
+        }),
+    );
+    let covariance = SMatrix::<f64, 9, 9>::from_fn(|i, j| {
+        let d = f64::from(u8::try_from(i.abs_diff(j)).unwrap_or(u8::MAX));
+        Real::exp(-d)
+    });
+    let calls = 10_000;
+    report(
+        "9x9 symmetric eigen",
+        calls,
+        measure(calls, || {
+            black_box(eig_symmetric(black_box(&covariance)).ok());
+        }),
+    );
 }

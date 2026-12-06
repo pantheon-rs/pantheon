@@ -17,9 +17,9 @@ use crate::{Function, Result};
 /// [`atlas::Real`], which lives in the flight-safe `atlas` crate, and runs
 /// on both lanes unchanged; see its documentation for the arithmetic and
 /// branching rules. `Scalar` adds what still needs Mercury: calls to a
-/// traced [`Function`], table lookups, and dense `solve`, `det` and `eig`.
-/// Each has an `f64` implementation and a traced one, so one generic
-/// function still serves both lanes.
+/// traced [`Function`] and table lookups. Each has an `f64`
+/// implementation and a traced one, so one generic function still serves
+/// both lanes.
 pub trait Scalar: Real {
     /// Evaluates a [`Function`] on scalars of this type: numerically for
     /// `f64`, as a call node in the current trace for `Sym`. Prefer
@@ -37,28 +37,6 @@ pub trait Scalar: Real {
     /// behind [`Interpolator::eval_with_values`], which checks sizes.
     #[doc(hidden)]
     fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self>;
-
-    /// Solves `A X = B`, column-major, `A` square of order `n`: LU with
-    /// partial pivoting for `f64`, CasADi's `solve` as one operation for
-    /// `Sym`. Prefer [`linalg::solve`](crate::linalg::solve).
-    #[doc(hidden)]
-    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>>;
-
-    /// The determinant of the column-major square `a` of order `n`. Prefer
-    /// [`linalg::det`](crate::linalg::det).
-    #[doc(hidden)]
-    fn det_dense(a: &[Self], n: usize) -> Self;
-
-    /// Eigenvalues (ascending) and eigenvectors (column-major) of the
-    /// symmetric `a` of order `n`. Prefer
-    /// [`linalg::eig_symmetric`](crate::linalg::eig_symmetric).
-    #[doc(hidden)]
-    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
-
-    /// As [`eig_symmetric_dense`](Self::eig_symmetric_dense) for a general
-    /// matrix. Prefer [`linalg::eig`](crate::linalg::eig).
-    #[doc(hidden)]
-    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)>;
 }
 
 impl Scalar for f64 {
@@ -73,18 +51,6 @@ impl Scalar for f64 {
     }
     fn interpolate_values(table: &Interpolator, values: &[Self], x: &[Self]) -> Result<Self> {
         table.eval_native_with(values, x)
-    }
-    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> Result<Vec<Self>> {
-        crate::dense::solve_columns(a, b, n)
-    }
-    fn det_dense(a: &[Self], n: usize) -> Self {
-        crate::dense::determinant(a, n)
-    }
-    fn eig_symmetric_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
-        crate::eigen::symmetric_native(a, n)
-    }
-    fn eig_dense(a: &[Self], n: usize) -> Result<(Vec<Self>, Vec<Self>)> {
-        crate::eigen::general_native(a, n)
     }
 }
 

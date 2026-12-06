@@ -23,8 +23,9 @@ public path (`mercury::interp`, `mercury::Function`), re-exported from
 | `dynamics/` | integrator steps, adaptive IVP solves, differentiable ODE solves, definite integrals, sensitivity selection |
 | `optimization/` | `Opti` (options, scaling, sweeps) and optimal-control transcriptions |
 
-Quaternions, rotations, the comparisons and `if_else`, the norms in
-`linalg`, and the spacing rules live in the flight-safe `atlas` crate and
+Quaternions, rotations, the comparisons and `if_else`, the norms, solves
+and symmetric eigen-decomposition in `linalg`, and the spacing rules live
+in the flight-safe `atlas` crate and
 are re-exported here (`mercury::quaternion`, `mercury::if_else`, ...).
 Mercury keeps the allocating and fallible wrappers around them, such as
 `linspace` returning a `Vec` and `select` over slices.
@@ -50,7 +51,7 @@ fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
 `Scalar` extends [`atlas::Real`](../api/atlas/trait.Real.html), which
 requires `Copy`, arithmetic with `Self` and `f64`, and the math functions;
 `Scalar` adds the operations that still need Mercury: calling a traced
-`Function`, table lookups, and dense `solve`, `det` and `eig`. Code that
+`Function` and table lookups. Code that
 needs only `Real` builds without CasADi and runs on the flight target, and
 Mercury still traces it, because `Sym` implements `Real`. Calling a math
 method on a concrete `Sym` (`x.sin()` outside generic code) needs `Real`
@@ -91,16 +92,23 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   algorithms (`norm`, `lu`, `try_inverse`, ...) compare values to pivot or
   branch, and a branch taken while tracing would be baked into the graph.
   They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
-  `inner`, written once over `Scalar`.
-- `linalg::solve`, `inv`, `det` and `pinv` are the exception to one
-  arithmetic path: `f64` factors with partial pivoting and returns `Error`
-  on a singular matrix; `Sym` emits CasADi's `solve`/`det` as one
-  operation, so no pivot is baked into the graph, and a singular input
-  evaluates to non-finite values. The lanes agree to rounding, not bit for
-  bit.
-- `linalg::eig_symmetric` traces branch-free closed forms for symmetric
-  matrices up to 3x3 and returns `Error` above that; `linalg::eig` (general
-  matrices) is native only and returns `Error` on `Sym`.
+  `inner`, written once over `Real` in Atlas.
+- `linalg::solve`, `inv`, `det`, `pinv` and `eig_symmetric` come from
+  Atlas and are the exception to one arithmetic path; the lanes agree to
+  rounding, not bit for bit. `?` turns a `LinalgError` into
+  `Error::Linalg`.
+  - `solve`, `inv` and `pinv`: `f64` pivots natively, allocation-free, and
+    returns `LinalgError::Singular` on a singular (for `pinv`,
+    rank-deficient) matrix. `Sym` emits CasADi's `solve` as one
+    operation, so no pivot is baked into the graph, and a singular input
+    evaluates to non-finite values.
+  - `det` returns a value on both lanes, never an error: exactly zero for
+    an exactly singular `f64` matrix, CasADi's `det` traced.
+  - `eig_symmetric`: Jacobi rotations on `f64`, branch-free closed forms
+    (`solvers/eigen.rs`) traced, up to 3x3 and `LinalgError::TooLarge`
+    above that. A singular symmetric matrix is not an error; it has a zero
+    eigenvalue.
+- `linalg::eig` (general matrices) takes only `f64`.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because

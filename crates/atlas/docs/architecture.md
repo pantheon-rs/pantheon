@@ -15,7 +15,7 @@ path (`atlas::quaternion`, `atlas::Real`), re-exported from `lib.rs`.
 | Folder | Contents |
 | --- | --- |
 | `scalar/` | `Real` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
-| `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`; rotation matrices and Euler angles; quaternions |
+| `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`; rotation matrices and Euler angles; quaternions |
 | `sampling/` | point spacings written into caller-provided slices |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
@@ -70,10 +70,20 @@ only `T: Real`.
 | `f64` | Atlas, through libm | simulation and flight |
 | `Sym` | Mercury | tracing into CasADi for derivatives, optimization and generated C |
 
+`solve`, `det` and `eig_symmetric` must pivot or iterate on values, which
+a trace cannot do, so `Real` carries a hidden hook for each: `f64`
+implements them in `geometry/dense.rs` (partial pivoting, Jacobi
+rotations) and `Sym` with CasADi's `solve` and `det` and closed forms. The
+public functions in `linalg` check known values first, so both lanes
+reject known non-finite elements and fully known non-symmetric matrices
+alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
+while a traced solve has no values to check and evaluates to infinities or
+NaN at a singular matrix.
+
 Mercury's `Scalar` extends `Real` with the operations that still need
-CasADi (calling a traced function, table lookups, dense solves). Code that
-needs only `Real` builds without CasADi, runs on the target, and Mercury
-still traces it.
+CasADi (calling a traced function, table lookups). Code that needs only
+`Real` builds without CasADi, runs on the target, and Mercury still traces
+it.
 
 Only `f64` is a numeric lane. Whether flight code runs in `f32` is an open
 question in #106; the `T op f64` bounds would need rethinking for it.
@@ -104,5 +114,5 @@ Each primitive has one generic implementation, tested two ways:
 
 From #106, tracked in
 [#109](https://github.com/pantheon-rs/pantheon/issues/109): table
-interpolation, a CasADi-free `subfunction` hook, fixed-size `solve`, `det`
-and `eig`, integer-nanosecond `Time` and the frame builder.
+interpolation, a CasADi-free `subfunction` hook, integer-nanosecond `Time`
+and the frame builder.
