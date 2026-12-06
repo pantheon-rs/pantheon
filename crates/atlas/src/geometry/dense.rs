@@ -10,26 +10,41 @@
 #![allow(clippy::many_single_char_names)]
 
 use crate::linalg::{LinalgError, SMatrix, SVector};
+use nalgebra::ArrayStorage;
 
 /// Whether every element is finite.
 fn finite<const R: usize, const C: usize>(a: &SMatrix<f64, R, C>) -> bool {
     a.iter().all(|x| x.is_finite())
 }
 
-/// The row in `from..N` with the largest `|a[(row, col)]|`, the first on a
-/// tie.
-fn pivot_row<const N: usize, const C: usize>(
-    a: &SMatrix<f64, N, C>,
-    col: usize,
-    from: usize,
-) -> usize {
-    let mut best = from;
-    for row in from + 1..N {
-        if a[(row, col)].abs() > a[(best, col)].abs() {
-            best = row;
+/// The rows of `a`, each an array, so elimination can borrow whole rows
+/// and walk them with iterators instead of bounds-checked indexing.
+fn rows<const R: usize, const C: usize>(a: &SMatrix<f64, R, C>) -> [[f64; C]; R] {
+    a.transpose().data.0
+}
+
+/// The matrix with these rows; the inverse of [`rows`].
+fn from_rows<const R: usize, const C: usize>(rows: [[f64; C]; R]) -> SMatrix<f64, R, C> {
+    SMatrix::<f64, C, R>::from_array_storage(ArrayStorage(rows)).transpose()
+}
+
+/// The row in `col..N` with the largest `|rows[row][col]|`, the first on a
+/// tie (so a NaN candidate never displaces the diagonal), and that
+/// magnitude.
+///
+/// The index is clamped below `N`, a no-op, and the function inlined, so
+/// the optimizer sees the caller's row swap is in range and drops its
+/// bounds check; without the clamp the `no-panic` check fails.
+#[inline]
+fn pivot_row<const N: usize, const C: usize>(rows: &[[f64; C]; N], col: usize) -> (usize, f64) {
+    let mut best = (col, rows[col][col].abs());
+    for (row, entries) in rows.iter().enumerate().skip(col + 1) {
+        let candidate = entries[col].abs();
+        if candidate > best.1 {
+            best = (row, candidate);
         }
     }
-    best
+    (best.0.min(N - 1), best.1)
 }
 
 /// The binary exponent `e` with `max|a| = f · 2^e`, `f` in `[0.5, 1)`;
@@ -64,16 +79,16 @@ pub(crate) fn solve<const N: usize, const M: usize>(
         return Err(LinalgError::NotFinite);
     }
     let ea = exponent(a);
-    let u = scaled(a, -ea);
+    let u = rows(&scaled(a, -ea));
     // (2^-ea A) X = 2^-ea B, the same system.
-    let x = eliminate(u, scaled(b, -ea))?;
+    let x = from_rows(eliminate(u, rows(&scaled(b, -ea)))?);
     if finite(&x) {
         return Ok(x);
     }
     // (2^-ea A) Y = 2^-eb B, so X = 2^(eb - ea) Y: no intermediate
     // overflows, at the cost of entries of B far below its largest.
     let eb = exponent(b);
-    let x = scaled(&eliminate(u, scaled(b, -eb))?, eb - ea);
+    let x = scaled(&from_rows(eliminate(u, rows(&scaled(b, -eb)))?), eb - ea);
     if finite(&x) {
         Ok(x)
     } else {
@@ -81,45 +96,54 @@ pub(crate) fn solve<const N: usize, const M: usize>(
     }
 }
 
-/// Solves `U Y = B` for `U` scaled so its largest element lies in
-/// `[0.5, 1)`, or reports it singular. The result may be non-finite.
+/// Solves `U Y = B`, both given by rows, for `U` scaled so its largest
+/// element lies in `[0.5, 1)`, or reports it singular. The result may be
+/// non-finite.
 fn eliminate<const N: usize, const M: usize>(
-    mut u: SMatrix<f64, N, N>,
-    mut y: SMatrix<f64, N, M>,
-) -> Result<SMatrix<f64, N, M>, LinalgError> {
-    let largest = u.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    mut u: [[f64; N]; N],
+    mut y: [[f64; M]; N],
+) -> Result<[[f64; M]; N], LinalgError> {
+    let largest = u.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
     #[allow(clippy::cast_precision_loss)] // Matrix orders are far below 2^52.
     let tiny = N as f64 * f64::EPSILON * largest;
 
     // Forward elimination: `u` becomes upper triangular and `y` follows.
     for col in 0..N {
-        let pivot = pivot_row(&u, col, col);
+        let (pivot, magnitude) = pivot_row(&u, col);
         // Written so that the zero matrix is singular too.
-        if u[(pivot, col)].abs() <= tiny {
+        if magnitude <= tiny {
             return Err(LinalgError::Singular);
         }
-        u.swap_rows(pivot, col);
-        y.swap_rows(pivot, col);
-        let p = u[(col, col)];
-        for row in col + 1..N {
-            let factor = u[(row, col)] / p;
-            for c in col + 1..N {
-                u[(row, c)] -= factor * u[(col, c)];
+        u.swap(pivot, col);
+        y.swap(pivot, col);
+        let (done, below) = u.split_at_mut(col + 1);
+        let (y_done, y_below) = y.split_at_mut(col + 1);
+        let (pivot_u, pivot_y) = (&done[col], &y_done[col]);
+        let p = pivot_u[col];
+        for (row, row_y) in below.iter_mut().zip(y_below) {
+            let factor = row[col] / p;
+            for (x, &q) in row.iter_mut().zip(pivot_u).skip(col + 1) {
+                *x -= factor * q;
             }
-            for k in 0..M {
-                y[(row, k)] -= factor * y[(col, k)];
+            for (x, &q) in row_y.iter_mut().zip(pivot_y) {
+                *x -= factor * q;
             }
         }
     }
 
-    // Back substitution.
+    // Back substitution, bottom row first: each row subtracts the rows
+    // already solved below it, in column order, then divides by its pivot.
     for row in (0..N).rev() {
-        for k in 0..M {
-            let mut s = y[(row, k)];
-            for c in row + 1..N {
-                s -= u[(row, c)] * y[(c, k)];
+        let (upper, solved) = y.split_at_mut(row + 1);
+        let row_y = &mut upper[row];
+        for (&coefficient, solved_y) in u[row].iter().skip(row + 1).zip(solved.iter()) {
+            for (x, &s) in row_y.iter_mut().zip(solved_y) {
+                *x -= coefficient * s;
             }
-            y[(row, k)] = s / u[(row, row)];
+        }
+        let p = u[row][row];
+        for x in row_y.iter_mut() {
+            *x /= p;
         }
     }
     Ok(y)
@@ -129,23 +153,25 @@ fn eliminate<const N: usize, const M: usize>(
 /// singularity threshold: exactly singular input gives `±0`, a NaN entry
 /// NaN, and the empty matrix 1.
 pub(crate) fn determinant<const N: usize>(m: &SMatrix<f64, N, N>) -> f64 {
-    let mut a = *m;
+    let mut a = rows(m);
     let mut det = 1.0;
     for k in 0..N {
-        let pivot = pivot_row(&a, k, k);
+        let (pivot, _) = pivot_row(&a, k);
         if pivot != k {
-            a.swap_rows(pivot, k);
+            a.swap(pivot, k);
             det = -det;
         }
-        let p = a[(k, k)];
+        let (done, below) = a.split_at_mut(k + 1);
+        let pivot_row = &done[k];
+        let p = pivot_row[k];
         det *= p;
         if p == 0.0 {
             return det;
         }
-        for i in k + 1..N {
-            let factor = a[(i, k)] / p;
-            for j in k + 1..N {
-                a[(i, j)] -= factor * a[(k, j)];
+        for row in below {
+            let factor = row[k] / p;
+            for (x, &q) in row.iter_mut().zip(pivot_row).skip(k + 1) {
+                *x -= factor * q;
             }
         }
     }

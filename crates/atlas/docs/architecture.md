@@ -27,8 +27,9 @@ with runnable Rust is not run as a doctest.
 `crate-layers` puts Atlas in the flight world with nothing below it, and
 fails if CasADi appears anywhere in its dependency tree. `flight-build`
 (`just flight`) builds every flight crate for `thumbv7em-none-eabihf`, a
-Cortex-M target with no `std` and no allocator. The rest holds by
-construction:
+Cortex-M target with no `std` and no allocator, and `no-panic`
+(`just no-panic`) shows that no panic path survives there. The rest holds
+by construction:
 
 - **`no_std`, no `alloc`.** Fixed sizes are const generics
   (`SMatrix<T, R, C>`, `select`'s arrays); variable sizes are slices the
@@ -38,10 +39,14 @@ construction:
 - **No explicit panics.** Failures are typed errors such as
   [`SpacingError`](../api/atlas/spacing/enum.SpacingError.html). Outside
   tests the crate denies `panic!`, `unwrap`, `expect`, `unreachable!`,
-  `todo!` and `unimplemented!`. Indexing into fixed-size nalgebra types is
-  bounded by their sizes and loop bounds; a link-time check that no panic
-  path survives is still to come
-  ([#110](https://github.com/pantheon-rs/pantheon/issues/110)).
+  `todo!` and `unimplemented!`.
+- **No implicit panics.** The `no-panic` check links
+  `nix/no-panic/main.rs`, which calls every public `f64` entry point at
+  the sizes flight code uses, for the bare-metal target with a panic
+  handler that does not exist. An index, slice or nalgebra assertion the
+  optimizer cannot prove in range fails the link. The kernels are written
+  so it can: rows are arrays walked with iterators, and the pivot index is
+  clamped below `N`.
 - **No `unsafe`.** The library forbids it.
 - **Same bits everywhere.** Every `f64` math function goes through
   [libm](https://crates.io/crates/libm), a pure-Rust port of musl's math
