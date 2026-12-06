@@ -125,10 +125,11 @@ fn libm_agrees_with_the_platform() {
         ("cosh", Real::cosh, f64::cosh),
         ("tanh", Real::tanh, f64::tanh),
         ("asinh", Real::asinh, f64::asinh),
+        // Offset from 1, where acosh is ill-conditioned and libraries differ.
         (
             "acosh",
-            |x| Real::acosh(x.abs() + 1.0),
-            |x| (x.abs() + 1.0).acosh(),
+            |x| Real::acosh(x.abs() + 1.5),
+            |x| (x.abs() + 1.5).acosh(),
         ),
         ("atanh", |x| Real::atanh(x / 4.0), |x| (x / 4.0).atanh()),
         ("exp", Real::exp, f64::exp),
