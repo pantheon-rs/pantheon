@@ -2,14 +2,14 @@
 
 #![allow(clippy::many_single_char_names)] // f, p, z, r, d as in the math.
 
-use mercury::{Alias, Block, Blt, Error, Function, Real, Scalar, Sparsity, nan_sparsity};
+use mercury::{Alias, Block, Blt, Error, Function, Real, Sparsity, nan_sparsity};
 
 fn pattern(rows: usize, cols: usize, entries: &[(usize, usize)]) -> Sparsity {
     Sparsity::from_triplets(rows, cols, entries).unwrap()
 }
 
 /// x1 = x0, x2 = p, sin(x0) + x2 = 2.
-fn alias_residual<T: Scalar>(x: &[T], p: T) -> Vec<T> {
+fn alias_residual<T: Real>(x: &[T], p: T) -> Vec<T> {
     vec![x[0] - x[1], x[2] - p, x[0].sin() + x[2] - 2.0]
 }
 
@@ -112,7 +112,7 @@ fn structural_analysis_eliminates_aliases_before_blt() {
 
 /// A chain with aliases and one nonlinear coupled pair:
 /// x0 = 2 - x3, x1 = -x0 + 1, x2³ + x3 = 4, x3 + x2 = p.
-fn chain<T: Scalar>(x: &[T], p: T) -> Vec<T> {
+fn chain<T: Real>(x: &[T], p: T) -> Vec<T> {
     vec![
         x[0] + x[3] - 2.0,
         x[1] + x[0] - 1.0,

@@ -3,7 +3,7 @@
 Mercury has calculus at three levels:
 
 - **Sampled data** in model code: differences, trapezoidal integrals,
-  gradients and finite-difference stencils over slices of any `Scalar`, so a
+  gradients and finite-difference stencils over slices of any `Real`, so a
   traced trajectory can be integrated and differentiated like a native one.
 - **Spectral setup**: orthogonal polynomials, Gauss and Lobatto rules and
   spectral matrices, the `f64` constants that pseudospectral

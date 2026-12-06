@@ -10,14 +10,14 @@ pub use atlas::logic::{
 };
 
 use crate::error::expect_len;
-use crate::{Error, Result, Scalar};
+use crate::{Error, Real, Result};
 
 /// Smallest element, skipping NaN like [`Real::min`](atlas::Real::min);
 /// NaN only if every element is NaN.
 ///
 /// # Errors
 /// [`Error::Invalid`] for an empty slice, which has no minimum.
-pub fn minimum<T: Scalar>(values: &[T]) -> Result<T> {
+pub fn minimum<T: Real>(values: &[T]) -> Result<T> {
     reduce(values, "minimum", T::min)
 }
 
@@ -26,11 +26,11 @@ pub fn minimum<T: Scalar>(values: &[T]) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] for an empty slice, which has no maximum.
-pub fn maximum<T: Scalar>(values: &[T]) -> Result<T> {
+pub fn maximum<T: Real>(values: &[T]) -> Result<T> {
     reduce(values, "maximum", T::max)
 }
 
-fn reduce<T: Scalar>(values: &[T], what: &str, f: impl Fn(T, T) -> T) -> Result<T> {
+fn reduce<T: Real>(values: &[T], what: &str, f: impl Fn(T, T) -> T) -> Result<T> {
     let (&first, rest) = values
         .split_first()
         .ok_or_else(|| Error::Invalid(format!("{what} of an empty slice")))?;
@@ -42,7 +42,7 @@ fn reduce<T: Scalar>(values: &[T], what: &str, f: impl Fn(T, T) -> T) -> Result<
 ///
 /// # Errors
 /// [`Error::Shape`] if the three slices differ in length.
-pub fn if_else_each<T: Scalar>(conditions: &[T], if_true: &[T], if_false: &[T]) -> Result<Vec<T>> {
+pub fn if_else_each<T: Real>(conditions: &[T], if_true: &[T], if_false: &[T]) -> Result<Vec<T>> {
     let n = conditions.len();
     expect_len(|| "if_else_each: if_true".to_owned(), n, if_true.len())?;
     expect_len(|| "if_else_each: if_false".to_owned(), n, if_false.len())?;
@@ -57,9 +57,9 @@ pub fn if_else_each<T: Scalar>(conditions: &[T], if_true: &[T], if_false: &[T]) 
 /// condition, or `default` if none is. Every value is computed.
 ///
 /// ```
-/// use mercury::{Scalar, lt, select};
+/// use mercury::{Real, lt, select};
 ///
-/// fn drag_coefficient<T: Scalar>(mach: T) -> mercury::Result<T> {
+/// fn drag_coefficient<T: Real>(mach: T) -> mercury::Result<T> {
 ///     select(
 ///         &[lt(mach, T::from(0.8)), lt(mach, T::from(1.2))],
 ///         &[T::from(0.025), T::from(0.05)],
@@ -72,7 +72,7 @@ pub fn if_else_each<T: Scalar>(conditions: &[T], if_true: &[T], if_false: &[T]) 
 ///
 /// # Errors
 /// [`Error::Shape`] if `conditions` and `values` differ in length.
-pub fn select<T: Scalar>(conditions: &[T], values: &[T], default: T) -> Result<T> {
+pub fn select<T: Real>(conditions: &[T], values: &[T], default: T) -> Result<T> {
     expect_len(
         || "select: values for conditions".to_owned(),
         conditions.len(),

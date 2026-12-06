@@ -1,7 +1,7 @@
 # Tracing and `Function`
 
 Everything in Mercury starts from one idea: model code is a Rust function
-generic over [`Scalar`](../../api/mercury/trait.Scalar.html). Instantiated
+generic over [`Real`](../../api/mercury/trait.Real.html). Instantiated
 with `f64` it is ordinary, allocation-free arithmetic. Instantiated with
 [`Sym`](../../api/mercury/struct.Sym.html) inside
 [`Function::trace`](../../api/mercury/struct.Function.html#method.trace), the
@@ -9,20 +9,20 @@ same source records a CasADi SX graph that can be differentiated, compiled to
 C, saved, and handed to solvers.
 
 This page covers the tracing workflow end to end. The contract itself (what a
-`Scalar` must provide, why values cannot drive an `if`) is in the
+`Real` must provide, why values cannot drive an `if`) is in the
 [architecture notes](../architecture.md#the-write-once-contract).
 
 ## Writing a model
 
-Write models as free functions with a `T: Scalar` parameter. Use ordinary
+Write models as free functions with a `T: Real` parameter. Use ordinary
 Rust for structure (loops, sizes, configuration) and Mercury's
 [logic functions](branching.md) for anything that depends on a value.
 
 ```rust
-use mercury::Scalar;
+use mercury::Real;
 
 /// Dynamic pressure [Pa] and drag [N].
-fn aero<T: Scalar>(v: T, rho: T, cd_a: T) -> (T, T) {
+fn aero<T: Real>(v: T, rho: T, cd_a: T) -> (T, T) {
     let q = rho * v * v * 0.5;
     (q, q * cd_a)
 }
@@ -34,7 +34,7 @@ assert!((d - 459.375).abs() < 1e-12);
 
 `f64` literals combine with `T` directly (`v * 0.5`, `x + 1.0`), and every
 math function (`sin`, `exp`, `powi`, `atan2`, `hypot`, ...) is a method on
-`Scalar`, so the code reads like plain numeric Rust.
+`Real`, so the code reads like plain numeric Rust.
 
 ## Tracing it
 
@@ -44,9 +44,9 @@ closure that receives one `Vec<Sym>` per input and returns one `Vec<Sym>` per
 output. Inside the closure, call the generic model:
 
 ```rust
-use mercury::{Function, Scalar};
+use mercury::{Function, Real};
 
-fn aero<T: Scalar>(v: T, rho: T, cd_a: T) -> (T, T) {
+fn aero<T: Real>(v: T, rho: T, cd_a: T) -> (T, T) {
     let q = rho * v * v * 0.5;
     (q, q * cd_a)
 }
@@ -82,8 +82,8 @@ differentiated again or saved. Indices are `(output, input)`.
 | Method | Gives | Notes |
 | --- | --- | --- |
 | [`jacobian`](../../api/mercury/struct.Function.html#method.jacobian) | `∂y/∂x` | Mode picked by CasADi; force one with [`jacobian_with`](../../api/mercury/struct.Function.html#method.jacobian_with) and [`AdMode`](../../api/mercury/enum.AdMode.html) |
-| [`gradient`](../../api/mercury/struct.Function.html#method.gradient) | `∇y` | Scalar output |
-| [`hessian`](../../api/mercury/struct.Function.html#method.hessian) | `∇²y` | Scalar output |
+| [`gradient`](../../api/mercury/struct.Function.html#method.gradient) | `∇y` | Real output |
+| [`hessian`](../../api/mercury/struct.Function.html#method.hessian) | `∇²y` | Real output |
 | [`jvp`](../../api/mercury/struct.Function.html#method.jvp) | `J v` | Forward mode, no Jacobian formed; adds a seed input |
 | [`vjp`](../../api/mercury/struct.Function.html#method.vjp) | `Jᵀ w` | Reverse mode, no Jacobian formed; adds a seed input |
 | [`hessian_vector_product`](../../api/mercury/struct.Function.html#method.hessian_vector_product) | `∇²y v` | Forward over reverse |

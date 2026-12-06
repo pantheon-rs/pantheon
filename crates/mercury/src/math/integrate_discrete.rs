@@ -6,7 +6,7 @@
 #![allow(clippy::suspicious_operation_groupings, clippy::many_single_char_names)]
 
 use crate::calculus::{Grid, Order, gradient};
-use crate::{Error, Result, Scalar};
+use crate::{Error, Real, Result};
 
 /// Reconstruction used by [`integrate_discrete_intervals`] on each interval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,21 +70,21 @@ fn check<T>(what: &str, f: &[T], min: usize) -> Result<()> {
 }
 
 /// Mean of the parabola through samples `i..i+3` over `[x[i], x[i+1]]`.
-fn forward_simpson<T: Scalar>(f: &[T], x: &[T], i: usize) -> T {
+fn forward_simpson<T: Real>(f: &[T], x: &[T], i: usize) -> T {
     let (f1, f2, f3) = (f[i], f[i + 1], f[i + 2]);
     let q = (x[i + 2] - x[i + 1]) / (x[i + 1] - x[i]) + 1.0;
     (f1 - f3 + q * q * (f1 + f2) * 3.0 - q * (f1 * 2.0 + f2) * 2.0) / (q * (q - 1.0) * 6.0)
 }
 
 /// Mean of the parabola through samples `i..i+3` over `[x[i+1], x[i+2]]`.
-fn backward_simpson<T: Scalar>(f: &[T], x: &[T], i: usize) -> T {
+fn backward_simpson<T: Real>(f: &[T], x: &[T], i: usize) -> T {
     let (f1, f2, f3) = (f[i], f[i + 1], f[i + 2]);
     let q = -(x[i + 1] - x[i]) / (x[i + 2] - x[i + 1]);
     (f2 - f1 + q * q * (f2 + f3) * 3.0 - q * (f2 * 2.0 + f3) * 2.0) / (q * (q - 1.0) * 6.0)
 }
 
 /// Mean of the cubic through samples `i..i+4` over `[x[i+1], x[i+2]]`.
-fn cubic<T: Scalar>(f: &[T], x: &[T], i: usize) -> T {
+fn cubic<T: Real>(f: &[T], x: &[T], i: usize) -> T {
     let (f1, f2, f3, f4) = (f[i], f[i + 1], f[i + 2], f[i + 3]);
     let h = x[i + 2] - x[i + 1];
     let q1 = -(x[i + 1] - x[i]) / h;
@@ -113,7 +113,7 @@ fn cubic<T: Scalar>(f: &[T], x: &[T], i: usize) -> T {
 /// [`Error::Shape`] if a point grid's length differs from `f`'s;
 /// [`Error::Invalid`] for fewer samples than the method needs: 2 for Euler
 /// and trapezoidal, 3 for the Simpson rules, 4 for cubic.
-pub fn integrate_discrete_intervals<T: Scalar>(
+pub fn integrate_discrete_intervals<T: Real>(
     f: &[T],
     grid: Grid<'_, T>,
     multiply_by_dx: bool,
@@ -178,7 +178,7 @@ pub fn integrate_discrete_intervals<T: Scalar>(
 /// # Errors
 /// [`Error::Shape`] if a point grid's length differs from `f`'s;
 /// [`Error::Invalid`] for fewer than 3 samples.
-pub fn integrate_discrete_squared_curvature<T: Scalar>(
+pub fn integrate_discrete_squared_curvature<T: Real>(
     f: &[T],
     grid: Grid<'_, T>,
     method: CurvatureMethod,

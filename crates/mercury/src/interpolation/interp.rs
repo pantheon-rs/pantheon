@@ -1,4 +1,4 @@
-//! Gridded N-D interpolation over [`Scalar`]: one table, the same answer
+//! Gridded N-D interpolation over [`Real`]: one table, the same answer
 //! natively and traced.
 //!
 //! An [`Interpolator`] is built once from strictly increasing grids and a
@@ -36,7 +36,7 @@
 use crate::dense::Lu;
 use crate::error::expect_len;
 use crate::scalar::{Lane, recast, recast_all};
-use crate::{Error, Result, Scalar, and, ge, gt, if_else, le, lt, or};
+use crate::{Error, Real, Result, and, ge, gt, if_else, le, lt, or};
 
 /// How values between grid points are computed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,7 +238,7 @@ impl Interpolator {
     /// # Errors
     /// [`Error::Shape`] if `x.len() != self.dims()`; [`Error::Invalid`] for
     /// a `T` other than `f64` and [`Sym`](crate::Sym).
-    pub fn eval<T: Scalar>(&self, x: &[T]) -> Result<T> {
+    pub fn eval<T: Real>(&self, x: &[T]) -> Result<T> {
         expect_len(|| "Interpolator query".to_owned(), self.dims(), x.len())?;
         Ok(match Lane::of::<T>("Interpolator::eval")? {
             Lane::Native => recast(self.eval_native(&recast_all(x))),
@@ -286,7 +286,7 @@ impl Interpolator {
     /// with `f64`, as [`new`](Self::new) for non-finite values;
     /// [`Error::Invalid`] for a `T` other than `f64` and
     /// [`Sym`](crate::Sym).
-    pub fn eval_with_values<T: Scalar>(&self, values: &[T], x: &[T]) -> Result<T> {
+    pub fn eval_with_values<T: Real>(&self, values: &[T], x: &[T]) -> Result<T> {
         expect_len(
             || "Interpolator values".to_owned(),
             self.values.len(),
@@ -361,9 +361,9 @@ impl Interpolator {
         self.finish(x, block[0])
     }
 
-    /// The traced lane, written over [`Scalar`] without value branches; with
+    /// The traced lane, written over [`Real`] without value branches; with
     /// `f64` it is a slow reference for the native lane.
-    pub(crate) fn eval_dense<T: Scalar>(&self, x: &[T]) -> T {
+    pub(crate) fn eval_dense<T: Real>(&self, x: &[T]) -> T {
         let table: Vec<T> = self.table().iter().map(|&v| T::from(v)).collect();
         let value = self.contract(table, x, |_, w| Ok(w));
         self.finish(x, value.unwrap_or_else(|_| T::from(f64::NAN)))
@@ -371,7 +371,7 @@ impl Interpolator {
 
     /// The weights of dimension `d` on its grid points (or B-spline
     /// coefficients) at the query `q`.
-    fn weights<T: Scalar>(&self, d: usize, q: T) -> Vec<T> {
+    fn weights<T: Real>(&self, d: usize, q: T) -> Vec<T> {
         let grid = &self.grids[d];
         match self.method {
             Method::Linear => linear_weights(grid, q),
@@ -383,7 +383,7 @@ impl Interpolator {
 
     /// Contracts `table` dimension by dimension with each dimension's
     /// weights, after `adjust` maps them.
-    fn contract<T: Scalar>(
+    fn contract<T: Real>(
         &self,
         mut table: Vec<T>,
         x: &[T],
@@ -422,7 +422,7 @@ impl Interpolator {
     /// weights on the values themselves. For [`Method::BSpline`] those are
     /// the basis weights mapped through the inverse collocation matrix,
     /// since the coefficients are linear in the values.
-    pub(crate) fn eval_dense_with<T: Scalar>(&self, values: &[T], x: &[T]) -> Result<T> {
+    pub(crate) fn eval_dense_with<T: Real>(&self, values: &[T], x: &[T]) -> Result<T> {
         let value = self.contract(values.to_vec(), x, |d, w| {
             if self.method != Method::BSpline {
                 return Ok(w);
@@ -450,7 +450,7 @@ impl Interpolator {
 
     /// The coordinate the interpolation uses: clamped unless extrapolating
     /// linearly. Clamping by comparison keeps NaN as NaN.
-    fn query<T: Scalar>(&self, grid: &[f64], x: T) -> T {
+    fn query<T: Real>(&self, grid: &[f64], x: T) -> T {
         if self.extrapolation == Extrapolation::Linear {
             return x;
         }
@@ -460,7 +460,7 @@ impl Interpolator {
 
     /// NaN for undefined queries, then output bounds, then the fill value
     /// outside the grid.
-    fn finish<T: Scalar>(&self, x: &[T], mut value: T) -> T {
+    fn finish<T: Real>(&self, x: &[T], mut value: T) -> T {
         // A NaN coordinate, or an infinite one when extrapolating linearly,
         // has no defined value. Deciding it explicitly keeps the lanes
         // equal: otherwise `inf · 0` is NaN natively but folded away when a
@@ -510,7 +510,7 @@ fn nearest(grid: &[f64], q: f64) -> usize {
 /// Weights on every grid point for linear interpolation at `q`: `1 - t` and
 /// `t` on the cell's ends, zero elsewhere. Cell `j` is selected by
 /// `step_j - step_{j+1}`, where `step_k = (q >= g_k)` for interior points.
-fn linear_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+fn linear_weights<T: Real>(grid: &[f64], q: T) -> Vec<T> {
     let n = grid.len();
     let zero = T::from(0.0);
     let one = T::from(1.0);
@@ -549,7 +549,7 @@ fn catmull_rom_slope(grid: &[f64], i: usize) -> [(usize, f64); 2] {
 
 /// The Hermite contributions `(point, weight)` of cell `j` at `q`, in a
 /// fixed order both lanes accumulate in.
-fn hermite_terms<T: Scalar>(grid: &[f64], j: usize, q: T) -> Vec<(usize, T)> {
+fn hermite_terms<T: Real>(grid: &[f64], j: usize, q: T) -> Vec<(usize, T)> {
     let h = grid[j + 1] - grid[j];
     let t = (q - grid[j]) / h;
     let (t2, one) = (t * t, T::from(1.0));
@@ -570,7 +570,7 @@ fn hermite_terms<T: Scalar>(grid: &[f64], j: usize, q: T) -> Vec<(usize, T)> {
 
 /// Hermite weights on every grid point: each cell's terms, kept only in
 /// the cell holding `q` (selected as in [`linear_weights`]).
-fn hermite_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+fn hermite_weights<T: Real>(grid: &[f64], q: T) -> Vec<T> {
     let n = grid.len();
     let zero = T::from(0.0);
     let one = T::from(1.0);
@@ -593,7 +593,7 @@ fn hermite_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
 
 /// One-hot weights on the nearest grid point, by the same midpoint rule as
 /// [`nearest`].
-fn nearest_weights<T: Scalar>(grid: &[f64], q: T) -> Vec<T> {
+fn nearest_weights<T: Real>(grid: &[f64], q: T) -> Vec<T> {
     let n = grid.len();
     let at_or_above: Vec<T> = (0..=n)
         .map(|k| match k {
@@ -620,7 +620,7 @@ fn not_a_knot(grid: &[f64]) -> Vec<f64> {
 /// Every cubic B-spline basis function on `knots` at `q`, by the Cox-de
 /// Boor recursion from interval indicators, without value branches. The
 /// last interval is closed so the right end of the grid is covered.
-fn bspline_weights<T: Scalar>(knots: &[f64], q: T) -> Vec<T> {
+fn bspline_weights<T: Real>(knots: &[f64], q: T) -> Vec<T> {
     let zero = T::from(0.0);
     let m = knots.len();
     // The last nonempty interval, [t_{n-1}, t_n] for n = m - 4 functions.
@@ -705,7 +705,7 @@ fn fit_bspline(grids: &[Vec<f64>], knots: &[Vec<f64>], values: &[f64]) -> Result
 /// As [`Interpolator::new`] and [`Interpolator::with_extrapolation`];
 /// [`Error::Shape`] if a point has the wrong number of coordinates. Nothing
 /// is returned for any point if one fails.
-pub fn interpn<T: Scalar>(
+pub fn interpn<T: Real>(
     grids: Vec<Vec<f64>>,
     values: Vec<f64>,
     points: &[&[T]],

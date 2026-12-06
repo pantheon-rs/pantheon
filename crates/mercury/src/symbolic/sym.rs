@@ -262,7 +262,7 @@ macro_rules! sym_assign {
 
 sym_assign!(AddAssign add_assign +, SubAssign sub_assign -, MulAssign mul_assign *, DivAssign div_assign /);
 
-/// Exists only because nalgebra's `Scalar` bound requires `PartialEq`;
+/// Exists only because nalgebra's `Real` bound requires `PartialEq`;
 /// calling it panics.
 ///
 /// A `bool` cannot depend on a value that is unknown while tracing, so

@@ -6,7 +6,7 @@ use mercury::testing::{
     Failure, Model, Options, assert_differentiable, assert_dual_mode, verify_differentiable,
     verify_dual_mode,
 };
-use mercury::{Error, Scalar, eq, if_else, model};
+use mercury::{Error, Real, eq, if_else, model};
 
 fn opts() -> Options {
     Options::default()
@@ -18,7 +18,7 @@ fn opts() -> Options {
 struct WrongDerivative;
 
 impl Model for WrongDerivative {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         let x = x[0];
         vec![if_else(eq(x, T::from(1.0)), x * x, (x - 1.0) * 3.0 + 1.0)]
     }
@@ -32,7 +32,7 @@ struct LaneSkew {
 }
 
 impl Model for LaneSkew {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         let native = std::any::type_name::<T>() == "f64";
         let mut y = vec![x[0] * 2.0, x[0].sin()];
         if native {
@@ -176,7 +176,7 @@ fn reports_errors_for_vector_models() {
 
 // Metis `ArithmeticDiffTests`, for the operations Mercury has. log2, exp2,
 // cbrt, square, expm1, log1p, fmod, round, trunc and copysign arrive with
-// the remaining Scalar primitives.
+// the remaining Real primitives.
 
 #[track_caller]
 fn differentiable(m: &impl Model, points: &[&[f64]]) {

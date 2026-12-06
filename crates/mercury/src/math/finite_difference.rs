@@ -4,7 +4,7 @@
 use crate::calculus::Grid;
 use crate::error::expect_len;
 use crate::scalar::count;
-use crate::{Error, Result, Scalar};
+use crate::{Error, Real, Result};
 
 fn check_samples<T>(what: &str, f: &[T], x: &[T], min: usize) -> Result<()> {
     expect_len(|| format!("{what}: grid length"), f.len(), x.len())?;
@@ -23,7 +23,7 @@ fn check_samples<T>(what: &str, f: &[T], x: &[T], min: usize) -> Result<()> {
 /// # Errors
 /// [`Error::Shape`] if `f` and `x` differ in length; [`Error::Invalid`] for
 /// fewer than 2 points.
-pub fn forward_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
+pub fn forward_difference<T: Real>(f: &[T], x: &[T]) -> Result<Vec<T>> {
     check_samples("forward_difference", f, x, 2)?;
     Ok((0..f.len() - 1)
         .map(|i| (f[i + 1] - f[i]) / (x[i + 1] - x[i]))
@@ -36,7 +36,7 @@ pub fn forward_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
 ///
 /// # Errors
 /// As [`forward_difference`].
-pub fn backward_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
+pub fn backward_difference<T: Real>(f: &[T], x: &[T]) -> Result<Vec<T>> {
     check_samples("backward_difference", f, x, 2)?;
     forward_difference(f, x)
 }
@@ -47,7 +47,7 @@ pub fn backward_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
 /// # Errors
 /// [`Error::Shape`] if `f` and `x` differ in length; [`Error::Invalid`] for
 /// fewer than 3 points.
-pub fn central_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
+pub fn central_difference<T: Real>(f: &[T], x: &[T]) -> Result<Vec<T>> {
     check_samples("central_difference", f, x, 3)?;
     Ok((0..f.len() - 2)
         .map(|i| (f[i + 2] - f[i]) / (x[i + 2] - x[i]))
@@ -61,7 +61,7 @@ pub fn central_difference<T: Scalar>(f: &[T], x: &[T]) -> Result<Vec<T>> {
 /// # Errors
 /// [`Error::Invalid`] if the stencil has at most `derivative` points, or two
 /// stencil points known while tracing coincide.
-pub fn finite_difference_coefficients<T: Scalar>(
+pub fn finite_difference_coefficients<T: Real>(
     stencil: &[T],
     x0: T,
     derivative: usize,
@@ -88,7 +88,7 @@ pub fn finite_difference_coefficients<T: Scalar>(
 
 /// Fornberg's recurrence. `c[k][j]` holds the weight of point `j` for the
 /// `k`-th derivative using the points seen so far; distinct points assumed.
-pub(crate) fn fornberg<T: Scalar>(x: &[T], x0: T, m: usize) -> Vec<T> {
+pub(crate) fn fornberg<T: Real>(x: &[T], x0: T, m: usize) -> Vec<T> {
     let zero = T::from(0.0);
     let mut c = vec![vec![zero; x.len()]; m + 1];
     c[0][0] = T::from(1.0);
@@ -136,7 +136,7 @@ pub enum IntegrationMethod {
 /// # Errors
 /// [`Error::Shape`] if `x`, `xdot` and a point grid differ in length;
 /// [`Error::Invalid`] for fewer than 2 points.
-pub fn integration_defects<T: Scalar>(
+pub fn integration_defects<T: Real>(
     x: &[T],
     xdot: &[T],
     grid: Grid<'_, T>,

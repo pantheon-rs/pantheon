@@ -3,14 +3,14 @@
 //! generation and optimization.
 //!
 //! This is the Rust counterpart of Metis. Model code is generic over
-//! [`Scalar`]; `f64` never touches CasADi, while [`Sym`] records CasADi SX
+//! [`Real`]; `f64` never touches CasADi, while [`Sym`] records CasADi SX
 //! nodes inside [`Function::trace`]. A [`Function`] evaluates through
 //! CasADi's virtual machine or, after [`Function::compile`], as native code.
 //!
 //! ```
-//! use mercury::{Function, Scalar};
+//! use mercury::{Function, Real};
 //!
-//! fn drop_height<T: Scalar>(h0: T, t: T) -> T {
+//! fn drop_height<T: Real>(h0: T, t: T) -> T {
 //!     h0 - t * t * (9.806_65 / 2.0)
 //! }
 //!
@@ -72,7 +72,6 @@ pub use logic::{
 pub use matrix::Matrix;
 pub use ode::{OdeOptions, OdeSolver};
 pub use opti::{Opti, Solution};
-pub use scalar::Scalar;
 pub use sensitivity::{
     CheckpointInterpolation, Checkpointing, SensitivityRecommendation, SensitivityRegime,
     SensitivitySwitchOptions, select_sensitivity_regime,

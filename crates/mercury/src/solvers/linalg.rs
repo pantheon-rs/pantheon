@@ -1,8 +1,8 @@
 //! Small fixed-size vectors and matrices for model code: 3-vectors, rotation
-//! matrices and small dense systems, written once over [`Scalar`].
+//! matrices and small dense systems, written once over [`Real`].
 //!
 //! Mercury uses nalgebra's statically sized types ([`SMatrix`],
-//! [`Vector3`], [`Matrix3`], ...) with `T: Scalar`. They live on the stack,
+//! [`Vector3`], [`Matrix3`], ...) with `T: Real`. They live on the stack,
 //! so the `f64` lane never allocates, and every operation nalgebra builds
 //! from arithmetic works on both lanes: `+`, `-`, scalar and matrix `*`,
 //! [`transpose`](SMatrix::transpose), [`dot`](SMatrix::dot),
@@ -10,11 +10,11 @@
 //! [`map`](SMatrix::map) and outer products `a * b.transpose()`.
 //!
 //! ```
-//! use mercury::Scalar;
+//! use mercury::Real;
 //! use mercury::linalg::{Matrix3, Vector3, norm};
 //!
 //! /// Velocity of a body point in the world frame: R (v + ω × r).
-//! fn point_velocity<T: Scalar>(
+//! fn point_velocity<T: Real>(
 //!     rotation: &Matrix3<T>,
 //!     v: &Vector3<T>,
 //!     omega: &Vector3<T>,
@@ -32,11 +32,11 @@
 //! decompositions behind its `RealField`/`ComplexField` traits, which need
 //! value comparisons to pivot or branch. `Sym` does not implement them, by
 //! design: a pivot chosen while tracing would be baked into the graph and be
-//! silently wrong at other inputs. So these do not compile for `T: Scalar`:
+//! silently wrong at other inputs. So these do not compile for `T: Real`:
 //!
 //! ```compile_fail
-//! # use mercury::{Scalar, linalg::Vector3};
-//! fn length<T: Scalar>(v: &Vector3<T>) -> T {
+//! # use mercury::{Real, linalg::Vector3};
+//! fn length<T: Real>(v: &Vector3<T>) -> T {
 //!     v.norm()
 //! }
 //! ```
@@ -70,14 +70,14 @@ pub use atlas::linalg::{
 
 pub use crate::eigen::eig;
 
-use crate::{Error, Matrix, Result, Scalar};
+use crate::{Error, Matrix, Real, Result};
 
 /// An `R × C` matrix from column-major `data`, such as one input or output
 /// of a [`Function`](crate::Function).
 ///
 /// # Errors
 /// [`Error::Shape`] if `data.len() != R * C`.
-pub fn from_column_major<T: Scalar, const R: usize, const C: usize>(
+pub fn from_column_major<T: Real, const R: usize, const C: usize>(
     data: &[T],
 ) -> Result<SMatrix<T, R, C>> {
     if data.len() != R * C {
@@ -145,7 +145,7 @@ pub enum NormType {
 /// # Errors
 /// [`Error::Invalid`] for [`NormType::L2`] of a matrix with more than one
 /// row and more than one column.
-pub fn norm_with<T: Scalar, const R: usize, const C: usize>(
+pub fn norm_with<T: Real, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
     kind: NormType,
 ) -> Result<T> {

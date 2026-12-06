@@ -8,7 +8,7 @@ use mercury::transcription::{
     CollocationOptions, CollocationScheme, DirectCollocation, FinalTime, MultipleShooting,
     ShootingOptions,
 };
-use mercury::{Error, OdeOptions, OdeSolver, Real, Scalar, Sym};
+use mercury::{Error, OdeOptions, OdeSolver, Real, Sym};
 
 use crate::brachistochrone;
 
@@ -19,7 +19,7 @@ fn assert_near(actual: f64, expected: f64, tol: f64) {
     );
 }
 
-fn double_integrator<T: Scalar>(x: &[T], u: &[T], _t: T) -> Vec<T> {
+fn double_integrator<T: Real>(x: &[T], u: &[T], _t: T) -> Vec<T> {
     vec![x[1], u[0]]
 }
 

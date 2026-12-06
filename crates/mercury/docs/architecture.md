@@ -16,7 +16,7 @@ public path (`mercury::interp`, `mercury::Function`), re-exported from
 
 | Folder | Contents |
 | --- | --- |
-| `symbolic/` | `Scalar`, `Sym`, `Function`, compiled functions, graph inspection, sparsity, diagnostics, structural transforms, the CasADi lock |
+| `symbolic/` | `Real`, `Sym`, `Function`, compiled functions, graph inspection, sparsity, diagnostics, structural transforms, the CasADi lock |
 | `math/` | calculus, finite differences, discrete integrals, spacing, logic, smooth surrogates, spectral operators, quadrature rules, polynomial chaos |
 | `solvers/` | fixed-size linear algebra, dense LU, sparse linear solves, eigen-decomposition, root finding, implicit functions |
 | `interpolation/` | gridded tables and their CSV form, scattered RBF interpolation |
@@ -36,11 +36,11 @@ that need a process of their own (`compile_build_dir`, `compile_failure`,
 
 ## The write-once contract
 
-Models are generic functions over [`Scalar`](../api/mercury/trait.Scalar.html):
+Models are generic functions over [`Real`](../api/mercury/trait.Real.html):
 
 ```rust
-# use mercury::Scalar;
-fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
+# use mercury::Real;
+fn drag<T: Real>(v: T, rho: T, cd_a: T) -> T {
     v * v.abs() * rho * cd_a * 0.5
 }
 ```
@@ -48,9 +48,9 @@ fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
 - **`f64`** runs the code natively and never touches CasADi.
 - **`Sym`** records each operation as a CasADi SX node.
 
-`Scalar` is [`atlas::Real`](../api/atlas/trait.Real.html) under Mercury's
-name: `Copy`, arithmetic with `Self` and `f64`, the math functions, and
-hooks for dense solves. Code written against it builds without CasADi and
+`Real` is [`atlas::Real`](../api/atlas/trait.Real.html), re-exported:
+`Copy`, arithmetic with `Self` and `f64`, the math functions, and hooks
+for dense solves. Code written against it builds without CasADi and
 runs on the flight target, and Mercury still traces it, because `Sym`
 implements `Real`. The Mercury operations that need CasADi on one lane,
 `Function::call` and `Interpolator` lookups, dispatch on the concrete type
@@ -84,7 +84,7 @@ every operation, including NaN, ±0 and ±∞.
 ## Fixed-size vectors and matrices (`solvers/linalg.rs`)
 
 Model code uses nalgebra's statically sized types (`Vector3<T>`,
-`Matrix3<T>`, `SMatrix<T, R, C>`) with `T: Scalar`. `Scalar` implies
+`Matrix3<T>`, `SMatrix<T, R, C>`) with `T: Real`. `Real` implies
 nalgebra's arithmetic bounds, so everything nalgebra builds from arithmetic
 works on both lanes, and runs the same operations in the same order: `f64`
 and traced results agree bit for bit. The `f64` lane stays on the stack;
@@ -93,7 +93,7 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
 - `Sym` never implements nalgebra's `RealField` or `ComplexField`. Their
   algorithms (`norm`, `lu`, `try_inverse`, ...) compare values to pivot or
   branch, and a branch taken while tracing would be baked into the graph.
-  They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
+  They do not compile for `T: Real`; use `linalg::norm`, `normalize` and
   `inner`, written once over `Real` in Atlas.
 - `linalg::solve`, `inv`, `det`, `pinv` and `eig_symmetric` come from
   Atlas and are the exception to one arithmetic path; the lanes agree to
@@ -111,7 +111,7 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
     above that. A singular symmetric matrix is not an error; it has a zero
     eigenvalue.
 - `linalg::eig` (general matrices) takes only `f64`.
-- nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
+- nalgebra's `Real` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with
   `eq`/`ne` and branches with `if_else`. A lint cannot enforce this, because
   generic code writes `T == T` without knowing `T`; the panic fires on the
@@ -243,7 +243,7 @@ after checking every length against the function's signature.
 ## Optimization (`optimization/opti.rs`)
 
 `Opti` is SX end to end. Its variables and parameters are `Sym`s in its own
-frame, so objectives and constraints are ordinary generic `Scalar` code, and
+frame, so objectives and constraints are ordinary generic `Real` code, and
 `Function::call` composes into them. Variables are returned already
 multiplied by their scale; the solver sees `x / scale`, constraints and
 objectives divided by their scales, and simple variable bounds as
@@ -261,7 +261,7 @@ solver's statistics; no solution values are returned.
 Optimal-control transcriptions (`optimization/transcription.rs`) are bookkeeping on top
 of an `Opti`: a `Transcription` holds the node grid and the state and control
 `Sym`s it created in that problem, and each method adds its dynamics as
-ordinary constraints built from generic `Scalar` model code. They take the
+ordinary constraints built from generic `Real` model code. They take the
 `Opti` by `&mut` per call rather than holding it. A method builds every
 defect before adding any, so a failed call leaves the problem unchanged. Multiple
 shooting is the exception to inline model code: it traces the dynamics once

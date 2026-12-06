@@ -150,7 +150,7 @@ impl Pseudospectral {
     }
 
     /// Constrains the states to follow `xdot = dynamics(x, u, t)`, model
-    /// code written once over [`Scalar`](crate::Scalar). Every defect is
+    /// code written once over [`Real`](crate::Real). Every defect is
     /// built before any is added, so a failure adds nothing.
     ///
     /// # Errors

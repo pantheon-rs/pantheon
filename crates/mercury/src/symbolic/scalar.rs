@@ -1,25 +1,15 @@
-//! The write-once contract: model code generic over [`Scalar`] runs as plain
-//! `f64` arithmetic for simulation and traces into a CasADi graph when
-//! instantiated with [`Sym`].
+//! The two lanes of the write-once contract: model code generic over
+//! [`Real`] runs as plain `f64` arithmetic for simulation and traces into
+//! a CasADi graph when instantiated with [`Sym`].
 //!
-//! [`Scalar`] is [`atlas::Real`] under Mercury's name. The few Mercury
-//! operations that need CasADi on one lane, calling a traced
-//! [`Function`](crate::Function) and looking up an
-//! [`Interpolator`](crate::interp::Interpolator), take any `T: Scalar` and
+//! The few Mercury operations that need CasADi or Mercury's own tables on
+//! one lane, calling a traced [`Function`](crate::Function) and looking up
+//! an [`Interpolator`](crate::interp::Interpolator), take any `T: Real` and
 //! dispatch on which of the two lanes `T` is, through [`Lane`].
 
 use std::any::{Any, TypeId, type_name};
 
-use crate::{Error, Result, Sym};
-
-/// A scalar that model code is written against once: [`atlas::Real`].
-///
-/// Implemented by `f64` (native arithmetic, never touches CasADi) and
-/// [`Sym`] (a CasADi SX graph node). See [`atlas::Real`] for the arithmetic
-/// and branching rules. Code that needs only `Real` builds without CasADi
-/// and runs on the flight target; Mercury still traces it.
-#[doc(inline)]
-pub use atlas::Real as Scalar;
+use crate::{Error, Real, Result, Sym};
 
 /// Which of Mercury's two scalar types a generic `T` is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +26,7 @@ impl Lane {
     /// # Errors
     /// [`Error::Invalid`] naming `what` if `T` is another `Real`, which
     /// Mercury cannot evaluate through CasADi.
-    pub(crate) fn of<T: Scalar>(what: &str) -> Result<Self> {
+    pub(crate) fn of<T: Real>(what: &str) -> Result<Self> {
         let t = TypeId::of::<T>();
         if t == TypeId::of::<f64>() {
             Ok(Self::Native)
@@ -55,14 +45,14 @@ impl Lane {
 ///
 /// # Panics
 /// If `U` is not `T`.
-pub(crate) fn recast<T: Scalar, U: Scalar>(x: T) -> U {
+pub(crate) fn recast<T: Real, U: Real>(x: T) -> U {
     *(&x as &dyn Any)
         .downcast_ref::<U>()
         .expect("recast to the lane's own type")
 }
 
 /// The elements of `x` as type `U`, which must be `T`; see [`recast`].
-pub(crate) fn recast_all<T: Scalar, U: Scalar>(x: &[T]) -> Vec<U> {
+pub(crate) fn recast_all<T: Real, U: Real>(x: &[T]) -> Vec<U> {
     x.iter().map(|&v| recast(v)).collect()
 }
 

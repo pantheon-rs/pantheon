@@ -80,7 +80,7 @@ alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
 while a traced solve has no values to check and evaluates to infinities or
 NaN at a singular matrix.
 
-Mercury's `Scalar` is `Real` under Mercury's name. Its operations that
+Mercury's model code is written against `Real` too. Its operations that
 need CasADi on one lane (calling a traced function, table lookups) take
 any `T: Real` and dispatch on whether `T` is `f64` or `Sym`, so no hook for
 them reaches `Real`. Code that needs only `Real` builds without CasADi,

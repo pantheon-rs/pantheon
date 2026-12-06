@@ -2,10 +2,10 @@
 
 #![allow(clippy::float_cmp)] // Bit-for-bit agreement is the property under test.
 
-use mercury::{Error, Function, Real, Scalar, Sym};
+use mercury::{Error, Function, Real, Sym};
 
 /// 100 explicit steps of vertical flight with quadratic drag.
-fn flight<T: Scalar>(h0: T, v0: T, mass: T, thrust: T) -> [T; 2] {
+fn flight<T: Real>(h0: T, v0: T, mass: T, thrust: T) -> [T; 2] {
     let dt = 0.01;
     let (mut h, mut v) = (h0, v0);
     for _ in 0..100 {
@@ -25,7 +25,7 @@ fn flight_fn() -> Function {
     .unwrap()
 }
 
-fn rosenbrock<T: Scalar>(x: T, y: T) -> T {
+fn rosenbrock<T: Real>(x: T, y: T) -> T {
     let a = T::from(1.0) - x;
     let b = y - x * x;
     a * a + b * b * 100.0
@@ -100,7 +100,7 @@ fn derivatives_of_derived_functions_compose() {
 }
 
 /// A model that reuses `step` twice, written once.
-fn twice<T: Scalar>(step: &Function, x: &[T]) -> Vec<T> {
+fn twice<T: Real>(step: &Function, x: &[T]) -> Vec<T> {
     let first = step.call(&[x]).unwrap().remove(0);
     step.call(&[&[first[0], first[1], x[2], x[3]]])
         .unwrap()

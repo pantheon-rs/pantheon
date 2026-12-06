@@ -1,7 +1,7 @@
 //! Structural rank and structural observability/identifiability diagnostics.
 
 use mercury::{
-    DeficiencyGroup, Error, Function, Property, Scalar, Sparsity, StructuralReport, nan_sparsity,
+    DeficiencyGroup, Error, Function, Property, Real, Sparsity, StructuralReport, nan_sparsity,
 };
 
 fn pattern(rows: usize, cols: usize, entries: &[(usize, usize)]) -> Sparsity {
@@ -161,7 +161,7 @@ fn diagnostics_require_an_analysis_and_valid_indices() {
 // --- Known systems ----------------------------------------------------------
 
 /// A mass-spring chain `x = [p0, v0, p1, v1]` with sensors.
-fn chain_measurements<T: Scalar>(x: &[T], measure_p1: bool) -> Vec<T> {
+fn chain_measurements<T: Real>(x: &[T], measure_p1: bool) -> Vec<T> {
     let (p0, v0, p1, v1) = (x[0], x[1], x[2], x[3]);
     // One explicit step of the dynamics, so velocities enter the outputs
     // through the positions, plus a direct position sensor.

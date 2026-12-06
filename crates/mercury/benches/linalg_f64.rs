@@ -12,7 +12,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::time::Instant;
 
-use mercury::Scalar;
+use mercury::Real;
 use mercury::linalg::{Matrix3, Vector3, normalize};
 
 struct Counting;
@@ -45,7 +45,7 @@ static GLOBAL: Counting = Counting;
 
 /// One attitude and translation step: mat-vec, mat-mat, cross, component
 /// ops and normalize, the operations rigid-body models use.
-fn step<T: Scalar>(
+fn step<T: Real>(
     r: &Matrix3<T>,
     p: &Vector3<T>,
     v: &Vector3<T>,

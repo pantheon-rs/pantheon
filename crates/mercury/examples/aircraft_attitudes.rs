@@ -12,7 +12,7 @@ use mercury::quaternion::{Quaternion, slerp};
 use mercury::rotation::{is_valid_rotation_matrix, rotation_matrix_from_euler_angles};
 use mercury::surrogate::{SigmoidType, sigmoid};
 use mercury::{
-    CurvatureMethod, DiscreteMethod, Endpoints, Function, Grid, Order, Scalar, gradient,
+    CurvatureMethod, DiscreteMethod, Endpoints, Function, Grid, Order, Real, gradient,
     integrate_discrete_intervals, integrate_discrete_squared_curvature, linspace,
 };
 
@@ -22,7 +22,7 @@ const TURN_RATE: f64 = 0.15;
 /// Roll, pitch and yaw over `times`: roll into `bank` over the first
 /// second, hold it, roll out over the last; pitch up slightly with bank;
 /// integrate yaw at a rate proportional to `sin(roll)`.
-fn maneuver<T: Scalar>(bank: T, times: &[f64]) -> [Vec<T>; 3] {
+fn maneuver<T: Real>(bank: T, times: &[f64]) -> [Vec<T>; 3] {
     let end = times[times.len() - 1];
     let step = |x: f64| T::from(sigmoid(x * 5.0, SigmoidType::Tanh, 0.0, 1.0));
     let roll: Vec<T> = times

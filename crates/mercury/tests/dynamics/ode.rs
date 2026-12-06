@@ -5,7 +5,7 @@
 #![allow(clippy::many_single_char_names, clippy::similar_names)] // Names as in the math.
 
 use mercury::testing::{Model, Options, Tolerance, assert_differentiable};
-use mercury::{Error, Function, OdeOptions, OdeSolver, Scalar};
+use mercury::{Error, Function, OdeOptions, OdeSolver, Real};
 
 /// `q' = v`, `v' = -k q`.
 fn oscillator() -> Function {
@@ -74,7 +74,7 @@ fn values_and_sensitivities_match_the_analytic_solution() {
 struct Solve(Function);
 
 impl Model for Solve {
-    fn eval<T: Scalar>(&self, v: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, v: &[T]) -> Vec<T> {
         self.0.call(&[&v[..2], &v[2..]]).unwrap().remove(0)
     }
 }

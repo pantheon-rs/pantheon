@@ -2,9 +2,9 @@
 //! N-dimensional, and a badly scaled variant fixed by explicit scales.
 
 use mercury::opti::{Constraint, Opti, SolveOptions, Var};
-use mercury::{Scalar, Sym};
+use mercury::{Real, Sym};
 
-fn rosenbrock<T: Scalar>(x: T, y: T) -> T {
+fn rosenbrock<T: Real>(x: T, y: T) -> T {
     (T::from(1.0) - x).powi(2) + (y - x * x).powi(2) * 100.0
 }
 

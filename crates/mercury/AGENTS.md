@@ -7,7 +7,7 @@
   and results, and composition. Avoid speculative abstractions and unrelated
   rewrites; preserve existing staged and unstaged work.
 - Follow the [architecture](docs/architecture.md): model code is generic over
-  `Scalar` and written once; every primitive has one generic implementation
+  `Real` and written once; every primitive has one generic implementation
   tested native-vs-traced. Keep boundary validation explicit. Never expose
   partial outputs or stale caches as success after a numerical failure.
 - Validate changed behavior at its integration boundary. For numerical changes,
