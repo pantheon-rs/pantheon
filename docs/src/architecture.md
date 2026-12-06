@@ -181,13 +181,13 @@ and standalone icarus write it on the host.
 
 ## Flight code
 
-- The flight software owns its board: Rust built `no_std`, with talos as the
-  executive on bare metal and no third-party autopilot underneath. Board
-  support (clocks, timers, buses, outputs) is a crate per board in the
-  vehicle repository; drone-fsw's device drivers decode with drone-icd.
-- Where flight code must join someone else's C codebase, the same crates
-  build as a static library behind a C interface. mercury's generated C is
-  for optimization-based GNC.
+- How flight code runs on a board is decided per vehicle, after MIL: as its
+  own `no_std` binary with talos as the executive, or inside an existing
+  autopilot (ArduPilot) as a static library behind a C interface. The flight
+  crates build both ways. mercury's generated C is for optimization-based
+  GNC.
+- The ground link is MAVLink, defined as messages in the vehicle's ICD, so
+  existing ground stations work.
 - Target rules for flight crates, each to become a check as the crates land:
   no `unsafe` outside named wrapper modules (`#![forbid(unsafe_code)]`
   first), no floating-point paths that change bits between host and target,
