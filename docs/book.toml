@@ -9,7 +9,7 @@ build-dir = "../target/site"
 create-missing = false
 
 # Renders ```mermaid blocks. The two scripts are not in git: `mdbook-mermaid
-# install docs` writes them (nix/site.nix does so for every build).
+# install docs` writes them, which nix/site.nix and `just book` do.
 [preprocessor.mermaid]
 command = "mdbook-mermaid"
 
