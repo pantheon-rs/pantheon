@@ -48,18 +48,39 @@ pub fn inner<T: Real, const R: usize, const C: usize>(
 /// Euclidean norm of a vector, Frobenius norm of a matrix:
 /// `sqrt(inner(a, a))`.
 ///
-/// It is not scaled against overflow, and its derivative at the zero vector
-/// is NaN, as for `sqrt` at zero.
+/// The elements are divided by the largest magnitude before squaring, so
+/// the largest square is 1: the result is finite whenever the true norm is
+/// representable, and nonzero for a nonzero input. The scale cancels
+/// exactly, from derivatives too. The derivative at the zero vector is NaN,
+/// as for `sqrt` at zero.
 pub fn norm<T: Real, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T {
-    inner(a, a).sqrt()
+    let (unit, m) = balanced(a);
+    inner(&unit, &unit).sqrt() * m
 }
 
-/// `a / norm(a)`. The zero vector gives NaN elements: model code cannot
-/// branch on the norm, so guard the input (for example with
+/// `a / norm(a)`.
+///
+/// Computed from the scaled elements, so it stays finite for any nonzero
+/// finite input. The zero vector gives NaN elements: model code
+/// cannot branch on the norm, so guard the input (for example with
 /// [`if_else`](crate::if_else)) where it can vanish.
 pub fn normalize<T: Real, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> SMatrix<T, R, C> {
-    let n = norm(a);
-    a.map(|x| x / n)
+    let (unit, _) = balanced(a);
+    let n = inner(&unit, &unit).sqrt();
+    unit.map(|x| x / n)
+}
+
+/// `a` divided by its largest absolute element `m`, and `m`. Both callers
+/// are homogeneous in the elements, so `m` cancels from values and
+/// derivatives alike. `m` is floored to the smallest positive `f64`, so
+/// zero stays zero.
+fn balanced<T: Real, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+) -> (SMatrix<T, R, C>, T) {
+    let m = a
+        .iter()
+        .fold(T::from(f64::from_bits(1)), |m, &x| m.max(x.abs()));
+    (a.map(|x| x / m), m)
 }

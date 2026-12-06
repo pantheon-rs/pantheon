@@ -117,6 +117,18 @@ fn gradients_match_analytic_answers() {
     }
     let g = f.gradient(1, 0).unwrap().eval(&[&a, &b]).unwrap();
     assert_eq!(g[0].as_slice(), b);
+    // The scaling inside `norm` cancels from the traced value and gradient,
+    // which stay right where unscaled squares would underflow or overflow.
+    let grad = f.gradient(0, 0).unwrap();
+    for scale in [1e-200, 1e200] {
+        let s = a.map(|x| x * scale);
+        let value = f.eval(&[&s, &b]).unwrap();
+        assert!((value[0][0] / (13.0 * scale) - 1.0).abs() < 1e-15);
+        let g = grad.eval(&[&s, &b]).unwrap();
+        for i in 0..3 {
+            assert!((g[0][i] - a[i] / 13.0).abs() < 1e-15, "{scale:e}");
+        }
+    }
 }
 
 #[test]

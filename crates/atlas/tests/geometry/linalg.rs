@@ -36,6 +36,25 @@ fn norm_and_normalize_match_the_definitions() {
 }
 
 #[test]
+fn norms_of_tiny_and_huge_vectors_are_scaled() {
+    // Unscaled, the squares underflow to 0 or overflow to infinity.
+    for scale in [1e-200, 1e200, f64::from_bits(1)] {
+        let v = Vector3::new(3.0, 4.0, 12.0) * scale;
+        close(norm(&v), 13.0 * scale, 1e-15 * 13.0 * scale);
+        let u = normalize(&v);
+        assert!(
+            (u - Vector3::new(3.0, 4.0, 12.0) / 13.0).amax() < 1e-15,
+            "{scale:e}: {u:?}"
+        );
+    }
+    let big = Vector3::new(f64::MAX, f64::MAX, 0.0);
+    assert!(norm(&big).is_infinite(), "the true norm is beyond f64");
+    let u = normalize(&big);
+    close(u[0], core::f64::consts::FRAC_1_SQRT_2, f64::EPSILON);
+    assert_eq!(norm(&Vector3::<f64>::zeros()), 0.0);
+}
+
+#[test]
 fn normalizing_zero_gives_nan_not_a_panic() {
     let u = normalize(&Vector3::<f64>::zeros());
     assert!(u.iter().all(|x| x.is_nan()));

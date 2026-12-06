@@ -18,8 +18,10 @@ Elsewhere `nix flake check` runs only the checks that build nothing.
 ## Rules
 
 - Which crate builds on which, and the flight/host line, is the graph in
-  `nix/crate-layers.nix` (`crate-layers`). `crate-wiring` lists what else
-  a new crate needs.
+  `nix/crate-layers.nix` (`crate-layers`). It lists the planned crates of
+  #106 too, deliberately, so each lands already checked; a crate that needs
+  other edges changes the graph in its own PR. `crate-wiring` lists what
+  else a new crate needs.
 - Add a crate only with real code and a consumer. No empty crates, stub
   modules or design docs ahead of the code.
 - When a rule here gains a check, delete the prose and name the check.
