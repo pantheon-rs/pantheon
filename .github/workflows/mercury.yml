@@ -13,6 +13,8 @@ jobs:
     uses: ./.github/workflows/crate.yml
     with:
       crate: mercury
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
   # One status for the whole crate (ci-pass requires it with the rest).
   gate:
     name: mercury
