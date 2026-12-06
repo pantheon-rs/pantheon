@@ -247,10 +247,10 @@ misusing a `Sym`, or indexing out of range.
 
 ## Dependencies
 
-- `casadi` and `casadi-sys`: CasADi's official Rust crates. They are pinned
-  by git revision until published, and the native libraries come from
-  `nix/casadi.nix` through `CASADI_DIR`. Mercury re-exports `casadi` as an
-  escape hatch.
+- `casadi`: CasADi's official Rust crate. It is pinned by git revision
+  until published, and the native libraries and generated bindings come from
+  `nix/casadi.nix` through `CASADI_RUST_GEN`. Mercury re-exports `casadi` as
+  an escape hatch.
 - `libloading`: loads compiled functions.
 - `nalgebra` (without default features) and `num-traits`: the fixed-size
   matrix types and the `Zero`/`One` traits their arithmetic needs.

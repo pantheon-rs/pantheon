@@ -1,16 +1,5 @@
 [advisories]
 version = 2
-# zip 2.x is a build dependency of casadi-sys, used only to unpack release
-# archives it downloads. Mercury sets CASADI_DIR, so it never runs; these go
-# away when upstream moves past zip 2.
-ignore = [
-  { id = "RUSTSEC-2026-0367", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-  { id = "RUSTSEC-2026-0368", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-  { id = "RUSTSEC-2026-0369", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-  { id = "RUSTSEC-2026-0429", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-  { id = "RUSTSEC-2026-0545", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-  { id = "RUSTSEC-2026-0548", reason = "casadi-sys build-only zip; unused with CASADI_DIR" },
-]
 
 [licenses]
 version = 2
@@ -33,17 +22,8 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = ["https://github.com/casadi/casadi"]
 
-# CasADi's official Rust crates (LGPL, loaded dynamically at run time) are
-# pinned by git revision until they are published to crates.io.
+# CasADi's official Rust crate (LGPL, linked dynamically) is pinned by git
+# revision until it is published to crates.io.
 [[licenses.exceptions]]
 crate = "casadi"
 allow = ["LGPL-3.0-or-later"]
-
-[[licenses.exceptions]]
-crate = "casadi-sys"
-allow = ["LGPL-3.0-or-later"]
-
-# CA root data pulled in by casadi-sys's build-time downloader (ureq).
-[[licenses.exceptions]]
-crate = "webpki-roots"
-allow = ["CDLA-Permissive-2.0"]

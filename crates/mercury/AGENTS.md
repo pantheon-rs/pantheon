@@ -11,7 +11,7 @@
   tested native-vs-traced. Keep boundary validation explicit. Never expose
   partial outputs or stale caches as success after a numerical failure.
 - Use the pinned Nix environment (stable Rust, C compiler,
-  CasADi via `CASADI_DIR`). Do not update dependencies, the CasADi pin or
+  CasADi via `CASADI_RUST_GEN`). Do not update dependencies, the CasADi pin or
   toolchain as incidental setup. Respect existing numeric lint rules.
 - Validate changed behavior at its integration boundary. For numerical changes,
   use independent analytic answers, directional finite differences, adjoint
