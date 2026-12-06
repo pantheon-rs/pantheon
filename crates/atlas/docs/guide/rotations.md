@@ -98,9 +98,9 @@ so it traces into one graph valid at every input:
 - **Rotation vectors and `slerp`** switch to Taylor series near zero angle,
   so their values and derivatives stay exact where the general formulas
   divide by the angle.
-- **Norms** are scaled by the largest coefficient before squaring, so the
-  largest square is 1: nothing overflows, and a square that underflows is
-  negligible beside it. `norm`, `normalized` and `inverse` are finite
+- **Norms** are scaled by the largest coefficient before squaring, so for
+  a nonzero quaternion the largest square is 1: nothing overflows, and a
+  square that underflows is negligible beside it. `norm`, `normalized` and `inverse` are finite
   whenever the true result is representable and, for the last two, the
   quaternion is nonzero; `norm` of a nonzero quaternion is nonzero.
 
