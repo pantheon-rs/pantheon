@@ -120,6 +120,11 @@ advisories:
 machete:
     {{ nix }} cargo machete
 
+# The docs site (book + rustdoc, links checked) into ./result; `mdbook serve docs` previews the book live.
+[group('workspace')]
+site:
+    nix build --print-build-logs .#site
+
 # Every check in the flake, hermetically: the same as CI, from scratch.
 [group('workspace')]
 check:

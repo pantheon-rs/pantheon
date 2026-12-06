@@ -1,0 +1,19 @@
+[book]
+title = "pantheon"
+description = "Rust monorepo for pantheon-rs: differentiable math, aerospace plant models and deterministic simulation."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../target/site"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/pantheon-rs/pantheon"
+site-url = "/pantheon/"
+
+[output.html.playground]
+runnable = false
+
+[output.html.search]
+limit-results = 30

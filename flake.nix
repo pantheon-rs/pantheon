@@ -55,15 +55,22 @@
             inherit pkgs craneLib casadi;
             src = ./.;
           };
+          checks = import ./nix/checks.nix {
+            inherit craneLib;
+            inherit (packages) commonArgs cargoArtifacts workspace;
+          };
+          site = import ./nix/site.nix {
+            inherit pkgs;
+            rustdoc = checks.docs;
+          };
         in
         {
           packages = {
             default = packages.workspace;
-            inherit casadi;
+            inherit casadi site;
           };
-          checks = import ./nix/checks.nix {
-            inherit craneLib;
-            inherit (packages) commonArgs cargoArtifacts workspace;
+          checks = checks // {
+            inherit site;
           };
           devShells = import ./nix/dev-shells.nix {
             inherit pkgs formatter casadi;
