@@ -37,7 +37,7 @@ use crate::dense::lu_solve;
 use crate::error::expect_len;
 use crate::interp::{Interpolator, Method};
 use crate::scalar::count;
-use crate::{Error, Result, Scalar, gt, if_else};
+use crate::{Error, Real, Result, Scalar, gt, if_else};
 
 /// The radial function `φ(r)`.
 #[derive(Clone, Copy, Debug, PartialEq)]

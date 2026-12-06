@@ -39,12 +39,18 @@ pub use dynamics::{integrator, ivp, quad};
 use dynamics::{ode, sensitivity};
 pub use interpolation::{interp, scattered};
 use math::{calculus, finite_difference, integrate_discrete, logic, spacing};
-pub use math::{pce, quadrature, quaternion, rotation, spectral, surrogate};
+pub use math::{pce, quadrature, spectral, surrogate};
 pub use optimization::{opti, transcription};
 use solvers::{dense, eigen, implicit};
 pub use solvers::{linalg, linsolve, root};
 use symbolic::{compiled, diagnostics, function, lock, matrix, scalar, sparsity, sym, transforms};
 
+/// The arithmetic half of the write-once contract, from [`atlas`].
+pub use atlas::Real;
+/// Quaternions for attitude, from [`atlas`].
+pub use atlas::quaternion;
+/// Rotation matrices and Euler angles, from [`atlas`].
+pub use atlas::rotation;
 pub use calculus::{Grid, Order, cumtrapz, diff, gradient, gradient_periodic, trapz};
 pub use compiled::CompiledFunction;
 pub use diagnostics::{DeficiencyGroup, DiagnosticsReport, Issue, Property, StructuralReport};
@@ -75,6 +81,10 @@ pub use spacing::{cosine_spacing, geomspace, linspace, logspace, sinspace};
 pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsity};
 pub use sym::Sym;
 pub use transforms::{Alias, AliasElimination, Block, Blt, StructuralAnalysis};
+
+/// Atlas, the flight-safe crate that [`Real`], [`quaternion`] and
+/// [`rotation`] come from.
+pub use atlas;
 
 /// nalgebra, the version Mercury's [`linalg`] types come from.
 pub use nalgebra;

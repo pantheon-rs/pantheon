@@ -59,7 +59,7 @@ divisor away from zero.
 
 Anything known while tracing: sizes, loop counts, configuration flags,
 `f64` constants. A value that is a numeric constant in the graph can be read
-with [`Scalar::constant`](../../api/mercury/trait.Scalar.html#tymethod.constant),
+with [`Real::constant`](../../api/atlas/trait.Real.html#tymethod.constant),
 which is how argument checks run identically on both lanes.
 
 ## Smooth surrogates

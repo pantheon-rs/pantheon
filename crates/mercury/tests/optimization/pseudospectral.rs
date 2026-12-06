@@ -8,7 +8,7 @@ use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{
     CollocationScheme, FinalTime, Pseudospectral, PseudospectralOptions, PseudospectralScheme,
 };
-use mercury::{Error, Scalar};
+use mercury::{Error, Real, Scalar};
 
 use crate::brachistochrone;
 

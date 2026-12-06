@@ -5,7 +5,7 @@
 use std::f64::consts::FRAC_PI_4;
 
 use mercury::opti::{Constraint, Opti, SolveOptions, Var};
-use mercury::{Error, Function, Scalar, Sym};
+use mercury::{Error, Function, Real, Scalar, Sym};
 
 fn rosenbrock<T: Scalar>(x: T, y: T) -> T {
     let a = T::from(1.0) - x;

@@ -1,0 +1,126 @@
+//! Value-dependent branching that works on every [`Real`] lane alike.
+//!
+//! Conditions are scalars: `1` for true, `0` for false, and any nonzero
+//! value counts as true. Both arms of [`if_else`] are always computed, so
+//! keep each arm finite over the whole domain, derivatives included (floor
+//! a `sqrt` argument at a small positive value with `max`, not at zero),
+//! because a NaN in the unused arm still poisons derivatives.
+//!
+//! ```
+//! use atlas::{Real, if_else, lt};
+//!
+//! /// Drag coefficient with a step at Mach 1.
+//! fn cd<T: Real>(mach: T) -> T {
+//!     if_else(lt(mach, T::from(1.0)), T::from(0.02), T::from(0.05))
+//! }
+//! assert_eq!(cd(0.8), 0.02);
+//! assert_eq!(cd(1.2), 0.05);
+//! ```
+
+use crate::Real;
+
+/// `1` if `a < b`, else `0`.
+pub fn lt<T: Real>(a: T, b: T) -> T {
+    a.less(b)
+}
+
+/// `1` if `a <= b`, else `0`.
+pub fn le<T: Real>(a: T, b: T) -> T {
+    a.less_eq(b)
+}
+
+/// `1` if `a > b`, else `0`.
+pub fn gt<T: Real>(a: T, b: T) -> T {
+    b.less(a)
+}
+
+/// `1` if `a >= b`, else `0`.
+pub fn ge<T: Real>(a: T, b: T) -> T {
+    b.less_eq(a)
+}
+
+/// `1` if `a == b`, else `0`.
+pub fn eq<T: Real>(a: T, b: T) -> T {
+    a.equal(b)
+}
+
+/// `1` if `a != b`, else `0`.
+pub fn ne<T: Real>(a: T, b: T) -> T {
+    not(a.equal(b))
+}
+
+/// Logical and of two conditions.
+pub fn and<T: Real>(a: T, b: T) -> T {
+    a.select(b.select(T::one(), T::zero()), T::zero())
+}
+
+/// Logical or of two conditions.
+pub fn or<T: Real>(a: T, b: T) -> T {
+    a.select(T::one(), b.select(T::one(), T::zero()))
+}
+
+/// Logical negation of a condition.
+pub fn not<T: Real>(a: T) -> T {
+    a.select(T::zero(), T::one())
+}
+
+/// `if_true` where `condition` is nonzero, else `if_false`.
+pub fn if_else<T: Real>(condition: T, if_true: T, if_false: T) -> T {
+    condition.select(if_true, if_false)
+}
+
+/// `x` limited to `[lower, upper]`.
+pub fn clamp<T: Real>(x: T, lower: T, upper: T) -> T {
+    x.max(lower).min(upper)
+}
+
+/// `1` if every condition is nonzero, else `0`. No conditions give `1`, the
+/// identity of logical and.
+pub fn all<T: Real>(conditions: &[T]) -> T {
+    conditions.iter().fold(T::one(), |acc, &c| and(acc, c))
+}
+
+/// `1` if any condition is nonzero, else `0`. No conditions give `0`, the
+/// identity of logical or.
+pub fn any<T: Real>(conditions: &[T]) -> T {
+    conditions.iter().fold(T::zero(), |acc, &c| or(acc, c))
+}
+
+/// Multi-way branch, like `match`: the value paired with the first nonzero
+/// condition, or `default` if none is. Every value is computed.
+///
+/// The arrays have one length by construction, so this cannot fail; for
+/// lengths known only at run time, Mercury has a slice version.
+///
+/// ```
+/// use atlas::{Real, lt, select};
+///
+/// fn drag_coefficient<T: Real>(mach: T) -> T {
+///     select(
+///         [lt(mach, T::from(0.8)), lt(mach, T::from(1.2))],
+///         [T::from(0.025), T::from(0.05)],
+///         T::from(0.03),
+///     )
+/// }
+/// assert_eq!(drag_coefficient(1.0), 0.05);
+/// assert_eq!(drag_coefficient(2.0), 0.03);
+/// ```
+pub fn select<T: Real, const N: usize>(conditions: [T; N], values: [T; N], default: T) -> T {
+    conditions
+        .into_iter()
+        .zip(values)
+        .rev()
+        .fold(default, |acc, (c, v)| if_else(c, v, acc))
+}
+
+/// Smooth, differentiable step from `low` to `high` around `x_switch`.
+///
+/// Returns `low + (high - low) * σ(sharpness * (x - x_switch))` with the
+/// logistic `σ`; larger `sharpness` gives a steeper switch. Unlike
+/// [`if_else`] it has a useful derivative everywhere. `σ(z)` is computed as
+/// `(1 + tanh(z / 2)) / 2`, which stays finite, with a finite derivative,
+/// for any `z`.
+pub fn sigmoid_blend<T: Real>(x: T, x_switch: T, low: T, high: T, sharpness: T) -> T {
+    let alpha = ((sharpness * (x - x_switch) * 0.5).tanh() + 1.0) * 0.5;
+    low + (high - low) * alpha
+}

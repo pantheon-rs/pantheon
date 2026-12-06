@@ -1,4 +1,4 @@
-//! Rotation matrices and Euler angles, written once over [`Scalar`].
+//! Rotation matrices and Euler angles, written once over [`Real`].
 //!
 //! Conventions, shared with [`Quaternion`](crate::quaternion::Quaternion):
 //! rotations are active and right-handed, so a positive angle turns a
@@ -9,17 +9,16 @@
 //! to the reference frame.
 //!
 //! ```
-//! use std::f64::consts::FRAC_PI_2;
-//! use mercury::linalg::Vector3;
-//! use mercury::rotation::{Axis, rotation_matrix_3d};
+//! use core::f64::consts::FRAC_PI_2;
+//! use atlas::linalg::Vector3;
+//! use atlas::rotation::{Axis, rotation_matrix_3d};
 //!
 //! let r = rotation_matrix_3d(Axis::Z, FRAC_PI_2);
 //! let y = r * Vector3::x();
 //! assert!((y - Vector3::y()).amax() < 1e-15);
 //! ```
 
-use crate::Scalar;
-use crate::dense::Lu;
+use crate::Real;
 use crate::linalg::{Matrix2, Matrix3, SMatrix};
 
 /// A coordinate axis.
@@ -34,13 +33,13 @@ pub enum Axis {
 }
 
 /// The 2-D rotation by `angle`: `[[cos, -sin], [sin, cos]]`.
-pub fn rotation_matrix_2d<T: Scalar>(angle: T) -> Matrix2<T> {
+pub fn rotation_matrix_2d<T: Real>(angle: T) -> Matrix2<T> {
     let (s, c) = (angle.sin(), angle.cos());
     Matrix2::new(c, -s, s, c)
 }
 
 /// The 3-D rotation by `angle` about a coordinate axis.
-pub fn rotation_matrix_3d<T: Scalar>(axis: Axis, angle: T) -> Matrix3<T> {
+pub fn rotation_matrix_3d<T: Real>(axis: Axis, angle: T) -> Matrix3<T> {
     let (s, c) = (angle.sin(), angle.cos());
     let (o, z) = (T::one(), T::zero());
     match axis {
@@ -52,7 +51,7 @@ pub fn rotation_matrix_3d<T: Scalar>(axis: Axis, angle: T) -> Matrix3<T> {
 
 /// The body-to-reference rotation `Rz(yaw) Ry(pitch) Rx(roll)` for Z-Y-X
 /// Euler angles; see the [module](self) conventions.
-pub fn rotation_matrix_from_euler_angles<T: Scalar>(roll: T, pitch: T, yaw: T) -> Matrix3<T> {
+pub fn rotation_matrix_from_euler_angles<T: Real>(roll: T, pitch: T, yaw: T) -> Matrix3<T> {
     let (sr, cr) = (roll.sin(), roll.cos());
     let (sp, cp) = (pitch.sin(), pitch.cos());
     let (sy, cy) = (yaw.sin(), yaw.cos());
@@ -77,6 +76,34 @@ pub fn rotation_matrix_from_euler_angles<T: Scalar>(roll: T, pitch: T, yaw: T) -
 /// model's matrices after evaluating them.
 pub fn is_valid_rotation_matrix<const N: usize>(m: &SMatrix<f64, N, N>, tol: f64) -> bool {
     let orthogonality = (m.transpose() * m - SMatrix::<f64, N, N>::identity()).norm();
-    let determinant = Lu::new(m.as_slice().to_vec(), N).map_or(0.0, |lu| lu.determinant());
+    let determinant = determinant(m);
     orthogonality < tol && determinant > 0.0 && (determinant - 1.0).abs() < tol
+}
+
+/// The determinant of `m`, by Gaussian elimination with partial pivoting on
+/// a copy. A NaN entry gives NaN.
+fn determinant<const N: usize>(m: &SMatrix<f64, N, N>) -> f64 {
+    let mut a = *m;
+    let mut det = 1.0;
+    for k in 0..N {
+        let pivot_row = (k..N)
+            .max_by(|&i, &j| a[(i, k)].abs().total_cmp(&a[(j, k)].abs()))
+            .unwrap_or(k);
+        if pivot_row != k {
+            a.swap_rows(pivot_row, k);
+            det = -det;
+        }
+        let pivot = a[(k, k)];
+        det *= pivot;
+        if pivot == 0.0 {
+            return det;
+        }
+        for i in k + 1..N {
+            let factor = a[(i, k)] / pivot;
+            for j in k..N {
+                a[(i, j)] -= factor * a[(k, j)];
+            }
+        }
+    }
+    det
 }

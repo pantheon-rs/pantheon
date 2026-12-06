@@ -168,7 +168,7 @@ impl Function {
     /// `max_terms = 2` covers `x = ±y + c` and `x = c`.
     ///
     /// ```
-    /// use mercury::{Function, Scalar};
+    /// use mercury::{Function, Real};
     ///
     /// // x1 = x0, x2 = p, sin(x0) + x2 = 2.
     /// let f = Function::trace("sys", &[("x", 3), ("p", 1)], &["r"], |a| {

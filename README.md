@@ -5,6 +5,7 @@ deterministic simulation, written once and run numerically, with derivatives,
 or as a symbolic trace.
 
 [![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
+[![atlas](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
 [![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://pantheon-rs.github.io/pantheon/)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
@@ -19,7 +20,8 @@ Commands need [Nix](https://nixos.org) and [just](https://just.systems);
 `nix develop` provides just and the rest of the toolchain.
 
 Documentation: <https://pantheon-rs.github.io/pantheon/>, with a guide and
-API reference per crate ([Mercury](https://pantheon-rs.github.io/pantheon/mercury/)).
+API reference per crate ([Atlas](https://pantheon-rs.github.io/pantheon/atlas/),
+[Mercury](https://pantheon-rs.github.io/pantheon/mercury/)).
 Build it locally with `just site`.
 
 Agents and contributors start at [AGENTS.md](AGENTS.md). Plans and open work

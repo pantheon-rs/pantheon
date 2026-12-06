@@ -7,7 +7,7 @@
 use std::f64::consts::PI;
 
 use mercury::quad::{QuadOptions, quad};
-use mercury::{Error, Function, OdeOptions, Scalar};
+use mercury::{Error, Function, OdeOptions, Real};
 
 fn integral(f: impl FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
     let opts = QuadOptions {

@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use mercury::{Error, Function, Parallelization, Scalar};
+use mercury::{Error, Function, Parallelization, Real, Scalar};
 
 fn drag<T: Scalar>(v: &[T], rho: T) -> Vec<T> {
     let speed = (v[0] * v[0] + v[1] * v[1]).sqrt();

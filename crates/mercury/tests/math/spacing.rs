@@ -64,7 +64,7 @@ fn known_values() {
 
 #[test]
 fn endpoints_are_exact_and_points_monotone() {
-    for (start, end) in [(0.3, 7.1), (2.0, -1.0)] {
+    for (start, end) in [(0.3_f64, 7.1_f64), (2.0, -1.0)] {
         for (name, space) in all::<f64>() {
             let (start, end) = if name == "logspace" {
                 (start, end)

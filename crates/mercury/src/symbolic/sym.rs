@@ -16,7 +16,7 @@ use casadi as ca;
 use casadi::Matrix as _;
 
 use crate::function::to_i64;
-use crate::{Function, Result, Scalar, error::expect_len};
+use crate::{Function, Real, Result, Scalar, error::expect_len};
 
 /// A symbolic scalar: one node of the CasADi SX graph being traced.
 ///
@@ -322,7 +322,7 @@ impl Neg for Sym {
     }
 }
 
-impl Scalar for Sym {
+impl Real for Sym {
     fn sin(self) -> Self {
         self.unary(ca::SX::sin)
     }
@@ -462,6 +462,9 @@ impl Scalar for Sym {
     fn constant(self) -> Option<f64> {
         self.with(|n| n.is_constant().then(|| n.to_double()))
     }
+}
+
+impl Scalar for Sym {
     fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
         expect_len(
             || format!("arguments of '{}'", f.name()),

@@ -2,7 +2,7 @@
 //! fallback stack and its report.
 
 use mercury::root::{RootMethod, RootOptions, RootReport, RootSolver, RootStrategy, solve_root};
-use mercury::{Error, Function, Scalar};
+use mercury::{Error, Function, Real, Scalar};
 
 fn system(name: &str, n: usize, f: impl Fn(&[mercury::Sym]) -> Vec<mercury::Sym>) -> Function {
     Function::trace(name, &[("x", n)], &["f"], |a| vec![f(&a[0])]).unwrap()

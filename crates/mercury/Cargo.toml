@@ -1,6 +1,6 @@
 [package]
 name = "mercury"
-version = "0.4.0"
+version = "0.5.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Write-once numeric/symbolic modeling for pantheon-rs, on CasADi."
@@ -12,6 +12,9 @@ categories = ["mathematics", "science", "simulation"]
 publish = false
 
 [dependencies]
+# The flight-safe half of the write-once contract: `Real`, branching,
+# quaternions, rotations and spacing.
+atlas = { path = "../atlas" }
 # CasADi's official Rust front end (casadi/casadi#3821), not yet on crates.io.
 # Pinned to the main revision that the prebuilt libraries in nix/casadi.nix
 # were built from; its build script finds them through CASADI_RUST_GEN.

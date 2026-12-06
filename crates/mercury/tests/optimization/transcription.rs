@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 
 use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{CollocationOptions, CollocationScheme, DirectCollocation, FinalTime};
-use mercury::{Error, IntegrationMethod, Scalar, linspace};
+use mercury::{Error, IntegrationMethod, Real, Scalar, linspace};
 
 use crate::brachistochrone;
 

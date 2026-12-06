@@ -2,7 +2,7 @@
 
 #![allow(clippy::many_single_char_names)] // f, p, z, r, d as in the math.
 
-use mercury::{Alias, Block, Blt, Error, Function, Scalar, Sparsity, nan_sparsity};
+use mercury::{Alias, Block, Blt, Error, Function, Real, Scalar, Sparsity, nan_sparsity};
 
 fn pattern(rows: usize, cols: usize, entries: &[(usize, usize)]) -> Sparsity {
     Sparsity::from_triplets(rows, cols, entries).unwrap()

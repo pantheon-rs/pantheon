@@ -13,7 +13,7 @@ use casadi as ca;
 use crate::function::{check_identifier, to_i64};
 use crate::lock::casadi_lock;
 use crate::root::{RootOptions, RootStrategy};
-use crate::{Error, Function, Result, Scalar, Sym};
+use crate::{Error, Function, Real, Result, Sym};
 
 /// How [`Function::implicit`] picks the equation and solves it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
