@@ -23,9 +23,10 @@ Each CI job runs exactly one recipe, so `just <recipe> <crate>` reproduces it.
 
 CI has a workflow per crate (`.github/workflows/<crate>.yml`, one job per
 kind of check via `crate.yml`) and `workspace.yml` for workspace-wide checks.
-Branch protection requires each workflow's gate job, which is named after the
-workflow. A new crate adds a `<crate>.yml` like `mercury.yml` and its flag and
-component in `codecov.yml`, so Codecov reports its coverage separately.
+Branch protection requires only `ci-pass` (`ci-pass.yml`), which waits for
+every other Actions check on the commit and fails if any failed, so a new
+crate adds a `<crate>.yml` like `mercury.yml` and no ruleset change, plus
+its flag and component in `codecov.yml` so Codecov reports it separately.
 
 Builds and tests need the CasADi libraries, which are pinned for
 x86_64-linux only. On other systems `nix flake check` runs the formatting and

@@ -15,7 +15,7 @@ jobs:
       crate: mercury
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-  # The one status branch protection requires for this crate.
+  # One status for the whole crate (ci-pass requires it with the rest).
   gate:
     name: mercury
     needs: checks
