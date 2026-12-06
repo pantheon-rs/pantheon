@@ -22,8 +22,12 @@ Elsewhere `nix flake check` runs only the checks that build nothing.
   #106 too, deliberately, so each lands already checked; a crate that needs
   other edges changes the graph in its own PR. `crate-wiring` lists what
   else a new crate needs.
-- Add a crate only with real code and a consumer. No empty crates, stub
-  modules or design docs ahead of the code.
+- Add a crate only with real code and a consumer. No empty crates or stub
+  modules.
+- The target architecture is `docs/src/architecture.md` and nowhere else:
+  no other design docs ahead of the code, no decision records. Edit it only
+  when the architecture changes; when a point there gains a check or lands
+  in a crate's docs, delete it there.
 - When a rule here gains a check, delete the prose and name the check.
 - Rationale goes in the commit message and PR. Plans go in GitHub issues.
   API docs are rustdoc.

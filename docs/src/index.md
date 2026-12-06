@@ -19,8 +19,8 @@ Crates fall in two worlds. Flight crates are `no_std`, allocate nothing,
 never panic and never link CasADi, so they build for the flight target;
 host crates may use `std` and CasADi. Each crate builds only on the crates
 below it in the graph, and CI checks both the edges and the world line
-(`crate-layers` in `nix flake check`). The target architecture is
-[#106](https://github.com/pantheon-rs/pantheon/issues/106).
+(`crate-layers` in `nix flake check`). How the crates fit together into a
+vehicle's simulations and flight software is the [architecture](architecture.md).
 
 ```text
 flight:  atlas  <-  vulcan  <-  argus, athena

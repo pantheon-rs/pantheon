@@ -1,6 +1,7 @@
 # Summary
 
 [Overview](index.md)
+[Architecture](architecture.md)
 
 # Atlas
 
