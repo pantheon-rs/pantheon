@@ -193,15 +193,12 @@ fn rotate<const N: usize>(
     p: usize,
     q: usize,
 ) {
+    // The diagonal is at most N in magnitude after scaling, and only pairs
+    // above `ε · ‖A‖_F / N` with `‖A‖_F ≥ 0.5` are rotated, so
+    // `|θ| < 2 N² / ε` and `θ²` cannot overflow.
     let theta = (s[(q, q)] - s[(p, p)]) / (2.0 * s[(p, q)]);
-    // For |θ| above 1e153, θ² would overflow; then t = 1 / (2θ) to working
-    // precision.
-    let t = if theta.abs() > 1e153 {
-        0.5 / theta
-    } else {
-        let t = 1.0 / (theta.abs() + libm::sqrt(theta * theta + 1.0));
-        if theta < 0.0 { -t } else { t }
-    };
+    let t = 1.0 / (theta.abs() + libm::sqrt(theta * theta + 1.0));
+    let t = if theta < 0.0 { -t } else { t };
     let c = 1.0 / libm::sqrt(t * t + 1.0);
     let sn = t * c;
     for k in 0..N {

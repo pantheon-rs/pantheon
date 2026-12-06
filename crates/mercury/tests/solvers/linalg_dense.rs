@@ -223,3 +223,39 @@ fn solve_derivative_matches_finite_differences() {
         }
     }
 }
+
+/// Empty systems trace to empty results, and the empty determinant is 1.
+#[test]
+fn traced_empty_systems() {
+    let f = Function::trace("empty", &[("a", 4)], &["det", "x"], |x| {
+        let a = Matrix2::from_column_slice(&x[0]);
+        let none = solve(&a, &SMatrix::<_, 2, 0>::zeros()).unwrap();
+        let empty = SMatrix::<mercury::Sym, 0, 0>::zeros();
+        assert_eq!(inv(&empty).unwrap().len(), 0);
+        vec![vec![det(&empty)], none.as_slice().to_vec()]
+    })
+    .unwrap();
+    let out = f.eval(&[&[1.0, 2.0, 3.0, 4.0]]).unwrap();
+    assert_eq!(out[0].as_slice(), [1.0]);
+    assert!(out[1].as_slice().is_empty());
+}
+
+/// `?` turns a linear algebra failure into `Error::Linalg`, and every
+/// failure says what went wrong.
+#[test]
+fn linalg_errors_convert_and_display() {
+    fn inverse(a: &Matrix2<f64>) -> mercury::Result<Matrix2<f64>> {
+        Ok(inv(a)?)
+    }
+    let e = inverse(&Matrix2::zeros()).unwrap_err();
+    assert_eq!(e, Error::Linalg(LinalgError::Singular));
+    assert_eq!(e.to_string(), "linear algebra: the matrix is singular");
+    for (error, text) in [
+        (LinalgError::NotSymmetric, "not symmetric"),
+        (LinalgError::NotFinite, "not finite"),
+        (LinalgError::NotConverged, "did not converge"),
+        (LinalgError::TooLarge { max: 3 }, "3x3"),
+    ] {
+        assert!(error.to_string().contains(text), "{error}");
+    }
+}
