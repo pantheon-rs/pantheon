@@ -94,14 +94,20 @@ and traced results agree bit for bit. The `f64` lane stays on the stack;
   They do not compile for `T: Scalar`; use `linalg::norm`, `normalize` and
   `inner`, written once over `Real` in Atlas.
 - `linalg::solve`, `inv`, `det`, `pinv` and `eig_symmetric` come from
-  Atlas and are the exception to one arithmetic path. `f64` pivots or
-  rotates natively, allocation-free, and returns `LinalgError::Singular`
-  on a singular matrix; `Sym` implements Atlas's hooks with CasADi's
-  `solve`/`det` as one operation, so no pivot is baked into the graph, and
-  a singular input evaluates to non-finite values. `eig_symmetric` traces
-  branch-free closed forms (`solvers/eigen.rs`) up to 3x3 and returns
-  `LinalgError::TooLarge` above that. The lanes agree to rounding, not bit
-  for bit. `?` turns a `LinalgError` into `Error::Linalg`.
+  Atlas and are the exception to one arithmetic path; the lanes agree to
+  rounding, not bit for bit. `?` turns a `LinalgError` into
+  `Error::Linalg`.
+  - `solve`, `inv` and `pinv`: `f64` pivots natively, allocation-free, and
+    returns `LinalgError::Singular` on a singular (for `pinv`,
+    rank-deficient) matrix. `Sym` emits CasADi's `solve` as one
+    operation, so no pivot is baked into the graph, and a singular input
+    evaluates to non-finite values.
+  - `det` returns a value on both lanes, never an error: exactly zero for
+    an exactly singular `f64` matrix, CasADi's `det` traced.
+  - `eig_symmetric`: Jacobi rotations on `f64`, branch-free closed forms
+    (`solvers/eigen.rs`) traced, up to 3x3 and `LinalgError::TooLarge`
+    above that. A singular symmetric matrix is not an error; it has a zero
+    eigenvalue.
 - `linalg::eig` (general matrices) takes only `f64`.
 - nalgebra's `Scalar` requires `PartialEq`. On `Sym` it panics: `==` cannot
   compare values that do not exist while tracing. Model code compares with

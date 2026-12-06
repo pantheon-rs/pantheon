@@ -32,11 +32,26 @@ fn pivot_row<const N: usize, const C: usize>(
     best
 }
 
+/// The binary exponent `e` with `max|a| = f · 2^e`, `f` in `[0.5, 1)`;
+/// zero for the zero matrix. Scaling by `2^-e` is exact.
+fn exponent<const R: usize, const C: usize>(a: &SMatrix<f64, R, C>) -> i32 {
+    let largest = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    libm::frexp(largest).1
+}
+
+/// `a` times `2^e`, element by element: exact unless an element leaves
+/// the normal range.
+fn scaled<const R: usize, const C: usize>(a: &SMatrix<f64, R, C>, e: i32) -> SMatrix<f64, R, C> {
+    a.map(|x| libm::scalbn(x, e))
+}
+
 /// Solves `A X = B` by Gaussian elimination with partial pivoting, every
 /// column of `B` at once.
 ///
-/// `A` is numerically singular when a pivot is at most `N · ε · max|A|`;
-/// a solution too large to represent counts as singular too.
+/// `A` and `B` are first scaled by powers of two, exactly, so their
+/// largest elements lie in `[0.5, 1)`: elimination cannot overflow for
+/// any finite input, and the scale is undone on the solution. `A` is
+/// numerically singular when a pivot is at most `N · ε · max|A|`.
 pub(crate) fn solve<const N: usize, const M: usize>(
     a: &SMatrix<f64, N, N>,
     b: &SMatrix<f64, N, M>,
@@ -44,20 +59,22 @@ pub(crate) fn solve<const N: usize, const M: usize>(
     if !finite(a) || !finite(b) {
         return Err(LinalgError::NotFinite);
     }
-    let scale = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    // (2^-ea A) Y = 2^-eb B, so X = 2^(eb - ea) Y.
+    let (ea, eb) = (exponent(a), exponent(b));
+    let (mut u, mut y) = (scaled(a, -ea), scaled(b, -eb));
+    let largest = u.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
     #[allow(clippy::cast_precision_loss)] // Matrix orders are far below 2^52.
-    let tiny = N as f64 * f64::EPSILON * scale;
-    let (mut u, mut x) = (*a, *b);
+    let tiny = N as f64 * f64::EPSILON * largest;
 
-    // Forward elimination: `u` becomes upper triangular and `x` follows.
+    // Forward elimination: `u` becomes upper triangular and `y` follows.
     for col in 0..N {
         let pivot = pivot_row(&u, col, col);
-        // Written so that a zero scale (the zero matrix) is singular too.
+        // Written so that the zero matrix is singular too.
         if u[(pivot, col)].abs() <= tiny {
             return Err(LinalgError::Singular);
         }
         u.swap_rows(pivot, col);
-        x.swap_rows(pivot, col);
+        y.swap_rows(pivot, col);
         let p = u[(col, col)];
         for row in col + 1..N {
             let factor = u[(row, col)] / p;
@@ -65,7 +82,7 @@ pub(crate) fn solve<const N: usize, const M: usize>(
                 u[(row, c)] -= factor * u[(col, c)];
             }
             for k in 0..M {
-                x[(row, k)] -= factor * x[(col, k)];
+                y[(row, k)] -= factor * y[(col, k)];
             }
         }
     }
@@ -73,17 +90,18 @@ pub(crate) fn solve<const N: usize, const M: usize>(
     // Back substitution.
     for row in (0..N).rev() {
         for k in 0..M {
-            let mut s = x[(row, k)];
+            let mut s = y[(row, k)];
             for c in row + 1..N {
-                s -= u[(row, c)] * x[(c, k)];
+                s -= u[(row, c)] * y[(c, k)];
             }
-            x[(row, k)] = s / u[(row, row)];
+            y[(row, k)] = s / u[(row, row)];
         }
     }
+    let x = scaled(&y, eb - ea);
     if finite(&x) {
         Ok(x)
     } else {
-        Err(LinalgError::Singular)
+        Err(LinalgError::Overflow)
     }
 }
 
@@ -123,26 +141,27 @@ const MAX_SWEEPS: usize = 64;
 /// symmetric `a`, read from its upper triangle, by cyclic Jacobi rotations.
 ///
 /// The matrix is first scaled by a power of two, exactly, so its largest
-/// element lies in `[0.5, 1)`: no intermediate overflows or underflows
-/// for any finite input. Each rotation zeroes one off-diagonal pair. A
-/// sweep rotates every pair larger than `ε · ‖A‖_F / N`, and the iteration
-/// stops after a sweep that rotates nothing; the off-diagonal part left is
-/// then below `ε · ‖A‖_F`, so each eigenvalue is within that of exact
-/// (Weyl's inequality).
+/// element lies in `[0.5, 1)` and no rotation overflows; undoing the scale
+/// overflows only for an eigenvalue beyond `f64::MAX`, which is
+/// [`LinalgError::Overflow`]. Each rotation zeroes one off-diagonal pair.
+/// A sweep rotates every pair larger than `ε · ‖A‖_F / N`, and the
+/// iteration stops after a sweep that rotates nothing. The off-diagonal
+/// part left is then below `ε · ‖A‖_F`, which moves each eigenvalue by at
+/// most that (Weyl's inequality); with the rounding of the rotations
+/// themselves, the eigenvalues are accurate to a small multiple of
+/// `ε · ‖A‖_F`.
 ///
 /// The caller checks that `a` is finite and symmetric.
 pub(crate) fn symmetric_eigen<const N: usize>(
     a: &SMatrix<f64, N, N>,
 ) -> Result<(SVector<f64, N>, SMatrix<f64, N, N>), LinalgError> {
     let mut vectors = SMatrix::<f64, N, N>::identity();
-    let largest = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    if largest == 0.0 {
+    if a.iter().all(|&x| x == 0.0) {
         return Ok((SVector::zeros(), vectors));
     }
-    let (_, exponent) = libm::frexp(largest);
+    let e = exponent(a);
     // The symmetric matrix the upper triangle describes, scaled.
-    let mut s =
-        SMatrix::<f64, N, N>::from_fn(|i, j| libm::scalbn(a[(i.min(j), i.max(j))], -exponent));
+    let mut s = SMatrix::<f64, N, N>::from_fn(|i, j| libm::scalbn(a[(i.min(j), i.max(j))], -e));
     let frobenius = s.iter().fold(0.0, |acc, x| acc + x * x);
     #[allow(clippy::cast_precision_loss)] // Matrix orders are far below 2^52.
     let threshold = f64::EPSILON * libm::sqrt(frobenius) / N as f64;
@@ -167,7 +186,10 @@ pub(crate) fn symmetric_eigen<const N: usize>(
         return Err(LinalgError::NotConverged);
     }
 
-    let mut values = SVector::<f64, N>::from_fn(|i, _| libm::scalbn(s[(i, i)], exponent));
+    let mut values = SVector::<f64, N>::from_fn(|i, _| libm::scalbn(s[(i, i)], e));
+    if !finite(&values) {
+        return Err(LinalgError::Overflow);
+    }
     // Insertion sort, ascending, carrying the eigenvector columns along.
     for i in 1..N {
         let mut j = i;

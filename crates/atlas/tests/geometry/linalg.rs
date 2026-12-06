@@ -158,6 +158,38 @@ fn solves_are_scale_invariant() {
     }
 }
 
+/// Huge entries whose elimination would overflow unscaled: with a tie
+/// for the first pivot, the second pivot of the unscaled matrix is
+/// `-h - h = -∞`.
+#[test]
+fn elimination_never_overflows() {
+    let h = 1e308;
+    let a = Matrix3::new(h, h, 0.0, h, -h, 0.0, h, 0.0, h / 2.0);
+    let x = solve(&a, &Vector3::new(h, 0.0, 0.0)).unwrap();
+    assert!((x - Vector3::new(0.5, 0.5, -1.0)).err() < 1e-15, "{x}");
+    let tiny = f64::from_bits(1) * 4.0;
+    let x = solve(&(a / h * tiny), &(Vector3::new(1.0, 0.0, 0.0) * tiny)).unwrap();
+    assert!((x - Vector3::new(0.5, 0.5, -1.0)).err() < 1e-15, "{x}");
+}
+
+#[test]
+fn pinv_is_scale_invariant() {
+    // Unscaled, the Gram matrix of these underflows to zero or overflows.
+    let a = SMatrix::<f64, 3, 2>::new(1.0, 0.0, 1.0, 1.0, 1.0, 2.0);
+    let base = pinv(&a).unwrap();
+    for c in [1e-200, 1e-160, 1e160, 1e200] {
+        let p = pinv(&(a * c)).unwrap();
+        assert!((p * c - base).err() < 1e-14, "{c:e}: {p}");
+        let p = pinv(&(a.transpose() * c)).unwrap();
+        assert!((p * c - base.transpose()).err() < 1e-14, "{c:e}: {p}");
+    }
+    assert_eq!(pinv(&SMatrix::<f64, 1, 1>::new(1e-200)).unwrap()[0], 1e200);
+    assert_eq!(
+        pinv(&SMatrix::<f64, 3, 2>::zeros()),
+        Err(LinalgError::Singular)
+    );
+}
+
 #[test]
 fn singular_and_non_finite_input_are_errors() {
     let singular = Matrix2::new(1.0, 1.0, 2.0, 2.0);
@@ -171,15 +203,21 @@ fn singular_and_non_finite_input_are_errors() {
     assert_eq!(pinv(&rank_one), Err(LinalgError::Singular));
     assert_eq!(inv(&Matrix3::<f64>::zeros()), Err(LinalgError::Singular));
     assert_eq!(det(&singular), 0.0);
-    // Below the relative pivot threshold counts as singular too.
-    let nearly = Matrix2::new(1.0, 1.0, 1.0, 1.0 + 1e-17);
-    assert_eq!(inv(&nearly), Err(LinalgError::Singular));
-    // A solution beyond f64 is reported, not returned as infinity.
-    let small = Matrix2::new(1e-300, 0.0, 0.0, 1.0);
+    // The pivot threshold is N · ε · max|A| = 2ε here: at it is singular,
+    // just above it is not.
+    let at_threshold = Matrix2::new(1.0, 0.0, 0.0, 2.0 * f64::EPSILON);
+    assert_eq!(inv(&at_threshold), Err(LinalgError::Singular));
+    let above = Matrix2::new(1.0, 0.0, 0.0, 4.0 * f64::EPSILON);
+    assert!(inv(&above).is_ok());
+    // A solution beyond f64 is reported, not returned as infinity; one
+    // just inside it is returned.
+    let small = SMatrix::<f64, 1, 1>::new(1e-300);
     assert_eq!(
-        solve(&small, &Vector2::new(1e300, 1.0)),
-        Err(LinalgError::Singular)
+        solve(&small, &SMatrix::<f64, 1, 1>::new(1e300)),
+        Err(LinalgError::Overflow)
     );
+    let x = solve(&small, &SMatrix::<f64, 1, 1>::new(1e7)).unwrap();
+    close(x[0], 1e307, 1e292);
 
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let a = Matrix2::new(1.0, bad, 0.0, 1.0);
@@ -303,6 +341,11 @@ fn symmetric_eigen_is_scale_invariant() {
     assert_eq!(e.values, Vector2::new(tiny, 3.0 * tiny));
     let e = eig_symmetric(&(Matrix2::identity() * f64::MAX)).unwrap();
     assert_eq!(e.values, Vector2::new(f64::MAX, f64::MAX));
+    // An eigenvalue beyond f64 (here 2 · f64::MAX) is reported.
+    assert_eq!(
+        eig_symmetric(&Matrix2::from_element(f64::MAX)),
+        Err(LinalgError::Overflow)
+    );
 }
 
 #[test]

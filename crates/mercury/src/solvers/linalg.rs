@@ -50,12 +50,13 @@
 //!
 //! Use the functions here instead. Most come from
 //! [`atlas::linalg`], so flight code calls the same ones: [`norm`],
-//! [`normalize`] and [`inner`] are written once over `Real`; [`solve`],
-//! [`inv`], [`det`], [`pinv`] and [`eig_symmetric`] pivot or rotate
-//! natively for `f64` and trace as one CasADi operation, or branch-free
-//! closed forms, for `Sym`, with no pivot baked into the graph. They fail
-//! with [`LinalgError`], which `?` turns into [`Error::Linalg`]. Mercury
-//! adds [`norm_with`] and the `f64`-only general [`eig`].
+//! [`normalize`] and [`inner`] are written once over `Real`. [`solve`],
+//! [`inv`] and [`pinv`] pivot natively for `f64`, failing on a singular
+//! matrix, and trace as one CasADi `solve` for `Sym`, with no pivot baked
+//! into the graph. [`det`] never fails. [`eig_symmetric`] rotates natively
+//! and traces branch-free closed forms up to 3x3. Failures are a
+//! [`LinalgError`], which `?` turns into [`Error::Linalg`]. Mercury adds
+//! [`norm_with`] and the `f64`-only general [`eig`].
 //!
 //! nalgebra stores matrices column-major, as [`Function`](crate::Function)
 //! inputs and outputs and [`Matrix`] do: pass `m.as_slice()` as an argument,

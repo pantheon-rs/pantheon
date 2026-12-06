@@ -74,8 +74,11 @@ only `T: Real`.
 a trace cannot do, so `Real` carries a hidden hook for each: `f64`
 implements them in `geometry/dense.rs` (partial pivoting, Jacobi
 rotations) and `Sym` with CasADi's `solve` and `det` and closed forms. The
-public functions in `linalg` check known values first, so both lanes fail
-alike on input known to be bad.
+public functions in `linalg` check known values first, so both lanes
+reject known non-finite elements and fully known non-symmetric matrices
+alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
+while a traced solve has no values to check and evaluates to infinities or
+NaN at a singular matrix.
 
 Mercury's `Scalar` extends `Real` with the operations that still need
 CasADi (calling a traced function, table lookups). Code that needs only

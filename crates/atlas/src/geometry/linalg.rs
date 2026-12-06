@@ -42,8 +42,11 @@ use crate::Real;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinalgError {
     /// The matrix is numerically singular: an `f64` pivot is at most
-    /// `N · ε · max|A|`, or the solution is too large to represent.
+    /// `N · ε · max|A|`.
     Singular,
+    /// A result is too large to represent in `f64`: a solution of an
+    /// ill-conditioned system, or an eigenvalue beyond `f64::MAX`.
+    Overflow,
     /// The matrix given to [`eig_symmetric`] differs from its transpose by
     /// more than `1e-12 · max|A|`.
     NotSymmetric,
@@ -64,6 +67,7 @@ impl fmt::Display for LinalgError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Singular => f.write_str("the matrix is singular"),
+            Self::Overflow => f.write_str("the result is too large to represent"),
             Self::NotSymmetric => f.write_str("the matrix is not symmetric"),
             Self::NotFinite => f.write_str("the matrix is not finite"),
             Self::NotConverged => f.write_str("the eigenvalue iteration did not converge"),
@@ -156,7 +160,7 @@ fn check_finite<T: Real, const R: usize, const C: usize>(
 /// Solves `A X = B` for square `A`.
 ///
 /// With `f64` this is Gaussian elimination with partial pivoting on
-/// stack copies. A traced scalar solves as one operation on the whole
+/// stack copies, scaled by powers of two so it cannot overflow on the way. A traced scalar solves as one operation on the whole
 /// matrix (CasADi's `solve`), so the result and its derivatives
 /// `dX = A⁻¹ (dB − dA X)` hold wherever `A` is nonsingular, with no pivot
 /// baked into the graph. A trace cannot check singularity: evaluating it
@@ -174,8 +178,8 @@ fn check_finite<T: Real, const R: usize, const C: usize>(
 /// # Errors
 /// [`LinalgError::NotFinite`] if an element of `A` or `B` known now is not
 /// finite. With `f64`, [`LinalgError::Singular`] if `A` is numerically
-/// singular: a pivot at most `N · ε · max|A|`, or a solution too large to
-/// represent.
+/// singular (a pivot at most `N · ε · max|A|`), and
+/// [`LinalgError::Overflow`] if the solution is too large to represent.
 pub fn solve<T: Real, const N: usize, const M: usize>(
     a: &SMatrix<T, N, N>,
     b: &SMatrix<T, N, M>,
@@ -208,7 +212,10 @@ pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
 /// It goes through the normal equations, as CasADi's `pinv` does:
 /// `(AᵀA)⁻¹Aᵀ` when `A` has at least as many rows as columns, `Aᵀ(AAᵀ)⁻¹`
 /// otherwise. Every lane runs the same formula through [`solve`], so they
-/// agree and differentiate alike.
+/// agree and differentiate alike. `A` is first divided by its largest
+/// magnitude, as in [`norm`], and the result by the same: the Gram matrix
+/// then neither underflows nor overflows, and the scale cancels exactly
+/// from values and derivatives.
 ///
 /// The normal equations square the condition number, so this suits small,
 /// well-conditioned matrices such as least-squares fits on a few
@@ -230,12 +237,14 @@ pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
 pub fn pinv<T: Real, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> Result<SMatrix<T, C, R>, LinalgError> {
-    let at = a.transpose();
-    if R >= C {
-        solve(&(at * a), &at)
+    let (unit, m) = balanced(a);
+    let at = unit.transpose();
+    let inverse = if R >= C {
+        solve(&(at * unit), &at)?
     } else {
-        Ok(solve(&(a * at), a)?.transpose())
-    }
+        solve(&(unit * at), &unit)?.transpose()
+    };
+    Ok(inverse.map(|x| x / m))
 }
 
 /// Eigenvalues in ascending order and matching unit eigenvectors as
@@ -255,10 +264,10 @@ pub struct EigenDecomposition<T: Real, const N: usize> {
 /// is read once the checks pass.
 ///
 /// - **`f64`**: cyclic Jacobi rotations, any `N`, on a copy scaled by a
-///   power of two so nothing overflows. Rotation stops when the
-///   off-diagonal part is below `ε · ‖A‖_F`, so each eigenvalue is within
-///   that of exact. Repeated eigenvalues get an orthonormal basis of their
-///   eigenspace.
+///   power of two so no rotation overflows. Rotation stops when the
+///   off-diagonal part is below `ε · ‖A‖_F`, so the eigenvalues are
+///   accurate to a small multiple of `ε · ‖A‖_F`. Repeated eigenvalues get
+///   an orthonormal basis of their eigenspace.
 /// - **Traced** (Mercury's `Sym`): branch-free closed forms for `N ≤ 3`.
 ///   Near a double eigenvalue of a 3×3 matrix the cubic's `acos` is
 ///   ill-conditioned, so that pair is accurate to about `sqrt(ε) · max|A|`.
@@ -277,7 +286,8 @@ pub struct EigenDecomposition<T: Real, const N: usize> {
 /// [`LinalgError::NotSymmetric`] if `A` differs from its transpose by more
 /// than `1e-12 · max|A|`. Otherwise [`LinalgError::NotFinite`] if a known
 /// element is not finite, and [`LinalgError::TooLarge`] past what the
-/// scalar type decomposes.
+/// scalar type decomposes. With `f64`, [`LinalgError::Overflow`] for an
+/// eigenvalue beyond `f64::MAX`.
 pub fn eig_symmetric<T: Real, const N: usize>(
     a: &SMatrix<T, N, N>,
 ) -> Result<EigenDecomposition<T, N>, LinalgError> {

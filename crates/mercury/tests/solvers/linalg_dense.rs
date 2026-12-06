@@ -251,6 +251,7 @@ fn linalg_errors_convert_and_display() {
     assert_eq!(e, Error::Linalg(LinalgError::Singular));
     assert_eq!(e.to_string(), "linear algebra: the matrix is singular");
     for (error, text) in [
+        (LinalgError::Overflow, "too large"),
         (LinalgError::NotSymmetric, "not symmetric"),
         (LinalgError::NotFinite, "not finite"),
         (LinalgError::NotConverged, "did not converge"),
