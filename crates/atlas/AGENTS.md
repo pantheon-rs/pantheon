@@ -3,7 +3,7 @@
 - Atlas is flight code. `crate-layers`, `flight-build` (`just flight`) and
   `no-panic` (`just no-panic`) enforce the dependency, target and
   panic-path rules. A new public entry point gets a call in
-  `nix/no-panic/main.rs`, or the check cannot see it. Failures are typed
+  `nix/no-panic/src/main.rs`, or the check cannot see it. Failures are typed
   `Result`s; sizes are const generics or caller-provided slices.
 - Everything generic is written once over `Real` and must also trace: no
   `if` on a value, no `==` on `T`, both arms of `if_else` finite. Mercury's

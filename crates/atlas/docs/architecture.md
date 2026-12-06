@@ -41,7 +41,7 @@ by construction:
   tests the crate denies `panic!`, `unwrap`, `expect`, `unreachable!`,
   `todo!` and `unimplemented!`.
 - **No implicit panics.** The `no-panic` check links
-  `nix/no-panic/main.rs`, which calls every public `f64` entry point at
+  `nix/no-panic/src/main.rs`, which calls every public `f64` entry point at
   the sizes flight code uses, for the bare-metal target with a panic
   handler that does not exist. An index, slice or nalgebra assertion the
   optimizer cannot prove in range fails the link. The kernels are written
