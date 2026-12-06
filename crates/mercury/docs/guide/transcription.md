@@ -39,7 +39,9 @@ Every method follows the same steps:
 5. Add path constraints on `state_trajectory(i)` and
    `control_trajectory(i)` with the usual `Opti` constraint calls.
 6. Minimize a cost: `integrate(|x, u, t| ..)` for a running cost with the
-   method's own quadrature, or the final time for minimum-time problems.
+   method's own quadrature (`MultipleShooting` has no `integrate`; carry the
+   running cost as an extra state and minimize its final value), or the
+   final time for minimum-time problems.
 7. `opti.solve(..)` and read trajectories back with `sol.values(..)`.
 
 ```rust
