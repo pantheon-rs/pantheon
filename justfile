@@ -18,10 +18,15 @@ default:
 fmt:
     nix fmt
 
-# Unit, integration and doc tests for one crate, or the whole workspace.
+# All tests of one crate (or the workspace); a filter narrows them, e.g. `just test mercury interp`.
 [group('everyday')]
-test crate="":
-    {{ nix }} cargo test --locked {{ if crate == "" { "--workspace" } else { "-p " + crate } }}
+test crate="" *filter="":
+    {{ nix }} cargo test --locked {{ if crate == "" { "--workspace" } else { "-p " + crate } }} {{ filter }}
+
+# Run one example (release); without a name, list the crate's examples.
+[group('everyday')]
+example crate name="" *args="":
+    {{ if name == "" { "ls crates/" + crate + "/examples | sed 's/[.]rs$//'" } else { nix + " cargo run --locked --release -p " + crate + " --example " + name + " " + args } }}
 
 # Clippy with pedantic lints as errors, all targets of one crate or all.
 [group('everyday')]
