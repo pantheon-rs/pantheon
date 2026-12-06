@@ -100,8 +100,8 @@ impl<T: Real> Quaternion<T> {
     }
 
     /// The Euclidean norm of the coefficients. The coefficients are scaled
-    /// before squaring, so the result is finite and nonzero whenever the
-    /// true norm is representable.
+    /// by the largest before squaring, so the result is finite whenever the
+    /// true norm is representable, and nonzero for a nonzero quaternion.
     pub fn norm(&self) -> T {
         let (unit, m) = self.balanced();
         unit.squared_norm().sqrt() * m
