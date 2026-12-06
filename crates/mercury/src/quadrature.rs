@@ -57,7 +57,7 @@ pub enum Distribution {
 }
 
 impl Distribution {
-    fn validate(self, what: &str) -> Result<()> {
+    pub(crate) fn validate(self, what: &str) -> Result<()> {
         let ok = match self {
             Self::Normal | Self::Uniform => true,
             Self::Beta { alpha, beta } => alpha > -1.0 && beta > -1.0,
@@ -366,6 +366,12 @@ fn gauss_rule(dist: Distribution, order: usize, level: usize) -> Result<Quadratu
                 .map(|i| {
                     let n = k(i);
                     let nab = 2.0 * n + ab;
+                    // The i = 1 entry has a removable 0/0 when ab = -1.
+                    if i == 1 {
+                        return (4.0 * (1.0 + alpha) * (1.0 + beta)
+                            / ((ab + 2.0) * (ab + 2.0) * (ab + 3.0)))
+                            .sqrt();
+                    }
                     (4.0 * n * (n + alpha) * (n + beta) * (n + ab)
                         / (nab * nab * (nab - 1.0) * (nab + 1.0)))
                         .sqrt()
