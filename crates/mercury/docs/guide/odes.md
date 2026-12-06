@@ -9,7 +9,7 @@ the result is for:
 | Fast, accurate simulation with adaptive steps | [`ivp::solve_ivp`](../../api/mercury/ivp/fn.solve_ivp.html) | `f64` only, no CasADi |
 | Second-order systems `q'' = a(t, q)` at fixed substeps | [`solve_second_order_ivp`](../../api/mercury/ivp/fn.solve_second_order_ivp.html) | `f64` only |
 | A solve that must be differentiated or optimized through | [`Function::integrator`](../../api/mercury/struct.Function.html#method.integrator) | CasADi's CVODES, IDAS, RK or collocation |
-| Stiff or singular-mass systems `M y' = f` | [`solve_ivp_mass_matrix`](../../api/mercury/ivp/fn.solve_ivp_mass_matrix.html) (fixed substeps) or [`Function::mass_matrix_integrator`](../../api/mercury/struct.Function.html#method.mass_matrix_integrator) (adaptive, differentiable) | Numeric or differentiable |
+| Stiff or singular-mass systems `M y' = f` | [`solve_ivp_mass_matrix`](../../api/mercury/ivp/fn.solve_ivp_mass_matrix.html) (fixed substeps) or [`Function::mass_matrix_integrator`](../../api/mercury/struct.Function.html#method.mass_matrix_integrator) (differentiable; adaptive with IDAS, fixed steps with collocation) | Numeric or differentiable |
 
 ## Fixed-step steps in model code
 
@@ -101,7 +101,10 @@ including checkpointed adjoints with
 [`Checkpointing`](../../api/mercury/struct.Checkpointing.html) settings to pass
 back through `OdeOptions`.
 [`Function::sensitivity_jacobian`](../../api/mercury/struct.Function.html#method.sensitivity_jacobian)
-applies the recommendation.
+applies the recommendation's sweep direction. Checkpointing is an option of
+the solve itself, so build the integrator with
+[`OdeOptions::checkpointing`](../../api/mercury/struct.OdeOptions.html#structfield.checkpointing)
+set to the recommendation's before taking the Jacobian.
 
 ## Example
 

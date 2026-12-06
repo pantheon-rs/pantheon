@@ -38,7 +38,7 @@ Every rule integrates against a probability measure, so its weights sum to
 
 | Function | Gives |
 | --- | --- |
-| [`stochastic_quadrature_rule`](../../api/mercury/quadrature/fn.stochastic_quadrature_rule.html) | A 1-D rule with `n` points, by [`RuleFamily`](../../api/mercury/quadrature/enum.RuleFamily.html): Gauss (Golub-Welsch), Clenshaw-Curtis, Gauss-Kronrod |
+| [`stochastic_quadrature_rule`](../../api/mercury/quadrature/fn.stochastic_quadrature_rule.html) | A 1-D rule with `n` points, by [`RuleFamily`](../../api/mercury/quadrature/enum.RuleFamily.html): Gauss (Golub-Welsch) for any distribution; Clenshaw-Curtis for bounded ones (uniform, beta); Gauss-Kronrod for uniform only, with 7 or 15 points |
 | [`stochastic_quadrature_level`](../../api/mercury/quadrature/fn.stochastic_quadrature_level.html) | A 1-D rule by refinement level; nested (later levels reuse earlier nodes) for Clenshaw-Curtis, not for Gauss |
 | [`tensor_product_quadrature`](../../api/mercury/quadrature/fn.tensor_product_quadrature.html) | The full grid over several inputs; cost grows exponentially with dimension |
 | [`smolyak_sparse_grid`](../../api/mercury/quadrature/fn.smolyak_sparse_grid.html) | A Smolyak sparse grid ([`SmolyakOptions`](../../api/mercury/quadrature/struct.SmolyakOptions.html)), far fewer points in higher dimensions |
@@ -72,7 +72,9 @@ Fit the coefficients of a model's output by:
 - [`projection_coefficients`](../../api/mercury/pce/struct.PceBasis.html#method.projection_coefficients):
   quadrature projection, given samples on a quadrature grid, or
 - [`regression_coefficients`](../../api/mercury/pce/struct.PceBasis.html#method.regression_coefficients):
-  least squares on arbitrary samples.
+  least squares on scattered samples. It needs at least as many samples as
+  basis terms and, with `ridge` 0, a full-rank design; a positive `ridge`
+  regularizes a rank-deficient one.
 
 Then [`mean`](../../api/mercury/pce/struct.PceBasis.html#method.mean) and
 [`variance`](../../api/mercury/pce/struct.PceBasis.html#method.variance)

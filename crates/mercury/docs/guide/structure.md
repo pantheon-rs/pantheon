@@ -35,6 +35,10 @@ pattern as text, [`density`](../../api/mercury/struct.Sparsity.html#method.densi
 and [`structural_rank`](../../api/mercury/struct.Sparsity.html#method.structural_rank)
 summarize it, and [`nan_sparsity`](../../api/mercury/fn.nan_sparsity.html)
 finds the pattern of a black-box numeric function by NaN propagation.
+Code that discards a NaN hides the dependency: `max(x0, x1)` at `[1, 0]`
+reports no dependency on `x0`. For models with comparisons, branches or
+`min`/`max`, use the traced `jacobian_sparsity` when the model can be
+traced.
 
 ## Sparse derivatives
 
@@ -45,7 +49,9 @@ return a [`SparseJacobian`](../../api/mercury/struct.SparseJacobian.html) or
 that returns only the structural nonzeros, the pattern they belong to, and
 graph [`Coloring`](../../api/mercury/struct.Coloring.html)s of that pattern
 as information. A coloring with `c` colors means the Jacobian can be
-recovered from `c` directional derivatives instead of one per input;
+recovered from `c` directional derivatives: forward colorings group inputs
+and replace one sweep per input, reverse colorings group outputs and replace
+one sweep per output;
 [`compression`](../../api/mercury/struct.Coloring.html#method.compression)
 reports that ratio. Few nonzeros per row usually, but not always, give few
 colors.
@@ -86,8 +92,11 @@ runs both. The [`StructuralReport`](../../api/mercury/struct.StructuralReport.ht
 lists inputs no output depends on, the rank deficiency, and the
 [`DeficiencyGroup`](../../api/mercury/struct.DeficiencyGroup.html)s of
 inputs that can only be determined in combination, and prints with input
-names. Run it before building an estimator to catch sensors that cannot see
-a state.
+names. The analysis uses only the sparsity pattern, so a full structural
+rank is necessary but not sufficient: outputs `(x0 + x1, 2 (x0 + x1))` have
+a full-rank pattern, yet states `(1, 0)` and `(0, 1)` give the same outputs.
+Run it before building an estimator to catch sensors that cannot see a
+state, and confirm observability numerically.
 
 ## Graph inspection
 

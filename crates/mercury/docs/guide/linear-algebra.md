@@ -50,7 +50,7 @@ on a singular (for `pinv`, rank-deficient) matrix `f64` returns an error,
 while the traced operation evaluates to non-finite values. `det` returns a
 value on both lanes, zero for an exactly singular native matrix. The lanes agree to rounding rather than bit for
 bit. The details are in
-[Fixed-size vectors and matrices](../architecture.md#fixed-size-vectors-and-matrices-linalgrs).
+[Fixed-size vectors and matrices](../architecture.md#fixed-size-vectors-and-matrices-solverslinalgrs).
 
 ## Rotations and Euler angles
 

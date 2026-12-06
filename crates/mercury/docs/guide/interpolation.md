@@ -19,7 +19,8 @@ the first dimension running fastest.
 [`eval`](../../api/mercury/interp/struct.Interpolator.html#method.eval) is
 generic over `Scalar`:
 
-- **`f64`** finds the cell by binary search and touches only the table
+- **`f64`** finds the cell (by binary search for `Linear`, `Hermite` and
+  `BSpline`; `Nearest` scans the grid midpoints) and touches only the table
   values around it: the `2^N` corners for `Linear`, up to `4^N` values for
   `Hermite` and `BSpline`. It never calls CasADi.
 - **`Sym`** builds the same arithmetic as a branch-free expression over the

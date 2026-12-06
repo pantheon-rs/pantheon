@@ -28,7 +28,8 @@ Every method follows the same steps:
 
 1. Create an `Opti` and, for a free final time, a time variable
    ([`FinalTime::Free`](../../api/mercury/transcription/enum.FinalTime.html));
-   otherwise `FinalTime::Fixed(tf)`.
+   otherwise `FinalTime::Fixed(tf)`. A free final time is not bounded for
+   you: constrain it above the start time (and below a sensible maximum).
 2. Construct the method with the number of states and controls, the start
    time and its options.
 3. `add_dynamics` with a closure `|x, u, t| -> ẋ`. Write it by calling the
@@ -66,7 +67,9 @@ assert!((sol.objective() - 1.5).abs() < 1e-6);
 
 Swapping to `DirectCollocation::new(.., &CollocationOptions::default())`
 or `Birkhoff::new(.., &PseudospectralOptions::default())` is a change of
-type and options only. `MultipleShooting` has no `integrate`: add the
+type and options only, but the discrete optimum carries the method's
+discretization error: the default trapezoidal `DirectCollocation` lands
+near 1.515 here, so loosen the assertion to match. `MultipleShooting` has no `integrate`: add the
 running cost as an extra state whose derivative is the integrand and
 minimize its final value.
 
