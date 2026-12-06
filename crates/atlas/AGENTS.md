@@ -1,7 +1,7 @@
 # Working on Atlas
 
-- Atlas is flight code. It stays `no_std` with no `alloc`, has no panicking
-  paths of its own, never depends on CasADi or a host crate, and builds for
+- Atlas is flight code. It stays `no_std` with no `alloc`, adds no panic
+  paths, never depends on CasADi or a host crate, and builds for
   `thumbv7em-none-eabihf`. Failures are typed `Result`s; sizes are const
   generics or caller-provided slices.
 - Everything generic is written once over `Real` and must also trace: no
