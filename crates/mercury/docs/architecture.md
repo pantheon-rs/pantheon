@@ -48,12 +48,14 @@ fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {
 - **`f64`** runs the code natively and never touches CasADi.
 - **`Sym`** records each operation as a CasADi SX node.
 
-`Scalar` extends [`atlas::Real`](../api/atlas/trait.Real.html), which
-requires `Copy`, arithmetic with `Self` and `f64`, and the math functions;
-`Scalar` adds the operations that still need Mercury: calling a traced
-`Function` and table lookups. Code that
-needs only `Real` builds without CasADi and runs on the flight target, and
-Mercury still traces it, because `Sym` implements `Real`. Calling a math
+`Scalar` is [`atlas::Real`](../api/atlas/trait.Real.html) under Mercury's
+name: `Copy`, arithmetic with `Self` and `f64`, the math functions, and
+hooks for dense solves. Code written against it builds without CasADi and
+runs on the flight target, and Mercury still traces it, because `Sym`
+implements `Real`. The Mercury operations that need CasADi on one lane,
+`Function::call` and `Interpolator` lookups, dispatch on the concrete type
+(`symbolic/scalar.rs`, `Lane`): `f64` evaluates natively, `Sym` records
+nodes, and any other `Real` is an `Error::Invalid`. Calling a math
 method on a concrete `Sym` (`x.sin()` outside generic code) needs `Real`
 in scope: `use mercury::Real`.
 

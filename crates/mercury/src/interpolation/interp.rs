@@ -35,6 +35,7 @@
 
 use crate::dense::Lu;
 use crate::error::expect_len;
+use crate::scalar::{Lane, recast, recast_all};
 use crate::{Error, Result, Scalar, and, ge, gt, if_else, le, lt, or};
 
 /// How values between grid points are computed.
@@ -235,10 +236,14 @@ impl Interpolator {
     /// Interpolates at the point `x`, one coordinate per dimension.
     ///
     /// # Errors
-    /// [`Error::Shape`] if `x.len() != self.dims()`.
+    /// [`Error::Shape`] if `x.len() != self.dims()`; [`Error::Invalid`] for
+    /// a `T` other than `f64` and [`Sym`](crate::Sym).
     pub fn eval<T: Scalar>(&self, x: &[T]) -> Result<T> {
         expect_len(|| "Interpolator query".to_owned(), self.dims(), x.len())?;
-        Ok(T::interpolate(self, x))
+        Ok(match Lane::of::<T>("Interpolator::eval")? {
+            Lane::Native => recast(self.eval_native(&recast_all(x))),
+            Lane::Traced => self.eval_dense(x),
+        })
     }
 
     /// A table over `grids` whose values are supplied at each evaluation
@@ -278,7 +283,9 @@ impl Interpolator {
     ///
     /// # Errors
     /// [`Error::Shape`] for the wrong number of values or coordinates;
-    /// with `f64`, as [`new`](Self::new) for non-finite values.
+    /// with `f64`, as [`new`](Self::new) for non-finite values;
+    /// [`Error::Invalid`] for a `T` other than `f64` and
+    /// [`Sym`](crate::Sym).
     pub fn eval_with_values<T: Scalar>(&self, values: &[T], x: &[T]) -> Result<T> {
         expect_len(
             || "Interpolator values".to_owned(),
@@ -286,7 +293,12 @@ impl Interpolator {
             values.len(),
         )?;
         expect_len(|| "Interpolator query".to_owned(), self.dims(), x.len())?;
-        T::interpolate_values(self, values, x)
+        match Lane::of::<T>("Interpolator::eval_with_values")? {
+            Lane::Native => Ok(recast(
+                self.eval_native_with(&recast_all(values), &recast_all(x))?,
+            )),
+            Lane::Traced => self.eval_dense_with(values, x),
+        }
     }
 
     /// The `f64` lane: binary search, then the cell's `2^N` corners.

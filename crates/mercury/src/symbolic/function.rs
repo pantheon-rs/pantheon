@@ -5,6 +5,7 @@ use casadi::Matrix as _;
 
 use crate::error::expect_len;
 use crate::lock::casadi_lock;
+use crate::scalar::{Lane, recast_all};
 use crate::{CompiledFunction, Error, Matrix, Result, Scalar, Sym, sym};
 
 /// A model traced once into a CasADi SX graph.
@@ -316,9 +317,40 @@ impl Function {
     /// flattened column-major.
     ///
     /// # Errors
-    /// As [`eval`](Self::eval).
+    /// As [`eval`](Self::eval); [`Error::Invalid`] for a `T` other than
+    /// `f64` and `Sym`.
     pub fn call<T: Scalar>(&self, args: &[&[T]]) -> Result<Vec<Vec<T>>> {
-        T::call_function(self, args)
+        match Lane::of::<T>("Function::call")? {
+            Lane::Native => {
+                let args: Vec<Vec<f64>> = args.iter().map(|a| recast_all(a)).collect();
+                let refs: Vec<&[f64]> = args.iter().map(Vec::as_slice).collect();
+                let out = self.eval(&refs)?;
+                Ok(out.iter().map(|m| recast_all(m.as_slice())).collect())
+            }
+            Lane::Traced => {
+                let args: Vec<Vec<Sym>> = args.iter().map(|a| recast_all(a)).collect();
+                let out = self.call_traced(&args)?;
+                Ok(out.iter().map(|o| recast_all(o)).collect())
+            }
+        }
+    }
+
+    /// The traced lane of [`call`](Self::call): one call node on the
+    /// current trace.
+    fn call_traced(&self, args: &[Vec<Sym>]) -> Result<Vec<Vec<Sym>>> {
+        expect_len(
+            || format!("arguments of '{}'", self.name()),
+            self.n_in(),
+            args.len(),
+        )?;
+        let mut columns = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter().enumerate() {
+            self.check_input(i, arg.len())?;
+            let (r, c) = self.input_shape(i);
+            columns.push(Sym::column(arg).reshape(to_i64(r), to_i64(c)));
+        }
+        let outputs: Vec<ca::SX> = self.inner.eval(columns);
+        Ok(outputs.iter().map(Sym::elements).collect())
     }
 
     /// Jacobian of output `output` with respect to input `input`, as a
