@@ -9,7 +9,7 @@ the evaluation paths.
 
 ## The write-once contract
 
-Models are generic functions over [`Scalar`](../src/scalar.rs):
+Models are generic functions over [`Scalar`](../api/mercury/trait.Scalar.html):
 
 ```rust
 fn drag<T: Scalar>(v: T, rho: T, cd_a: T) -> T {

@@ -20,6 +20,7 @@
       formatter.config.build.wrapper
       cargo-deny
       cargo-semver-checks
+      mdbook
     ];
 
     # The casadi crate builds against the generated bindings and links the

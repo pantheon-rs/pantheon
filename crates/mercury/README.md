@@ -1,6 +1,7 @@
 # Mercury
 
 [![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-guide%20%26%20API-blue)](https://pantheon-rs.github.io/pantheon/mercury/)
 
 Write a model once. Run it as native `f64` for simulation, or trace it into a
 [CasADi](https://web.casadi.org) graph for exact derivatives, generated C and
@@ -36,6 +37,9 @@ See [`examples/`](examples/) for runnable programs.
 
 ## Documentation
 
+- [Guide and API reference](https://pantheon-rs.github.io/pantheon/mercury/):
+  one guide per area (tracing, ODEs, `Opti`, transcription, ...), sources in
+  [`docs/`](docs/)
 - [Architecture](docs/architecture.md): the write-once contract, tracing,
   evaluation paths, errors
 
