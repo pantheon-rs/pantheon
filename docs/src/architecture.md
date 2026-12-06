@@ -22,15 +22,15 @@ same pull request.
   host in software-in-the-loop, and on the flight computer. A sim level
   changes where code runs and how bytes move, never the model code.
 - **Numeric, derivative or symbolic from one source.** Model code is generic
-  over `atlas::Real`. The flight build compiles it to `f32` or `f64`; on the
+  over `atlas::Real`. The flight build compiles it to plain floats; on the
   host, mercury traces the same source for derivatives, trim, linearization
   and optimization.
-- **Two worlds.** Flight crates are `no_std`, allocate nothing, never panic
-  and never link CasADi. Host crates may use `std` and CasADi. A flight crate
-  never builds on a host crate.
+- **Two worlds.** Flight crates run on the flight computer; host crates
+  may use `std` and CasADi. The checks under [Flight code](#flight-code)
+  hold the line.
 - **Deterministic.** A run is a pure function of build, scenario, parameters
   and seed. Time and randomness are passed in; model code reads no clock,
-  environment or global RNG. A replayed run matches bit for bit.
+  environment or global RNG. A lockstep run replays bit for bit.
 - **Vehicles live outside.** pantheon is the library. Each vehicle is its own
   repository that composes the crates, and owns its parameters, messages and
   campaigns.
@@ -47,7 +47,7 @@ later stage starts from GNC that already works.
 | Stage | Needs hardware | Crates | Done when |
 | --- | --- | --- | --- |
 | 0. Foundations | no | atlas, mercury | Flight math builds and runs bit-identically on host and target; mercury traces the same source |
-| 1. MIL | no | vulcan, icarus, hermes, helios, argus, athena, medusa | A vehicle flies closed loop in one process, replays bit for bit, and runs a Monte Carlo campaign |
+| 1. MIL | no | vulcan, hermes, icarus, helios, argus, athena, medusa | A vehicle flies closed loop in one process, replays bit for bit, and runs a Monte Carlo campaign |
 | 2. SITL | no | talos, helios transports and device models, daedalus | The flight binary runs in its own process against the plant over a FIFO or UDP |
 | 3. PITL | the flight processor | helios following the target's clock | The flight binary runs on its processor against the simulated plant |
 | 4. HITL | the flight computer and sensors | helios stimulus and bus taps | The flight computer runs with real sensors on its real buses |
@@ -55,9 +55,9 @@ later stage starts from GNC that already works.
 Within MIL the crate graph sets the order:
 
 1. vulcan: physics models over `Real`, checked against outside references.
-2. icarus: plant components and lifecycle; an open-loop run of a plant
+2. hermes: messages, ports and schemas, and the `no_std` log writer.
+3. icarus: plant components and lifecycle; an open-loop run of a plant
    alone, written to a log.
-3. hermes: messages, ports and schemas, and the `no_std` log writer.
 4. helios: one clock driving plant and GNC in one process.
 5. argus and athena: navigation, guidance and control close the loop, first
    on truth, then on the state estimate.
@@ -227,7 +227,8 @@ through a `no_std` writer in hermes. talos writes it on the target; helios
 and standalone icarus write it on the host.
 
 - Logs record the inputs at every port, the scenario, the seed and the build
-  identity, so replay re-runs a log and compares outputs bit for bit.
+  identity, so replay re-runs a log and, for a lockstep run, compares
+  outputs bit for bit.
 - Messages carry sequence counters, so a dropped frame shows.
 - HDF5, Parquet and CSV are exports, never written on the target.
 
@@ -239,11 +240,12 @@ and standalone icarus write it on the host.
   build both ways. mercury's generated C is for optimization-based GNC.
 - The ground link is MAVLink, defined as messages in the vehicle's ICD, so
   existing ground stations work.
-- Flight code is generic over `Real`, which has `f32` and `f64` lanes, and
-  every flight crate builds for the target in both. Which lane a vehicle
-  flies in follows its processor and is the vehicle's choice.
+- Flight code is generic over `Real`. The target is an `f32` and an `f64`
+  lane, with every flight crate built for the target in both, so the lane
+  a vehicle flies in follows its processor.
 - Checks that hold flight crates to these rules: `crate-layers` (no host
   crate or CasADi in the tree), `flight-build` (builds for a bare-metal
-  Cortex-M target), `no-panic` (no panic path survives linking) and
-  `arm-golden` (golden bit patterns match on the target CPU). The workspace
-  denies `unsafe_code`.
+  Cortex-M target), `no-panic` (no panic path survives linking a probe
+  that calls the flight crates' public `f64` entry points) and `arm-golden`
+  (golden bit patterns match on the target CPU). The workspace denies
+  `unsafe_code`.
