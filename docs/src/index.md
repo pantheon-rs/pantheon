@@ -1,6 +1,7 @@
 # pantheon
 
-[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
+[![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
+[![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://codecov.io/gh/pantheon-rs/pantheon)
 
@@ -33,15 +34,16 @@ the runnable examples, and its rustdoc API reference under [`api/`](api/mercury/
 ## Getting started
 
 Everything runs in the pinned Nix shell, which provides stable Rust, a C
-compiler and the CasADi libraries (x86_64-linux).
+compiler and the CasADi libraries (x86_64-linux). [just](https://just.systems)
+is the single entry point that humans, agents and CI share.
 
 ```bash
 git clone https://github.com/pantheon-rs/pantheon
 cd pantheon
-nix develop                 # the pinned toolchain and CasADi
-cargo test --workspace      # tests and doctests
-nix flake check             # everything CI runs
-nix build .#site            # this site, with the API reference, in ./result
+just                        # list every command (runs inside `nix develop`)
+just test mercury           # one crate's tests and doctests
+just check                  # every flake check, as CI runs it
+just site                   # this site, with the API reference, in ./result
 ```
 
 To use Mercury from another crate in the workspace, add it as a workspace

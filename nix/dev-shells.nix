@@ -19,7 +19,11 @@
       jq
       formatter.config.build.wrapper
       cargo-deny
+      cargo-machete
       cargo-semver-checks
+      # The task runner: `just` lists the recipes every human, agent and CI
+      # job runs.
+      just
       mdbook
     ];
 

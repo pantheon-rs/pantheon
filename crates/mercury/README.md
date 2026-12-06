@@ -1,6 +1,6 @@
 # Mercury
 
-[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
+[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
 [![Docs](https://img.shields.io/badge/docs-guide%20%26%20API-blue)](https://pantheon-rs.github.io/pantheon/mercury/)
 
 Write a model once. Run it as native `f64` for simulation, or trace it into a
@@ -46,15 +46,18 @@ See [`examples/`](examples/) for runnable programs.
 
 ## Development
 
-Everything runs in the pinned Nix shell. It provides stable Rust, a C
-compiler and the CasADi libraries.
+Everything runs in the pinned Nix shell (stable Rust, a C compiler and the
+CasADi libraries); `just` recipes enter it on their own. Each CI job is one
+recipe:
 
 ```bash
-nix develop                              # from the repo root
-cargo test -p mercury --release          # tests and doctests
-cargo bench -p mercury                   # evaluation-path timings
-cargo run -p mercury --release --example flight
-nix flake check                          # everything CI runs
+just test mercury                        # unit, integration and doc tests
+just test-unit mercury                   # or one kind: test-integration, test-doc
+just lint mercury                        # clippy, pedantic, -D warnings
+just example mercury flight              # one example (no name: list them)
+just examples mercury                    # build and run every example
+just bench mercury                       # evaluation-path timings
+just ci                                  # everything CI runs
 ```
 
 Licensed MIT. CasADi is LGPL-3.0-or-later and is loaded dynamically.

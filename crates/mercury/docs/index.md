@@ -1,6 +1,6 @@
 # Mercury
 
-[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
+[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg?flag=mercury)](https://codecov.io/gh/pantheon-rs/pantheon?flags%5B0%5D=mercury)
 [![API](https://img.shields.io/badge/api-rustdoc-blue)](../api/mercury/index.html)
 
