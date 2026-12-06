@@ -13,6 +13,8 @@ jobs:
     uses: ./.github/workflows/crate.yml
     with:
       crate: mercury
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
   # The one status branch protection requires for this crate.
   gate:
     name: mercury

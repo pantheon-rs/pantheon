@@ -61,6 +61,27 @@ examples crate:
         cargo run --locked --release -q -p {{ crate }} --example "$name"
     done
 
+# Line coverage of a crate's unit tests, integration tests and examples
+# (cargo-llvm-cov). Writes target/coverage/<crate>.lcov, which CI uploads to
+# Codecov, and an HTML report at target/coverage/<crate>/html/index.html.
+# Doc tests are not measured: that needs a nightly toolchain.
+[group('per-crate')]
+coverage crate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just coverage {{ crate }}
+    cargo llvm-cov clean --workspace
+    cargo llvm-cov --locked --no-report -p {{ crate }} --lib --tests
+    for example in crates/{{ crate }}/examples/*.rs; do
+        name="$(basename "$example" .rs)"
+        echo "--- example $name"
+        cargo llvm-cov run --locked --no-report -q -p {{ crate }} --example "$name"
+    done
+    mkdir -p target/coverage
+    cargo llvm-cov report -p {{ crate }} --lcov --output-path target/coverage/{{ crate }}.lcov
+    cargo llvm-cov report -p {{ crate }} --html --output-dir target/coverage/{{ crate }}
+    cargo llvm-cov report -p {{ crate }} --summary-only
+
 # Run a crate's benchmarks (release).
 [group('per-crate')]
 bench crate *args="":

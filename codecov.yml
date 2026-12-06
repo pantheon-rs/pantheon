@@ -1,0 +1,31 @@
+# Each crate's coverage job (.github/workflows/crate.yml) uploads under a flag
+# named after the crate. Components give the per-crate table in PR comments.
+# Add a crate's flag and component in the PR that adds the crate.
+codecov:
+  require_ci_to_pass: true
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: auto
+        threshold: 1%
+flag_management:
+  default_rules:
+    carryforward: true
+  individual_flags:
+    - name: mercury
+      paths: [crates/mercury/]
+component_management:
+  individual_components:
+    - component_id: mercury
+      name: mercury
+      paths: [crates/mercury/**]
+comment:
+  layout: "header, diff, flags, components, files"
+ignore:
+  - "crates/*/benches/**"
+  - "crates/*/examples/**"

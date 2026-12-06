@@ -17,13 +17,15 @@ Each CI job runs exactly one recipe, so `just <recipe> <crate>` reproduces it.
 | One CI job, e.g. clippy | `just lint mercury` |
 | Everything CI runs, incrementally | `just ci` |
 | Everything, hermetically from scratch | `just check` (`nix flake check`) |
+| Coverage report (lcov + HTML) | `just coverage mercury` |
 | Format | `just fmt` |
 | Develop | `nix develop`, then `cargo` as usual |
 
 CI has a workflow per crate (`.github/workflows/<crate>.yml`, one job per
 kind of check via `crate.yml`) and `workspace.yml` for workspace-wide checks.
 Branch protection requires each workflow's gate job, which is named after the
-workflow. A new crate adds a `<crate>.yml` like `mercury.yml`.
+workflow. A new crate adds a `<crate>.yml` like `mercury.yml` and its flag and
+component in `codecov.yml`, so Codecov reports its coverage separately.
 
 Builds and tests need the CasADi libraries, which are pinned for
 x86_64-linux only. On other systems `nix flake check` runs the formatting and

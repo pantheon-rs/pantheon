@@ -1,5 +1,7 @@
 # pantheon
 
+[![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
+
 Rust monorepo for pantheon-rs: differentiable math, aerospace plant models and
 deterministic simulation, written once and run numerically, with derivatives,
 or as a symbolic trace.

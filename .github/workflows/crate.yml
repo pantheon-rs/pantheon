@@ -9,6 +9,9 @@ on:
         description: Directory name under crates/.
         required: true
         type: string
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 permissions:
   contents: read
 jobs:
@@ -34,6 +37,49 @@ jobs:
           cache-key: ${{ inputs.crate }}-${{ matrix.recipe }}
       - name: just ${{ matrix.recipe }} ${{ inputs.crate }}
         run: nix develop --command just ${{ matrix.recipe }} ${{ inputs.crate }}
+      - name: Save cargo cache
+        if: github.ref == 'refs/heads/main' && env.CARGO_CACHE_HIT != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ env.CARGO_CACHE_KEY }}
+
+  # Coverage of the unit tests, integration tests and examples, uploaded to
+  # Codecov under a flag named after the crate (components in codecov.yml).
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: ${{ inputs.crate }}-coverage
+      - name: just coverage ${{ inputs.crate }}
+        run: nix develop --command just coverage ${{ inputs.crate }}
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: pantheon-rs/pantheon
+          files: target/coverage/${{ inputs.crate }}.lcov
+          disable_search: true
+          flags: ${{ inputs.crate }}
+          name: ${{ inputs.crate }}
+          # Codecov's "latest" CDN has served uploaders whose hash disagrees
+          # with the signed manifest; pin a known-good one, as metis does.
+          version: v11.2.7
+          # Pull requests from forks get no secrets, so only fail on our own.
+          fail_ci_if_error: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ inputs.crate }}
+          path: target/coverage/
+          retention-days: 14
       - name: Save cargo cache
         if: github.ref == 'refs/heads/main' && env.CARGO_CACHE_HIT != 'true'
         uses: actions/cache/save@v4
