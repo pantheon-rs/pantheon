@@ -4,17 +4,17 @@
 in generic model code and solves it with IPOPT by default, after CasADi's
 Opti stack and Metis' `Opti`. Decision variables and parameters are ordinary
 [`Sym`](../../api/mercury/struct.Sym.html)s, so the objective and
-constraints come from the same `Scalar` functions that simulate natively,
+constraints come from the same `Real` functions that simulate natively,
 and the optimum can be checked by running them on `f64`.
 
 ## A first problem
 
 ```rust
-use mercury::Scalar;
+use mercury::Real;
 use mercury::opti::{Opti, SolveOptions, Var};
 
 /// Squared distance from (1, 2).
-fn distance2<T: Scalar>(x: T, y: T) -> T {
+fn distance2<T: Real>(x: T, y: T) -> T {
     (x - 1.0).powi(2) + (y - 2.0).powi(2)
 }
 

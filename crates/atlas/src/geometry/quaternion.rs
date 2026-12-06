@@ -48,7 +48,7 @@ const SLERP_SMALL_ANGLE_SQUARED: f64 = 1e-8;
 /// A quaternion `w + x i + y j + z k`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quaternion<T> {
-    /// Scalar part.
+    /// Real part.
     pub w: T,
     /// First vector component.
     pub x: T,

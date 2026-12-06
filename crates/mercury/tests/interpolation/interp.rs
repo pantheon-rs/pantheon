@@ -6,13 +6,13 @@
 
 use mercury::interp::{Extrapolation, Interpolator, Method, interpn};
 use mercury::testing::{Model, Options, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Scalar};
+use mercury::{Error, Function, Real};
 
 /// Evaluates a table at one point, for the test harness.
 struct Lookup(Interpolator);
 
 impl Model for Lookup {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         vec![self.0.eval(x).unwrap()]
     }
 }

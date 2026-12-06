@@ -4,7 +4,7 @@
 //! forms, and traced sample values give the native coefficients.
 
 use mercury::Error;
-use mercury::Scalar;
+use mercury::Real;
 use mercury::pce::{PceBasis, PceOptions, Truncation, polynomial, polynomial_squared_norm};
 use mercury::quadrature::{
     Distribution, QuadratureGrid, RuleFamily, stochastic_quadrature_rule, tensor_product_quadrature,
@@ -149,7 +149,7 @@ fn truncations_have_the_expected_terms_in_order() {
 }
 
 /// `y = a + 2 ξ₀ + ξ₀ ξ₁ + 3 ξ₁²` for `ξ₀ ~ N(0, 1)`, `ξ₁ ~ U(-1, 1)`.
-fn model_value<T: Scalar>(a: T, xi: &[f64]) -> T {
+fn model_value<T: Real>(a: T, xi: &[f64]) -> T {
     a + 2.0 * xi[0] + xi[0] * xi[1] + 3.0 * xi[1] * xi[1]
 }
 
@@ -223,7 +223,7 @@ fn nonlinear_model_converges_to_closed_form_statistics() {
 struct Statistics(PceBasis, QuadratureGrid);
 
 impl Model for Statistics {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         let Self(basis, grid) = self;
         let y: Vec<T> = grid
             .points
@@ -248,7 +248,7 @@ impl Model for Statistics {
 struct Eval(PceBasis);
 
 impl Model for Eval {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         self.0.evaluate(x).unwrap()
     }
 }

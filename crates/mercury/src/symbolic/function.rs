@@ -5,7 +5,8 @@ use casadi::Matrix as _;
 
 use crate::error::expect_len;
 use crate::lock::casadi_lock;
-use crate::{CompiledFunction, Error, Matrix, Result, Scalar, Sym, sym};
+use crate::scalar::{Lane, recast_all};
+use crate::{CompiledFunction, Error, Matrix, Real, Result, Sym, sym};
 
 /// A model traced once into a CasADi SX graph.
 ///
@@ -71,13 +72,13 @@ impl Function {
     ///
     /// `inputs` names each input and gives its length; `body` receives one
     /// `Vec<Sym>` per input and returns one `Vec<Sym>` per name in `outputs`.
-    /// Write `body` by calling model code that is generic over [`Scalar`], so
+    /// Write `body` by calling model code that is generic over [`Real`], so
     /// the same code also runs on `f64`.
     ///
     /// ```
-    /// use mercury::{Function, Scalar};
+    /// use mercury::{Function, Real};
     ///
-    /// fn energy<T: Scalar>(m: T, v: T) -> T {
+    /// fn energy<T: Real>(m: T, v: T) -> T {
     ///     m * v * v * 0.5
     /// }
     ///
@@ -112,7 +113,7 @@ impl Function {
     /// the column-vector case with output lengths taken from `body`.
     ///
     /// ```
-    /// use mercury::{Function, Scalar};
+    /// use mercury::{Function, Real};
     ///
     /// // Trace of a 2x2 matrix and its transpose.
     /// let f = Function::trace_shaped(
@@ -310,15 +311,46 @@ impl Function {
         out.iter().map(dm_to_matrix).collect()
     }
 
-    /// Evaluates on any [`Scalar`]: numerically for `f64`, or as a call node
+    /// Evaluates on any [`Real`]: numerically for `f64`, or as a call node
     /// in the current trace for [`Sym`], so models can be built from
     /// functions without duplicating code. Arguments and outputs are
     /// flattened column-major.
     ///
     /// # Errors
-    /// As [`eval`](Self::eval).
-    pub fn call<T: Scalar>(&self, args: &[&[T]]) -> Result<Vec<Vec<T>>> {
-        T::call_function(self, args)
+    /// As [`eval`](Self::eval); [`Error::Invalid`] for a `T` other than
+    /// `f64` and `Sym`.
+    pub fn call<T: Real>(&self, args: &[&[T]]) -> Result<Vec<Vec<T>>> {
+        match Lane::of::<T>("Function::call")? {
+            Lane::Native => {
+                let args: Vec<Vec<f64>> = args.iter().map(|a| recast_all(a)).collect();
+                let refs: Vec<&[f64]> = args.iter().map(Vec::as_slice).collect();
+                let out = self.eval(&refs)?;
+                Ok(out.iter().map(|m| recast_all(m.as_slice())).collect())
+            }
+            Lane::Traced => {
+                let args: Vec<Vec<Sym>> = args.iter().map(|a| recast_all(a)).collect();
+                let out = self.call_traced(&args)?;
+                Ok(out.iter().map(|o| recast_all(o)).collect())
+            }
+        }
+    }
+
+    /// The traced lane of [`call`](Self::call): one call node on the
+    /// current trace.
+    fn call_traced(&self, args: &[Vec<Sym>]) -> Result<Vec<Vec<Sym>>> {
+        expect_len(
+            || format!("arguments of '{}'", self.name()),
+            self.n_in(),
+            args.len(),
+        )?;
+        let mut columns = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter().enumerate() {
+            self.check_input(i, arg.len())?;
+            let (r, c) = self.input_shape(i);
+            columns.push(Sym::column(arg).reshape(to_i64(r), to_i64(c)));
+        }
+        let outputs: Vec<ca::SX> = self.inner.eval(columns);
+        Ok(outputs.iter().map(Sym::elements).collect())
     }
 
     /// Jacobian of output `output` with respect to input `input`, as a

@@ -17,8 +17,7 @@ use casadi::Matrix as _;
 
 use atlas::linalg::{LinalgError, SMatrix, SVector};
 
-use crate::function::to_i64;
-use crate::{Function, Real, Result, Scalar, error::expect_len};
+use crate::Real;
 
 /// A symbolic scalar: one node of the CasADi SX graph being traced.
 ///
@@ -263,7 +262,7 @@ macro_rules! sym_assign {
 
 sym_assign!(AddAssign add_assign +, SubAssign sub_assign -, MulAssign mul_assign *, DivAssign div_assign /);
 
-/// Exists only because nalgebra's `Scalar` bound requires `PartialEq`;
+/// Exists only because nalgebra's `Real` bound requires `PartialEq`;
 /// calling it panics.
 ///
 /// A `bool` cannot depend on a value that is unknown while tracing, so
@@ -489,34 +488,6 @@ impl Real for Sym {
         a: &SMatrix<Self, N, N>,
     ) -> std::result::Result<(SVector<Self, N>, SMatrix<Self, N, N>), LinalgError> {
         crate::eigen::symmetric_closed_form(a)
-    }
-}
-
-impl Scalar for Sym {
-    fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
-        expect_len(
-            || format!("arguments of '{}'", f.name()),
-            f.n_in(),
-            args.len(),
-        )?;
-        let mut columns = Vec::with_capacity(args.len());
-        for (i, arg) in args.iter().enumerate() {
-            f.check_input(i, arg.len())?;
-            let (r, c) = f.input_shape(i);
-            columns.push(Self::column(arg).reshape(to_i64(r), to_i64(c)));
-        }
-        let outputs: Vec<ca::SX> = f.casadi().eval(columns);
-        Ok(outputs.iter().map(Self::elements).collect())
-    }
-    fn interpolate(table: &crate::interp::Interpolator, x: &[Self]) -> Self {
-        table.eval_dense(x)
-    }
-    fn interpolate_values(
-        table: &crate::interp::Interpolator,
-        values: &[Self],
-        x: &[Self],
-    ) -> crate::Result<Self> {
-        table.eval_dense_with(values, x)
     }
 }
 

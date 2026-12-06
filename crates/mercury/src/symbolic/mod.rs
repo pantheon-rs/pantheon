@@ -1,4 +1,4 @@
-//! Tracing and the write-once contract: `Scalar`, `Sym`, `Function` and its compiled form, sparsity, and structural analysis of traced graphs.
+//! Tracing and the write-once contract: `Real`, `Sym`, `Function` and its compiled form, sparsity, and structural analysis of traced graphs.
 
 pub(crate) mod compiled;
 pub(crate) mod diagnostics;

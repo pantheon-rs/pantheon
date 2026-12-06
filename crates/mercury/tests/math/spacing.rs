@@ -4,16 +4,16 @@
 
 use mercury::testing::{Model, Options, assert_differentiable};
 use mercury::{
-    Error, Function, Result, Scalar, Sym, cosine_spacing, geomspace, linspace, logspace, sinspace,
+    Error, Function, Real, Result, Sym, cosine_spacing, geomspace, linspace, logspace, sinspace,
 };
 
 type Spacing<T> = fn(T, T, usize) -> Result<Vec<T>>;
 
-fn sinspace_reversed<T: Scalar>(a: T, b: T, n: usize) -> Result<Vec<T>> {
+fn sinspace_reversed<T: Real>(a: T, b: T, n: usize) -> Result<Vec<T>> {
     sinspace(a, b, n, true)
 }
 
-fn all<T: Scalar>() -> [(&'static str, Spacing<T>); 6] {
+fn all<T: Real>() -> [(&'static str, Spacing<T>); 6] {
     [
         ("linspace", linspace),
         ("cosine_spacing", cosine_spacing),
@@ -152,7 +152,7 @@ struct Spaced {
 }
 
 impl Model for Spaced {
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
         (all::<T>()[self.which].1)(x[0], x[1], self.n).unwrap()
     }
 }

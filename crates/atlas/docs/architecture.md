@@ -80,10 +80,11 @@ alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
 while a traced solve has no values to check and evaluates to infinities or
 NaN at a singular matrix.
 
-Mercury's `Scalar` extends `Real` with the operations that still need
-CasADi (calling a traced function, table lookups). Code that needs only
-`Real` builds without CasADi, runs on the target, and Mercury still traces
-it.
+Mercury's model code is written against `Real` too. Its operations that
+need CasADi on one lane (calling a traced function, table lookups) take
+any `T: Real` and dispatch on whether `T` is `f64` or `Sym`, so no hook for
+them reaches `Real`. Code that needs only `Real` builds without CasADi,
+runs on the target, and Mercury still traces it.
 
 Only `f64` is a numeric lane. Whether flight code runs in `f32` is an open
 question in #106; the `T op f64` bounds would need rethinking for it.

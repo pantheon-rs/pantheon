@@ -3,7 +3,7 @@
 //!
 //! Decision variables and parameters are ordinary [`Sym`]s in a trace frame
 //! that the [`Opti`] owns, so objectives and constraints are built by the
-//! same generic [`Scalar`](crate::Scalar) code that runs natively on `f64`.
+//! same generic [`Real`](crate::Real) code that runs natively on `f64`.
 //! At [`Opti::solve`] the problem is stacked into one SX function
 //! `(x, p) -> (f, g)` and handed to CasADi's `nlpsol("ipopt")`, or to the
 //! [`Solver`] chosen in [`SolveOptions`].
@@ -238,9 +238,9 @@ impl SolveStats {
 ///
 /// ```
 /// use mercury::opti::{Opti, SolveOptions, Var};
-/// use mercury::Scalar;
+/// use mercury::Real;
 ///
-/// fn rosenbrock<T: Scalar>(x: T, y: T) -> T {
+/// fn rosenbrock<T: Real>(x: T, y: T) -> T {
 ///     (T::from(1.0) - x).powi(2) + (y - x * x).powi(2) * 100.0
 /// }
 ///

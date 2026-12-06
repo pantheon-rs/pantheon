@@ -3,7 +3,7 @@
 Mercury has two kinds of linear algebra, for two jobs:
 
 - **Model code** uses small fixed-size vectors and matrices from
-  [nalgebra](https://nalgebra.rs) over `T: Scalar`, re-exported in
+  [nalgebra](https://nalgebra.rs) over `T: Real`, re-exported in
   [`linalg`](../../api/mercury/linalg/index.html). Their storage is on the
   stack, so arithmetic on them never allocates on the `f64` lane (only the
   general `eig` uses heap workspace), and they trace like any other
@@ -16,13 +16,13 @@ Mercury has two kinds of linear algebra, for two jobs:
 ## Fixed-size types in model code
 
 `Vector3<T>`, `Matrix3<T>`, `SMatrix<T, R, C>` and friends work with
-`T: Scalar`: addition, products, `transpose`, `dot`, `cross`,
+`T: Real`: addition, products, `transpose`, `dot`, `cross`,
 `component_mul`, `map` and outer products all run on both lanes, with the
 same operations in the same order, so the native and traced results agree
 bit for bit.
 
 nalgebra's own `norm`, `normalize`, `lu`, `try_inverse` and decompositions
-need value comparisons to pivot, so they do not compile for `T: Scalar` (a
+need value comparisons to pivot, so they do not compile for `T: Real` (a
 pivot chosen while tracing would be wrong at other inputs). Use these
 instead; all but `norm_with` and `eig` come from the flight-safe
 [`atlas::linalg`](../../api/atlas/linalg/index.html), so flight code calls
@@ -73,7 +73,7 @@ body-frame vectors to the reference frame.
 ## Quaternions
 
 [`Quaternion`](../../api/mercury/quaternion/struct.Quaternion.html) is a
-unit quaternion `(w, x, y, z)` written once over `Scalar`. Every operation is
+unit quaternion `(w, x, y, z)` written once over `Real`. Every operation is
 branch-free, so it traces into one graph valid at every input, including
 [`from_rotation_matrix`](../../api/mercury/quaternion/struct.Quaternion.html#method.from_rotation_matrix)
 and [`slerp`](../../api/mercury/quaternion/fn.slerp.html), whose usual

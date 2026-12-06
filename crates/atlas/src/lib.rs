@@ -85,7 +85,7 @@ mod guides {
     guide!(Readme, "../README.md");
     guide!(Landing, "../docs/index.md");
     guide!(Architecture, "../docs/architecture.md");
-    guide!(Scalar, "../docs/guide/scalar.md");
+    guide!(Real, "../docs/guide/scalar.md");
     guide!(Rotations, "../docs/guide/rotations.md");
     guide!(Spacing, "../docs/guide/spacing.md");
 }
