@@ -1,0 +1,94 @@
+# Fallback review by Claude when CodeRabbit can't review a pull request.
+#
+# Runs when CodeRabbit's summary comment turns into its rate-limit notice, or
+# when a collaborator comments `/claude-review` on a pull request. Needs the
+# repository secret CLAUDE_CODE_OAUTH_TOKEN, created with `claude setup-token`.
+name: Claude fallback review
+on:
+  issue_comment:
+    # CodeRabbit edits its summary comment into the rate-limit notice.
+    types: [created, edited]
+permissions:
+  contents: read
+concurrency:
+  group: claude-review-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      (
+        (
+          github.event.comment.user.login == 'coderabbitai[bot]' &&
+          contains(github.event.comment.body, 'rate limited by coderabbit.ai') &&
+          (
+            github.event.action == 'created' ||
+            !contains(github.event.changes.body.from, 'rate limited by coderabbit.ai')
+          )
+        ) ||
+        (
+          github.event.action == 'created' &&
+          startsWith(github.event.comment.body, '/claude-review') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+        )
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          allowed_bots: coderabbitai[bot]
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.issue.number }}
+
+            You are reviewing this pull request because CodeRabbit could not.
+            The pull request head is checked out. Get the diff with
+            `gh pr diff ${{ github.event.issue.number }}` and the description
+            with `gh pr view ${{ github.event.issue.number }}`. Read AGENTS.md
+            and the AGENTS.md of every crate the diff touches first; they are
+            the project's rules.
+
+            Report only real problems, most severe first. Priorities:
+            1. Correctness: wrong results, numerical errors (lost precision,
+               unguarded division, NaN/inf propagation, wrong tolerances),
+               panics or unwraps reachable from public API, edge cases, and
+               partial outputs or stale caches returned as success after a
+               failure.
+            2. Architecture: crate layering (mercury <- vulcan <- icarus, see
+               nix/crate-layers.nix), model code generic over `Scalar` and
+               written once, one generic implementation per primitive,
+               explicit boundary validation, speculative abstractions, empty
+               crates or stubs, copy-pasted logic, dead code.
+            3. Tests: behavior changes without tests, tests that mirror the
+               implementation instead of checking independent answers, and
+               missing native-vs-traced checks.
+            4. Security: unsafe code, unchecked FFI to CasADi, secrets, and
+               workflow or Nix changes that widen permissions or fetch
+               unpinned inputs.
+            Also flag dependency, CasADi pin or toolchain updates the PR does
+            not explain. Skip style that `nix fmt` or clippy already enforce.
+            For a recurring issue, suggest the lint or test that would prevent
+            it.
+
+            Post each finding as an inline comment on the line with
+            `mcp__github_inline_comment__create_inline_comment` (with
+            `confirmed: true`). Then post one summary comment with
+            `gh pr comment ${{ github.event.issue.number }} --body-file -`
+            that starts with "Claude fallback review", lists the findings by
+            severity, and says plainly if you found nothing blocking. Only post
+            GitHub comments; do not push, approve or request changes.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
