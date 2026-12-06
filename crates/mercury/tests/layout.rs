@@ -5,27 +5,12 @@
 use std::fs;
 use std::path::Path;
 
+#[path = "../../../testing/layout.rs"]
+mod layout;
+
 #[test]
 fn every_category_test_file_is_declared_in_its_main() {
-    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let mut missing = Vec::new();
-    for category in fs::read_dir(&tests).unwrap() {
-        let dir = category.unwrap().path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let main = fs::read_to_string(dir.join("main.rs")).unwrap_or_default();
-        for file in fs::read_dir(&dir).unwrap() {
-            let path = file.unwrap().path();
-            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let is_rs = path.extension().is_some_and(|e| e == "rs");
-            if is_rs && stem != "main" && !main.contains(&format!("mod {stem};")) {
-                missing.push(path.strip_prefix(&tests).unwrap().display().to_string());
-            }
-        }
-    }
+    let missing = layout::undeclared(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests"));
     assert!(
         missing.is_empty(),
         "test files not declared in their main.rs: {missing:?}"
@@ -84,7 +69,7 @@ fn only_the_compiled_abi_allows_unsafe_code() {
 /// `unsafe_code`, in any spelling: listed with other lints, spaced,
 /// commented, or inside `cfg_attr`.
 fn allows_unsafe_code(text: &str) -> bool {
-    let compact: String = strip_comments(text)
+    let compact: String = layout::strip_comments(text)
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
@@ -98,25 +83,6 @@ fn allows_unsafe_code(text: &str) -> bool {
             matches!(&path[start..], "allow" | "expect") && !prefix[open + 1..].contains(')')
         })
     })
-}
-
-/// Source text with `//` and `/* */` comments removed.
-fn strip_comments(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while !rest.is_empty() {
-        if let Some(after) = rest.strip_prefix("//") {
-            rest = after.find('\n').map_or("", |i| &after[i..]);
-        } else if let Some(after) = rest.strip_prefix("/*") {
-            rest = after.find("*/").map_or("", |i| &after[i + 2..]);
-            out.push(' ');
-        } else {
-            let c = rest.chars().next().unwrap();
-            out.push(c);
-            rest = &rest[c.len_utf8()..];
-        }
-    }
-    out
 }
 
 #[test]

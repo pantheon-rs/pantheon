@@ -148,3 +148,49 @@ fn bad_arguments_are_errors() {
         "endpoints must be finite, nonzero and of one sign"
     );
 }
+
+#[test]
+fn endpoints_are_checked_before_the_slice() {
+    let mut empty: [f64; 0] = [];
+    assert_eq!(
+        geomspace(0.0, 1.0, &mut empty),
+        Err(SpacingError::InvalidGeometricEndpoints)
+    );
+    assert_eq!(
+        logspace(f64::NAN, 1.0, &mut empty),
+        Err(SpacingError::NonFiniteExponent)
+    );
+    for (name, fill) in ALL {
+        assert_eq!(
+            fill(1.0, 2.0, &mut empty),
+            Err(SpacingError::TooFewPoints { got: 0 }),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn finite_endpoints_never_overflow_an_interior_point() {
+    // `end - start` and `end / start` overflow here; the points do not.
+    let mut three = [0.0; 3];
+    linspace(-1e308, 1e308, &mut three).unwrap();
+    assert_eq!(three, [-1e308, 0.0, 1e308]);
+    geomspace(1e-300, 1e300, &mut three).unwrap();
+    assert!((three[1] - 1.0).abs() < 1e-12, "{three:?}");
+    geomspace(-1e300, -1e-300, &mut three).unwrap();
+    assert!((three[1] + 1.0).abs() < 1e-12, "{three:?}");
+    for (name, fill) in ALL {
+        if name == "logspace" {
+            continue;
+        }
+        let (a, b) = if name == "geomspace" {
+            (f64::MIN_POSITIVE, f64::MAX)
+        } else {
+            (f64::MIN, f64::MAX)
+        };
+        let mut v = [0.0; 9];
+        fill(a, b, &mut v).unwrap();
+        assert!(v.iter().all(|x| x.is_finite()), "{name}: {v:?}");
+        assert!(v.windows(2).all(|w| w[0] <= w[1]), "{name}: {v:?}");
+    }
+}

@@ -30,6 +30,18 @@ fn min_and_max_skip_nan() {
     assert!(Real::max(f64::NAN, f64::NAN).is_nan());
 }
 
+#[test]
+fn min_and_max_pick_a_signed_zero_in_either_order() {
+    for (a, b) in [(0.0, -0.0), (-0.0, 0.0)] {
+        assert_eq!(Real::min(a, b).to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(Real::max(a, b).to_bits(), 0.0_f64.to_bits());
+    }
+    for z in [0.0_f64, -0.0] {
+        assert_eq!(Real::min(z, z).to_bits(), z.to_bits());
+        assert_eq!(Real::max(z, z).to_bits(), z.to_bits());
+    }
+}
+
 /// `%` through the `Real` bound.
 fn rem<T: Real>(a: T, b: f64) -> T {
     a % b

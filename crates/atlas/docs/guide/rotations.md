@@ -98,8 +98,10 @@ so it traces into one graph valid at every input:
 - **Rotation vectors and `slerp`** switch to Taylor series near zero angle,
   so their values and derivatives stay exact where the general formulas
   divide by the angle.
-- **Norms** are scaled by the largest coefficient, so `norm`, `normalized`
-  and `inverse` neither overflow nor underflow for any finite quaternion.
+- **Norms** are scaled by the largest coefficient before squaring, so no
+  intermediate overflows or underflows. `norm`, `normalized` and `inverse`
+  are finite whenever the true result is representable and, for the last
+  two, the quaternion is nonzero.
 
 Conversions assume unit quaternions except where noted; call
 `normalized()` on accumulated products.

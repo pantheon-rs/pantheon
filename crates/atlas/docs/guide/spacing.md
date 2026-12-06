@@ -3,7 +3,10 @@
 [`spacing`](../../api/atlas/spacing/index.html) fills a slice the caller
 owns with points on an interval, so it never allocates. The slice's length
 is the number of points, at least two, and the first and last elements are
-the endpoints exactly, not the result of arithmetic on them.
+the endpoints exactly, not the result of arithmetic on them. `logspace`
+takes exponents, so its ends are `10^start` and `10^end`. Interior points
+stay finite whenever the ends are, even when `end - start` or
+`end / start` would overflow.
 
 ```rust
 use atlas::spacing::{cosine_spacing, linspace, logspace};
@@ -34,8 +37,9 @@ assert!((decades[2] - 100.0).abs() < 1e-12);
 Endpoints may be any `Real`, traced ones included. Failures are a
 [`SpacingError`](../../api/atlas/spacing/enum.SpacingError.html): too few
 points, a non-finite `logspace` exponent, or `geomspace` endpoints that are
-zero, non-finite or of opposite signs. Endpoints only known when a trace is
-evaluated are not checked; an invalid pair gives NaN or infinite points
-there.
+zero, non-finite or of opposite signs. Endpoints are checked before the
+slice's length, so an empty slice checks them alone. Endpoints only known
+when a trace is evaluated are not checked; an invalid pair gives points
+that mean nothing there.
 
 Mercury's `linspace` and friends allocate a `Vec` and call these.

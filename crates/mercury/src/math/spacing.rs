@@ -12,21 +12,32 @@ use atlas::spacing::{self as atlas_spacing, SpacingError};
 use crate::{Error, Result, Scalar};
 
 /// `n` points written by `fill`, which reports a bad `n` or bad endpoints.
+///
+/// `fill` first runs on an empty slice, where Atlas checks only the
+/// endpoints, so bad endpoints are reported before anything is allocated.
 fn points<T: Scalar>(
     what: &str,
     start: T,
     end: T,
     n: usize,
-    fill: impl FnOnce(&mut [T]) -> core::result::Result<(), SpacingError>,
+    fill: impl Fn(&mut [T]) -> core::result::Result<(), SpacingError>,
 ) -> Result<Vec<T>> {
-    let mut out = vec![T::zero(); n];
-    fill(&mut out).map_err(|e| {
+    let report = |e: SpacingError| {
         let got = match e {
             SpacingError::TooFewPoints { .. } => String::new(),
             _ => format!(", got {start:?} and {end:?}"),
         };
         Error::Invalid(format!("{what}: {e}{got}"))
-    })?;
+    };
+    match fill(&mut []) {
+        Err(SpacingError::TooFewPoints { .. }) | Ok(()) => {}
+        Err(e) => return Err(report(e)),
+    }
+    if n < 2 {
+        return Err(report(SpacingError::TooFewPoints { got: n }));
+    }
+    let mut out = vec![T::zero(); n];
+    fill(&mut out).map_err(report)?;
     Ok(out)
 }
 
@@ -78,7 +89,7 @@ pub fn logspace<T: Scalar>(start: T, end: T, n: usize) -> Result<Vec<T>> {
 /// sign; negative ranges work like positive ones.
 ///
 /// Endpoints only known at evaluation are not checked: an invalid pair gives
-/// NaN or infinite interior points there.
+/// interior points that mean nothing there.
 ///
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`, or an endpoint known while tracing is zero

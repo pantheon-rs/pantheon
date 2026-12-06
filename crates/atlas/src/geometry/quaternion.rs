@@ -99,8 +99,9 @@ impl<T: Real> Quaternion<T> {
         self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z
     }
 
-    /// The Euclidean norm of the coefficients, scaled so it neither
-    /// overflows nor underflows for any finite quaternion.
+    /// The Euclidean norm of the coefficients. The coefficients are scaled
+    /// before squaring, so the result is finite and nonzero whenever the
+    /// true norm is representable.
     pub fn norm(&self) -> T {
         let (unit, m) = self.balanced();
         unit.squared_norm().sqrt() * m
@@ -112,8 +113,10 @@ impl<T: Real> Quaternion<T> {
         unit.scale(T::one() / unit.squared_norm().sqrt())
     }
 
-    /// The multiplicative inverse, `conjugate / squared_norm`, for any
-    /// nonzero finite quaternion; NaN for zero.
+    /// The multiplicative inverse, `conjugate / squared_norm`; NaN for
+    /// zero. No intermediate overflows, so coefficients are finite whenever
+    /// the true ones are representable: not for `1e-310`, whose inverse
+    /// `1e310` is beyond `f64`.
     pub fn inverse(&self) -> Self {
         let (unit, m) = self.balanced();
         unit.conjugate()

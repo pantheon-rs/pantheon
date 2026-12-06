@@ -137,9 +137,11 @@ pub trait Real:
     /// Magnitude of `self` with the sign of `sign`, including the sign of a
     /// zero (C `copysign`).
     fn copysign(self, sign: Self) -> Self;
-    /// Smaller of two values; a NaN argument yields the other value.
+    /// Smaller of two values; a NaN argument yields the other value. For
+    /// `f64`, the smaller of `0.0` and `-0.0` is `-0.0` in either order.
     fn min(self, other: Self) -> Self;
-    /// Larger of two values; a NaN argument yields the other value.
+    /// Larger of two values; a NaN argument yields the other value. For
+    /// `f64`, the larger of `0.0` and `-0.0` is `0.0` in either order.
     fn max(self, other: Self) -> Self;
 
     /// `1` if `self < other`, else `0`. Prefer [`lt`](crate::lt).
@@ -264,11 +266,30 @@ impl Real for f64 {
     fn copysign(self, sign: Self) -> Self {
         Self::copysign(self, sign)
     }
+    // Core's `f64::min` and `f64::max` may return either zero for `0.0`
+    // and `-0.0`, so the result could differ between targets. Equal
+    // nonzero values have the same bits, so only zeros need a rule.
     fn min(self, other: Self) -> Self {
-        Self::min(self, other)
+        if self < other || other.is_nan() {
+            self
+        } else if other < self || self.is_nan() {
+            other
+        } else if self.is_sign_negative() {
+            self
+        } else {
+            other
+        }
     }
     fn max(self, other: Self) -> Self {
-        Self::max(self, other)
+        if self > other || other.is_nan() {
+            self
+        } else if other > self || self.is_nan() {
+            other
+        } else if self.is_sign_positive() {
+            self
+        } else {
+            other
+        }
     }
     fn less(self, other: Self) -> Self {
         Self::from(u8::from(self < other))

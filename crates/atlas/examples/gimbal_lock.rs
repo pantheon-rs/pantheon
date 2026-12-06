@@ -21,7 +21,7 @@ fn main() {
     let (roll, yaw) = (0.4, -1.1);
     println!(
         "{:>12} {:>14} {:>14} {:>14}",
-        "90° - pitch", "Euler rebuild", "ε / cos(pitch)", "matrix trip"
+        "90° - pitch", "Euler rebuild", "bound", "matrix trip"
     );
     for gap in [1e-1, 1e-3, 1e-5, 1e-7, 0.0] {
         let q = Quaternion::from_euler(roll, FRAC_PI_2 - gap, yaw);
@@ -36,15 +36,17 @@ fn main() {
         let back = Quaternion::from_rotation_matrix(&m);
         let trip_error = max_error(&back.to_rotation_matrix(), &m);
 
-        let bound = f64::EPSILON / gap.sin().max(f64::EPSILON);
+        // About ε / cos(pitch) near lock; at lock itself, where roll ∓ yaw
+        // is all that is defined and all that is kept, just ε.
+        let bound = if gap == 0.0 {
+            f64::EPSILON
+        } else {
+            f64::EPSILON / gap.sin()
+        };
         println!("{gap:>12.0e} {euler_error:>14.2e} {bound:>14.2e} {trip_error:>14.2e}");
 
-        // The rebuilt rotation is as good as Euler angles allow, never worse
-        // than a few ε / cos(pitch), and exact at lock itself.
-        assert!(
-            euler_error <= 8.0 * bound.min(1.0),
-            "gap {gap}: {euler_error:e}"
-        );
+        // The rebuilt rotation is as good as Euler angles allow.
+        assert!(euler_error <= 8.0 * bound, "gap {gap}: {euler_error:e}");
         assert!(trip_error < 8.0 * f64::EPSILON, "gap {gap}: {trip_error:e}");
     }
     let at_lock = Quaternion::from_euler(roll, FRAC_PI_2, yaw).to_euler();

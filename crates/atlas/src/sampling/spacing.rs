@@ -4,7 +4,12 @@
 //! Each function fills a caller-provided slice, so nothing allocates: the
 //! slice's length is the number of points, at least 2. The first and last
 //! elements are the endpoint values themselves, not the result of
-//! arithmetic on them.
+//! arithmetic on them (for [`logspace`], the endpoints are `10^start` and
+//! `10^end`). Endpoints are checked before the slice, so an empty slice
+//! checks the endpoints alone: it fails with
+//! [`TooFewPoints`](SpacingError::TooFewPoints) only if they are valid.
+//! Interior points stay finite whenever the endpoints are (for
+//! [`logspace`], whenever `10^start` and `10^end` are).
 //!
 //! ```
 //! use atlas::spacing::linspace;
@@ -88,9 +93,9 @@ pub fn sinspace<T: Real>(
 /// Points `10^e` for exponents `e` evenly spaced from `start` to `end`.
 ///
 /// # Errors
-/// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points, and
 /// [`SpacingError::NonFiniteExponent`] if an exponent known while building
-/// is infinite or NaN.
+/// is infinite or NaN, then [`SpacingError::TooFewPoints`] if `out` holds
+/// fewer than two points.
 pub fn logspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     if [start, end]
         .iter()
@@ -110,13 +115,17 @@ pub fn logspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingE
 /// `start · (end / start)^s`. Both endpoints must be nonzero and of one
 /// sign; negative ranges work like positive ones.
 ///
+/// Each point is computed as `sign · |start|^(1-s) · |end|^s`, a weighted
+/// geometric mean that lies between the endpoints' magnitudes, so no
+/// intermediate overflows even when `end / start` would.
+///
 /// Endpoints only known at evaluation are not checked: an invalid pair
-/// gives NaN or infinite interior points there.
+/// gives interior points that mean nothing there.
 ///
 /// # Errors
-/// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points, and
 /// [`SpacingError::InvalidGeometricEndpoints`] if an endpoint known while
-/// building is zero or not finite, or the two have opposite signs.
+/// building is zero or not finite, or the two have opposite signs, then
+/// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points.
 pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     let (a, b) = (start.constant(), end.constant());
     let bad = |v: Option<f64>| v.is_some_and(|v| v == 0.0 || !v.is_finite());
@@ -125,20 +134,38 @@ pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), Spacing
     if bad(a) || bad(b) || opposite {
         return Err(SpacingError::InvalidGeometricEndpoints);
     }
-    let ratio = end / start;
-    fill(start, end, out, |s| start * ratio.powf(T::from(s)))
+    let (sign, from, to) = (start.sign(), start.abs(), end.abs());
+    fill(start, end, out, |s| {
+        sign * from.powf(T::from(1.0 - s)) * to.powf(T::from(s))
+    })
 }
 
-/// Fills `out` with `start + (end - start) * s` for fractions `s` that run
-/// from 0 to 1.
+/// Fills `out` with points at fractions `s` from 0 to 1 of the way from
+/// `start` to `end`.
+///
+/// Like C++'s `std::lerp`: endpoints known to have opposite signs use the
+/// weighted sum `start · (1 - s) + end · s`, since `end - start` could
+/// overflow; others use `start + (end - start) · s`, which cannot overflow
+/// for one sign. Both are monotone in `s` where they are used.
 fn by_fraction<T: Real>(
     start: T,
     end: T,
     out: &mut [T],
     fraction: impl Fn(f64) -> f64,
 ) -> Result<(), SpacingError> {
-    let span = end - start;
-    fill(start, end, out, |s| start + span * fraction(s))
+    let opposite = matches!(
+        (start.constant(), end.constant()),
+        (Some(a), Some(b)) if (a < 0.0 && b > 0.0) || (a > 0.0 && b < 0.0)
+    );
+    if opposite {
+        fill(start, end, out, |s| {
+            let f = fraction(s);
+            start * (1.0 - f) + end * f
+        })
+    } else {
+        let span = end - start;
+        fill(start, end, out, |s| start + span * fraction(s))
+    }
 }
 
 /// Fills `out` with `point(i / (n - 1))`, then sets the ends to `start` and

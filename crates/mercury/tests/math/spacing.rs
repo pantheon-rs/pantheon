@@ -142,6 +142,10 @@ fn rejects_too_few_points_and_invalid_ranges() {
     assert!(invalid(&geomspace(0.0, 10.0, 4)));
     assert!(invalid(&geomspace(-1.0, 10.0, 4)));
     assert!(invalid(&geomspace(1.0, f64::INFINITY, 4)));
+    // Endpoints are checked before the output is allocated, so a request
+    // too large to allocate still reports them.
+    assert!(invalid(&geomspace(0.0, 1.0, usize::MAX)));
+    assert!(invalid(&logspace(f64::NAN, 1.0, usize::MAX)));
 }
 
 #[test]
