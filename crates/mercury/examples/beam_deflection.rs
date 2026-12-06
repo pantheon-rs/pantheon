@@ -2,7 +2,7 @@
 //! discretized with the trapezoidal rule, solved as equality constraints and
 //! compared with the analytic deflection `w = q x^2 (x^2 - 4Lx + 6L^2) / 24EI`.
 //!
-//! `tests/opti.rs` includes this file and checks [`solve`] against the
+//! `tests/optimization/opti.rs` includes this file and checks [`solve`] against the
 //! analytic profile.
 
 use mercury::opti::{Opti, SolveOptions, Var};

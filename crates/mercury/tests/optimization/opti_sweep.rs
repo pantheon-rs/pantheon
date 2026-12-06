@@ -6,7 +6,7 @@
 use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::{Error, Sym};
 
-#[path = "../examples/parametric_sweep.rs"]
+#[path = "../../examples/parametric_sweep.rs"]
 #[allow(dead_code)]
 mod example;
 
