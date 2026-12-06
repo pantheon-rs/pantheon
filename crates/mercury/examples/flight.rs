@@ -1,10 +1,10 @@
 //! One vertical-flight model, written once: simulated natively, then traced
 //! for exact sensitivities and compiled for repeated evaluation.
 
-use mercury::{Function, Scalar};
+use mercury::{Function, Real};
 
 /// 100 explicit steps (1 s) of vertical flight with quadratic drag.
-fn flight<T: Scalar>(height: T, velocity: T, mass: T, thrust: T) -> [T; 2] {
+fn flight<T: Real>(height: T, velocity: T, mass: T, thrust: T) -> [T; 2] {
     let dt = 0.01;
     let (mut h, mut v) = (height, velocity);
     for _ in 0..100 {

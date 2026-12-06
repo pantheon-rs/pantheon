@@ -12,14 +12,14 @@ use mercury::transcription::{
     MultipleShooting, Pseudospectral, PseudospectralOptions, PseudospectralScheme, ShootingOptions,
     Transcription,
 };
-use mercury::{Result, Scalar, Sym};
+use mercury::{Real, Result, Sym};
 
 /// Standard gravity [m/s²].
 const G: f64 = 9.806_65;
 
 /// `(ẋ, ẏ, v̇)` for state `(x, y, v)` and path angle `theta` from the
 /// downward vertical.
-fn dynamics<T: Scalar>(state: &[T], theta: T) -> Vec<T> {
+fn dynamics<T: Real>(state: &[T], theta: T) -> Vec<T> {
     let v = state[2];
     vec![v * theta.sin(), -v * theta.cos(), theta.cos() * G]
 }

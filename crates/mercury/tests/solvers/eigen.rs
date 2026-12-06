@@ -4,7 +4,7 @@
 
 #![allow(clippy::many_single_char_names)] // Math names: A, S, D, e, v.
 
-use mercury::linalg::{Matrix2, Matrix3, SMatrix, SVector, eig, eig_symmetric};
+use mercury::linalg::{LinalgError, Matrix2, Matrix3, SMatrix, SVector, eig, eig_symmetric};
 use mercury::{Error, Function};
 
 /// Largest `|A v_i - λ_i v_i|` and `|VᵀV - I|`.
@@ -87,7 +87,7 @@ fn numeric_symmetric_metis_cases() {
     assert!(eigen < 1e-12 && ortho < 1e-12);
     assert!(matches!(
         eig_symmetric(&Matrix2::new(1.0, 2.0, 0.0, 1.0)),
-        Err(Error::Invalid(m)) if m.contains("symmetric")
+        Err(LinalgError::NotSymmetric)
     ));
 }
 
@@ -278,12 +278,12 @@ fn traced_constant_input_gets_the_native_checks() {
         let asymmetric = Matrix2::new(1.0, 2.0, 0.0, 1.0).map(mercury::Sym::from);
         assert!(matches!(
             eig_symmetric(&asymmetric).map(|_| ()),
-            Err(Error::Invalid(m)) if m.contains("symmetric")
+            Err(LinalgError::NotSymmetric)
         ));
         let infinite = SMatrix::<_, 1, 1>::new(mercury::Sym::from(f64::INFINITY));
         assert!(matches!(
             eig_symmetric(&infinite).map(|_| ()),
-            Err(Error::Invalid(m)) if m.contains("finite")
+            Err(LinalgError::NotFinite)
         ));
         // Symbolic entries are not checked: the upper triangle is read.
         let symbolic = Matrix2::new(x[0][0], x[0][0], x[0][0] * 0.0, x[0][0]);
@@ -293,16 +293,14 @@ fn traced_constant_input_gets_the_native_checks() {
     assert!(r.is_ok());
 }
 
+/// The closed forms stop at 3x3; the general `eig` takes only `f64`, so a
+/// traced call does not compile.
 #[test]
-fn unsupported_traced_requests_are_errors() {
+fn traced_symmetric_matrices_past_3x3_are_errors() {
     let r = Function::trace("eig", &[("a", 16)], &["v"], |x| {
         let a = SMatrix::<_, 4, 4>::from_column_slice(&x[0]);
         let big = eig_symmetric(&a).map(|_| ()).unwrap_err();
-        let general = eig(&Matrix2::from_column_slice(&x[0][..4]))
-            .map(|_| ())
-            .unwrap_err();
-        assert!(matches!(big, Error::Invalid(m) if m.contains("3x3")));
-        assert!(matches!(general, Error::Invalid(m) if m.contains("eig_symmetric")));
+        assert_eq!(big, LinalgError::TooLarge { max: 3 });
         vec![vec![x[0][0]]]
     });
     assert!(r.is_ok());

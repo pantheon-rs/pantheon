@@ -8,7 +8,7 @@ use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{
     CollocationScheme, FinalTime, Pseudospectral, PseudospectralOptions, PseudospectralScheme,
 };
-use mercury::{Error, Real, Scalar};
+use mercury::{Error, Real};
 
 use crate::brachistochrone;
 
@@ -30,7 +30,7 @@ const fn options(scheme: PseudospectralScheme, n_nodes: usize) -> Pseudospectral
     PseudospectralOptions { scheme, n_nodes }
 }
 
-fn double_integrator<T: Scalar>(x: &[T], u: &[T], _t: T) -> Vec<T> {
+fn double_integrator<T: Real>(x: &[T], u: &[T], _t: T) -> Vec<T> {
     vec![x[1], u[0]]
 }
 

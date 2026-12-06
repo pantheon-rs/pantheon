@@ -1,0 +1,17 @@
+# The binary nix/arm-golden.nix runs under QEMU; copied into crates/ inside
+# that build.
+[package]
+name = "arm-golden"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+atlas = { path = "../atlas" }
+
+# Used only by crates/atlas/tests/golden.rs, which src/main.rs includes by
+# path, where cargo-machete does not look.
+[package.metadata.cargo-machete]
+ignored = ["atlas"]

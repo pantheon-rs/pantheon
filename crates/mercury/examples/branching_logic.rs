@@ -4,16 +4,16 @@
 
 #![allow(clippy::float_cmp)] // Traced branches reproduce native ones exactly.
 
-use mercury::{Function, Scalar, gt, if_else, lt, select, sigmoid_blend};
+use mercury::{Function, Real, gt, if_else, lt, select, sigmoid_blend};
 
 /// `-1` below `-1`, `1` above `1`, `x` in between: nested `if_else`.
-fn saturate<T: Scalar>(x: T) -> T {
+fn saturate<T: Real>(x: T) -> T {
     let one = T::from(1.0);
     if_else(lt(x, -one), -one, if_else(gt(x, one), one, x))
 }
 
 /// Drag coefficient by Mach regime: the first true condition wins.
-fn drag_coefficient<T: Scalar>(mach: T) -> T {
+fn drag_coefficient<T: Real>(mach: T) -> T {
     select(
         &[
             lt(mach, T::from(0.3)),
@@ -27,7 +27,7 @@ fn drag_coefficient<T: Scalar>(mach: T) -> T {
 }
 
 /// Skin friction: both branches are multi-step and both are always computed.
-fn skin_friction<T: Scalar>(reynolds: T, velocity: T) -> T {
+fn skin_friction<T: Real>(reynolds: T, velocity: T) -> T {
     let turbulent = (velocity / 343.0).powi(2) * 0.144 + 1.0;
     let turbulent = turbulent * 0.074 / reynolds.powf(T::from(0.2));
     let laminar = T::from(1.328) / reynolds.sqrt();
@@ -35,7 +35,7 @@ fn skin_friction<T: Scalar>(reynolds: T, velocity: T) -> T {
 }
 
 /// ISA temperature: lapse rate in the troposphere, constant above 11 km.
-fn temperature<T: Scalar>(altitude: T) -> T {
+fn temperature<T: Real>(altitude: T) -> T {
     let tropopause = 288.15 - 0.0065 * 11_000.0;
     if_else(
         lt(altitude, T::from(11_000.0)),
@@ -45,7 +45,7 @@ fn temperature<T: Scalar>(altitude: T) -> T {
 }
 
 /// Lift coefficient: linear below 15° of incidence, stalled above.
-fn lift_coefficient<T: Scalar>(alpha_deg: T, reynolds: T) -> T {
+fn lift_coefficient<T: Real>(alpha_deg: T, reynolds: T) -> T {
     let cl_max = if_else(lt(reynolds, T::from(1e5)), T::from(1.2), T::from(1.5));
     if_else(
         lt(alpha_deg.abs(), T::from(15.0)),
@@ -57,7 +57,7 @@ fn lift_coefficient<T: Scalar>(alpha_deg: T, reynolds: T) -> T {
 /// `n / d`, or `0` where `|d| < 1e-10`. The guarded denominator keeps the
 /// unused branch finite: both arms are computed, and a NaN or infinity there
 /// would poison derivatives even though `if_else` discards its value.
-fn safe_division<T: Scalar>(n: T, d: T) -> T {
+fn safe_division<T: Real>(n: T, d: T) -> T {
     let small = lt(d.abs(), T::from(1e-10));
     if_else(small, T::from(0.0), n / if_else(small, T::from(1.0), d))
 }

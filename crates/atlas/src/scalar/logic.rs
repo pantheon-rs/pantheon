@@ -106,10 +106,15 @@ pub fn any<T: Real>(conditions: &[T]) -> T {
 /// assert_eq!(drag_coefficient(2.0), 0.03);
 /// ```
 pub fn select<T: Real, const N: usize>(conditions: [T; N], values: [T; N], default: T) -> T {
+    // Folded from the last pair, so the first true condition is outermost.
+    // Reversing the arrays, not the zipped iterator, keeps the length
+    // reconciliation of a reversed `Zip`, and its panic path, out.
+    let (mut conditions, mut values) = (conditions, values);
+    conditions.reverse();
+    values.reverse();
     conditions
         .into_iter()
         .zip(values)
-        .rev()
         .fold(default, |acc, (c, v)| if_else(c, v, acc))
 }
 

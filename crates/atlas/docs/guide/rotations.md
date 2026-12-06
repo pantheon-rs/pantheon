@@ -29,6 +29,45 @@ assert_eq!(range, 5.0);
 assert_eq!(u, Vector3::new(0.0, 0.6, 0.8));
 ```
 
+## Solving and decomposing
+
+[`solve`](../../api/atlas/linalg/fn.solve.html),
+[`inv`](../../api/atlas/linalg/fn.inv.html),
+[`det`](../../api/atlas/linalg/fn.det.html),
+[`pinv`](../../api/atlas/linalg/fn.pinv.html) and
+[`eig_symmetric`](../../api/atlas/linalg/fn.eig_symmetric.html) are written
+against `T: Real` too, but each lane implements them its own way, because
+pivoting compares values. With `f64` they pivot or rotate natively on stack
+copies, allocation-free: Gaussian elimination with partial pivoting, and
+cyclic Jacobi rotations for symmetric eigenvalues. Traced through Mercury,
+`solve` and `det` are one CasADi operation each and `eig_symmetric` is a
+branch-free closed form up to 3×3, so no pivot is baked into the graph.
+
+```rust
+use atlas::Real;
+use atlas::linalg::{LinalgError, Matrix3, Vector3, eig_symmetric, solve};
+
+/// Angular acceleration `I⁻¹ τ` and the principal moments of inertia.
+fn rigid_body<T: Real>(
+    inertia: &Matrix3<T>,
+    torque: &Vector3<T>,
+) -> Result<(Vector3<T>, Vector3<T>), LinalgError> {
+    Ok((solve(inertia, torque)?, eig_symmetric(inertia)?.values))
+}
+
+let inertia = Matrix3::new(2.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 1.0, 3.0);
+let (alpha, moments) = rigid_body(&inertia, &Vector3::new(2.0, 4.0, 4.0))?;
+assert!((alpha - Vector3::new(1.0, 1.0, 1.0)).amax() < 1e-15);
+assert!((moments - Vector3::new(2.0, 2.0, 4.0)).amax() < 1e-15);
+# Ok::<(), LinalgError>(())
+```
+
+Failures are a [`LinalgError`](../../api/atlas/linalg/enum.LinalgError.html):
+`Singular` when an `f64` pivot is at most `N · ε · max|A|`, `NotSymmetric`
+and `NotFinite` from checks on values known now, and `TooLarge` for a
+traced `eig_symmetric` past 3×3. A trace cannot check singularity: a traced
+solve evaluated at a singular matrix gives infinities or NaN.
+
 ## Conventions
 
 Rotations are active and right-handed: a positive angle turns a vector

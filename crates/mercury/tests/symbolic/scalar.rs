@@ -1,11 +1,11 @@
-//! The write-once contract: every `Scalar` operation gives the same value
+//! The write-once contract: every `Real` operation gives the same value
 //! natively and through a traced CasADi function, and its CasADi derivative
 //! matches finite differences where it is smooth.
 
 #![allow(clippy::float_cmp)] // Edge cases must agree bit for bit.
 
 use mercury::testing::{Model, Options, Tolerance, verify_differentiable, verify_dual_mode};
-use mercury::{Function, Real, Scalar, model};
+use mercury::{Function, Real, model};
 
 const UNARY: [&[f64]; 7] = [&[-2.5], &[-1.0], &[-0.0], &[0.0], &[0.4], &[1.0], &[3.75]];
 /// Away from kinks, jumps and domain edges of every unary case.
@@ -152,7 +152,7 @@ const EDGES: [f64; 18] = [
 /// Every operation that CasADi computes with the C library function of the
 /// same name, or that is exact, so native, VM and compiled code agree bit
 /// for bit, including the sign of zero.
-fn exact_ops<T: Scalar>(x: T, y: T) -> Vec<T> {
+fn exact_ops<T: Real>(x: T, y: T) -> Vec<T> {
     vec![
         x.round(),
         x.trunc(),
@@ -170,7 +170,7 @@ fn exact_ops<T: Scalar>(x: T, y: T) -> Vec<T> {
 
 /// Operations CasADi builds from other nodes: equal to a few ulp, with the
 /// same NaN, ±0 and ±∞ results.
-fn derived_ops<T: Scalar>(x: T) -> Vec<T> {
+fn derived_ops<T: Real>(x: T) -> Vec<T> {
     vec![x.exp2(), x.log2(), x.cbrt()]
 }
 

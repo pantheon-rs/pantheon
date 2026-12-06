@@ -76,34 +76,6 @@ pub fn rotation_matrix_from_euler_angles<T: Real>(roll: T, pitch: T, yaw: T) -> 
 /// model's matrices after evaluating them.
 pub fn is_valid_rotation_matrix<const N: usize>(m: &SMatrix<f64, N, N>, tol: f64) -> bool {
     let orthogonality = (m.transpose() * m - SMatrix::<f64, N, N>::identity()).norm();
-    let determinant = determinant(m);
+    let determinant = super::dense::determinant(m);
     orthogonality < tol && determinant > 0.0 && (determinant - 1.0).abs() < tol
-}
-
-/// The determinant of `m`, by Gaussian elimination with partial pivoting on
-/// a copy. A NaN entry gives NaN.
-fn determinant<const N: usize>(m: &SMatrix<f64, N, N>) -> f64 {
-    let mut a = *m;
-    let mut det = 1.0;
-    for k in 0..N {
-        let pivot_row = (k..N)
-            .max_by(|&i, &j| a[(i, k)].abs().total_cmp(&a[(j, k)].abs()))
-            .unwrap_or(k);
-        if pivot_row != k {
-            a.swap_rows(pivot_row, k);
-            det = -det;
-        }
-        let pivot = a[(k, k)];
-        det *= pivot;
-        if pivot == 0.0 {
-            return det;
-        }
-        for i in k + 1..N {
-            let factor = a[(i, k)] / pivot;
-            for j in k..N {
-                a[(i, j)] -= factor * a[(k, j)];
-            }
-        }
-    }
-    det
 }

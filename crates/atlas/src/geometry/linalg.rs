@@ -12,7 +12,10 @@
 //! `RealField`, which needs value comparisons to pivot or branch. A symbolic
 //! scalar cannot implement that, because a pivot chosen while tracing would
 //! be baked into the graph and be silently wrong at other inputs. So for
-//! `T: Real` use [`inner`], [`norm`] and [`normalize`] here instead:
+//! `T: Real` use the functions here instead: [`inner`], [`norm`] and
+//! [`normalize`], written once over `Real`, and [`solve`], [`inv`], [`det`],
+//! [`pinv`] and [`eig_symmetric`], which each lane implements its own way
+//! (see [`Real`'s linear algebra](Real#linear-algebra)):
 //!
 //! ```
 //! use atlas::Real;
@@ -29,9 +32,54 @@
 //!
 //! nalgebra stores matrices column-major.
 
+use core::fmt;
+
 pub use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3, Vector4};
 
 use crate::Real;
+
+/// Why [`solve`], [`inv`], [`pinv`] or [`eig_symmetric`] failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinalgError {
+    /// The matrix is numerically singular: an `f64` pivot is at most
+    /// `N · ε · max|A|`.
+    Singular,
+    /// A result is too large to represent in `f64`: a solution of an
+    /// ill-conditioned system, or an eigenvalue beyond `f64::MAX`.
+    Overflow,
+    /// The matrix given to [`eig_symmetric`] differs from its transpose by
+    /// more than `1e-12 · max|A|`.
+    NotSymmetric,
+    /// An element is NaN or infinite.
+    NotFinite,
+    /// The `f64` eigenvalue iteration did not converge. It converges for
+    /// every finite symmetric input; the bound keeps the loop finite.
+    NotConverged,
+    /// The scalar type decomposes matrices only up to `max × max`: a traced
+    /// [`eig_symmetric`] uses closed forms, which stop at 3×3.
+    TooLarge {
+        /// The largest order supported.
+        max: usize,
+    },
+}
+
+impl fmt::Display for LinalgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Singular => f.write_str("the matrix is singular"),
+            Self::Overflow => f.write_str("the result is too large to represent"),
+            Self::NotSymmetric => f.write_str("the matrix is not symmetric"),
+            Self::NotFinite => f.write_str("the matrix is not finite"),
+            Self::NotConverged => f.write_str("the eigenvalue iteration did not converge"),
+            Self::TooLarge { max } => write!(
+                f,
+                "this scalar type decomposes matrices up to {max}x{max} only"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for LinalgError {}
 
 /// Sum of the element-wise products, `Σ a_ij b_ij`: the dot product for
 /// vectors, the Frobenius inner product for matrices.
@@ -83,4 +131,183 @@ fn balanced<T: Real, const R: usize, const C: usize>(
         .iter()
         .fold(T::from(f64::from_bits(1)), |m, &x| m.max(x.abs()));
     (a.map(|x| x / m), m)
+}
+
+/// The value of every element, if all are known; see [`Real::constant`].
+fn known<T: Real, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+) -> Option<SMatrix<f64, R, C>> {
+    let mut out = SMatrix::<f64, R, C>::zeros();
+    for (o, x) in out.iter_mut().zip(a.iter()) {
+        *o = x.constant()?;
+    }
+    Some(out)
+}
+
+/// [`LinalgError::NotFinite`] if any element known now is NaN or infinite.
+fn check_finite<T: Real, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+) -> Result<(), LinalgError> {
+    if a.iter()
+        .any(|x| x.constant().is_some_and(|v| !v.is_finite()))
+    {
+        Err(LinalgError::NotFinite)
+    } else {
+        Ok(())
+    }
+}
+
+/// Solves `A X = B` for square `A`.
+///
+/// With `f64` this is Gaussian elimination with partial pivoting on
+/// stack copies, scaled by powers of two so that neither a mix of large
+/// and small entries in `B` nor a solution near `f64::MAX` is lost on the
+/// way. A traced scalar solves as one operation on the whole
+/// matrix (CasADi's `solve`), so the result and its derivatives
+/// `dX = A⁻¹ (dB − dA X)` hold wherever `A` is nonsingular, with no pivot
+/// baked into the graph. A trace cannot check singularity: evaluating it
+/// at a singular `A` gives infinities or NaN.
+///
+/// ```
+/// use atlas::linalg::{Matrix2, Vector2, solve};
+///
+/// let a = Matrix2::new(2.0, 1.0, 1.0, 3.0);
+/// let x = solve(&a, &Vector2::new(3.0, 5.0))?;
+/// assert!((a * x - Vector2::new(3.0, 5.0)).amax() < 1e-15);
+/// # Ok::<(), atlas::linalg::LinalgError>(())
+/// ```
+///
+/// # Errors
+/// [`LinalgError::NotFinite`] if an element of `A` or `B` known now is not
+/// finite. With `f64`, [`LinalgError::Singular`] if `A` is numerically
+/// singular (a pivot at most `N · ε · max|A|`), and
+/// [`LinalgError::Overflow`] if the solution is too large to represent.
+pub fn solve<T: Real, const N: usize, const M: usize>(
+    a: &SMatrix<T, N, N>,
+    b: &SMatrix<T, N, M>,
+) -> Result<SMatrix<T, N, M>, LinalgError> {
+    check_finite(a)?;
+    check_finite(b)?;
+    T::linalg_solve(a, b)
+}
+
+/// The inverse of square `A`: [`solve`] against the identity. Prefer
+/// [`solve`] when the inverse only multiplies a vector.
+///
+/// # Errors
+/// As [`solve`].
+pub fn inv<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N, N>, LinalgError> {
+    solve(a, &SMatrix::identity())
+}
+
+/// The determinant of square `A`; the empty matrix has determinant 1.
+///
+/// With `f64` this is Gaussian elimination with partial pivoting and no
+/// threshold, so exactly singular input gives exactly `±0`. A determinant
+/// beyond the `f64` range comes out as `±inf` or `±0`, as the product of
+/// the pivots does; compare [`solve`]'s pivots, which are scaled first.
+/// Traced, it is CasADi's `det`.
+pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
+    T::linalg_det(a)
+}
+
+/// The Moore-Penrose pseudo-inverse of a full-rank `A`.
+///
+/// It goes through the normal equations, as CasADi's `pinv` does:
+/// `(AᵀA)⁻¹Aᵀ` when `A` has at least as many rows as columns, `Aᵀ(AAᵀ)⁻¹`
+/// otherwise. Every lane runs the same formula through [`solve`], so they
+/// agree and differentiate alike. `A` is first divided by its largest
+/// magnitude, as in [`norm`], and the result by the same: the Gram matrix
+/// then neither underflows nor overflows, and the scale cancels exactly
+/// from values and derivatives.
+///
+/// The normal equations square the condition number, so this suits small,
+/// well-conditioned matrices such as least-squares fits on a few
+/// parameters. A full-rank `A` with condition number past about `1e8`
+/// (`1/√ε`) has a numerically singular Gram matrix, so with `f64` it is
+/// [`LinalgError::Singular`]; `diag(1, 1e-10)` is one.
+///
+/// ```
+/// use atlas::linalg::{SMatrix, pinv};
+///
+/// // Least-squares line through (0, 1), (1, 3), (2, 5): y = 1 + 2 x.
+/// let a = SMatrix::<f64, 3, 2>::new(1.0, 0.0, 1.0, 1.0, 1.0, 2.0);
+/// let fit = pinv(&a)? * SMatrix::<f64, 3, 1>::new(1.0, 3.0, 5.0);
+/// assert!((fit[0] - 1.0).abs() < 1e-14 && (fit[1] - 2.0).abs() < 1e-14);
+/// # Ok::<(), atlas::linalg::LinalgError>(())
+/// ```
+///
+/// # Errors
+/// As [`solve`]: with `f64`, [`LinalgError::Singular`] if `A` is
+/// rank-deficient.
+pub fn pinv<T: Real, const R: usize, const C: usize>(
+    a: &SMatrix<T, R, C>,
+) -> Result<SMatrix<T, C, R>, LinalgError> {
+    let (unit, m) = balanced(a);
+    let at = unit.transpose();
+    let inverse = if R >= C {
+        solve(&(at * unit), &at)?
+    } else {
+        solve(&(unit * at), &unit)?.transpose()
+    };
+    Ok(inverse.map(|x| x / m))
+}
+
+/// Eigenvalues in ascending order and matching unit eigenvectors as
+/// columns: `A vectors[:, i] = values[i] · vectors[:, i]`.
+///
+/// An eigenvector's sign is not specified.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EigenDecomposition<T: Real, const N: usize> {
+    /// The eigenvalues, ascending.
+    pub values: SVector<T, N>,
+    /// The eigenvectors, one unit column per eigenvalue.
+    pub vectors: SMatrix<T, N, N>,
+}
+
+/// Eigen-decomposition of a symmetric matrix: real eigenvalues in
+/// ascending order with orthonormal eigenvectors. Only the upper triangle
+/// is read once the checks pass.
+///
+/// - **`f64`**: cyclic Jacobi rotations, any `N`, on a copy scaled by a
+///   power of two so no rotation overflows. Rotation stops when the
+///   off-diagonal part is below `ε · ‖A‖_F`, so the eigenvalues are
+///   accurate to a small multiple of `ε · ‖A‖_F`. Repeated eigenvalues get
+///   an orthonormal basis of their eigenspace.
+/// - **Traced** (Mercury's `Sym`): branch-free closed forms for `N ≤ 3`.
+///   Near a double eigenvalue of a 3×3 matrix the cubic's `acos` is
+///   ill-conditioned, so that pair is accurate to about `sqrt(ε) · max|A|`.
+///
+/// ```
+/// use atlas::linalg::{Matrix2, eig_symmetric};
+///
+/// let e = eig_symmetric(&Matrix2::new(2.0, 1.0, 1.0, 2.0))?;
+/// assert!((e.values[0] - 1.0).abs() < 1e-15 && (e.values[1] - 3.0).abs() < 1e-15);
+/// # Ok::<(), atlas::linalg::LinalgError>(())
+/// ```
+///
+/// # Errors
+/// When every element is known now (always for `f64`):
+/// [`LinalgError::NotFinite`] if one is not finite, else
+/// [`LinalgError::NotSymmetric`] if `A` differs from its transpose by more
+/// than `1e-12 · max|A|`. Otherwise [`LinalgError::NotFinite`] if a known
+/// element is not finite, and [`LinalgError::TooLarge`] past what the
+/// scalar type decomposes. With `f64`, [`LinalgError::Overflow`] for an
+/// eigenvalue beyond `f64::MAX`.
+pub fn eig_symmetric<T: Real, const N: usize>(
+    a: &SMatrix<T, N, N>,
+) -> Result<EigenDecomposition<T, N>, LinalgError> {
+    check_finite(a)?;
+    if let Some(values) = known(a) {
+        let tolerance = 1e-12 * values.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        for c in 0..N {
+            for r in c + 1..N {
+                if (values[(r, c)] - values[(c, r)]).abs() > tolerance {
+                    return Err(LinalgError::NotSymmetric);
+                }
+            }
+        }
+    }
+    let (values, vectors) = T::linalg_eig_symmetric(a)?;
+    Ok(EigenDecomposition { values, vectors })
 }

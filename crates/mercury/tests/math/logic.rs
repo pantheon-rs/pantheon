@@ -4,7 +4,7 @@
 #![allow(clippy::float_cmp)] // Selections return one of their inputs exactly.
 
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Scalar, model};
+use mercury::{Error, Real, model};
 
 fn exact() -> Options {
     Options {
@@ -149,7 +149,7 @@ fn if_else_each_rejects_mismatched_lengths() {
 }
 
 /// Metis `test_select`: first true condition wins, default otherwise.
-fn regime<T: Scalar>(x: T) -> T {
+fn regime<T: Real>(x: T) -> T {
     mercury::select(
         &[
             mercury::lt(x, T::from(10.0)),

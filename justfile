@@ -110,6 +110,19 @@ layers: (flake-check "crate-layers")
 [group('workspace')]
 wiring: (flake-check "crate-wiring")
 
+# Build every flight crate for bare-metal thumbv7em-none-eabihf (nix/flight-build.nix).
+[group('workspace')]
+flight: (flake-check "flight-build")
+
+# Link a bare-metal probe of every flight entry point whose panic handler
+# is an undefined symbol, so any surviving panic path fails (nix/no-panic.nix).
+[group('workspace')]
+no-panic: (flake-check "no-panic")
+
+# Run atlas's golden bit patterns on a Cortex-M4F under QEMU (nix/arm-golden.nix).
+[group('workspace')]
+arm-golden: (flake-check "arm-golden")
+
 # Dependency bans, licenses and sources (deny.toml).
 [group('workspace')]
 deny:

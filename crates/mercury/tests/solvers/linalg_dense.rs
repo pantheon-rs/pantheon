@@ -1,15 +1,16 @@
-//! Dense linear algebra over `Scalar`: `solve`, `inv`, `det`, `pinv` and
+//! Dense linear algebra over `Real`: `solve`, `inv`, `det`, `pinv` and
 //! `norm_with`, native against traced, with residual and derivative checks.
 
 #![allow(clippy::float_cmp)] // Exact answers on small integer matrices.
 
 use mercury::linalg::{
-    Matrix2, Matrix3, NormType, SMatrix, Vector2, Vector3, det, inv, norm_with, pinv, solve,
+    LinalgError, Matrix2, Matrix3, NormType, SMatrix, Vector2, Vector3, det, inv, norm_with, pinv,
+    solve,
 };
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Scalar, model};
+use mercury::{Error, Function, Real, model};
 
-fn m3<T: Scalar>(x: &[T]) -> Matrix3<T> {
+fn m3<T: Real>(x: &[T]) -> Matrix3<T> {
     Matrix3::from_column_slice(&x[..9])
 }
 
@@ -148,7 +149,7 @@ fn singular_input_is_an_error_natively() {
         pinv(&singular).map(|_| ()),
         pinv(&SMatrix::<f64, 3, 2>::new(1.0, 2.0, 2.0, 4.0, 3.0, 6.0)).map(|_| ()),
     ] {
-        assert!(matches!(result, Err(Error::Invalid(m)) if m.contains("singular")));
+        assert_eq!(result, Err(LinalgError::Singular));
     }
     assert_eq!(det(&singular), 0.0);
     // Below the relative pivot threshold counts as singular too.
@@ -220,5 +221,42 @@ fn solve_derivative_matches_finite_differences() {
         for k in 0..3 {
             assert!((jb[(i, k)] - a_inv[(i, k)]).abs() < 1e-14);
         }
+    }
+}
+
+/// Empty systems trace to empty results, and the empty determinant is 1.
+#[test]
+fn traced_empty_systems() {
+    let f = Function::trace("empty", &[("a", 4)], &["det", "x"], |x| {
+        let a = Matrix2::from_column_slice(&x[0]);
+        let none = solve(&a, &SMatrix::<_, 2, 0>::zeros()).unwrap();
+        let empty = SMatrix::<mercury::Sym, 0, 0>::zeros();
+        assert_eq!(inv(&empty).unwrap().len(), 0);
+        vec![vec![det(&empty)], none.as_slice().to_vec()]
+    })
+    .unwrap();
+    let out = f.eval(&[&[1.0, 2.0, 3.0, 4.0]]).unwrap();
+    assert_eq!(out[0].as_slice(), [1.0]);
+    assert!(out[1].as_slice().is_empty());
+}
+
+/// `?` turns a linear algebra failure into `Error::Linalg`, and every
+/// failure says what went wrong.
+#[test]
+fn linalg_errors_convert_and_display() {
+    fn inverse(a: &Matrix2<f64>) -> mercury::Result<Matrix2<f64>> {
+        Ok(inv(a)?)
+    }
+    let e = inverse(&Matrix2::zeros()).unwrap_err();
+    assert_eq!(e, Error::Linalg(LinalgError::Singular));
+    assert_eq!(e.to_string(), "linear algebra: the matrix is singular");
+    for (error, text) in [
+        (LinalgError::Overflow, "too large"),
+        (LinalgError::NotSymmetric, "not symmetric"),
+        (LinalgError::NotFinite, "not finite"),
+        (LinalgError::NotConverged, "did not converge"),
+        (LinalgError::TooLarge { max: 3 }, "3x3"),
+    ] {
+        assert!(error.to_string().contains(text), "{error}");
     }
 }

@@ -15,8 +15,9 @@ use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, Su
 use casadi as ca;
 use casadi::Matrix as _;
 
-use crate::function::to_i64;
-use crate::{Function, Real, Result, Scalar, error::expect_len};
+use atlas::linalg::{LinalgError, SMatrix, SVector};
+
+use crate::Real;
 
 /// A symbolic scalar: one node of the CasADi SX graph being traced.
 ///
@@ -261,7 +262,7 @@ macro_rules! sym_assign {
 
 sym_assign!(AddAssign add_assign +, SubAssign sub_assign -, MulAssign mul_assign *, DivAssign div_assign /);
 
-/// Exists only because nalgebra's `Scalar` bound requires `PartialEq`;
+/// Exists only because nalgebra's `Real` bound requires `PartialEq`;
 /// calling it panics.
 ///
 /// A `bool` cannot depend on a value that is unknown while tracing, so
@@ -462,57 +463,31 @@ impl Real for Sym {
     fn constant(self) -> Option<f64> {
         self.with(|n| n.is_constant().then(|| n.to_double()))
     }
-}
-
-impl Scalar for Sym {
-    fn call_function(f: &Function, args: &[&[Self]]) -> Result<Vec<Vec<Self>>> {
-        expect_len(
-            || format!("arguments of '{}'", f.name()),
-            f.n_in(),
-            args.len(),
-        )?;
-        let mut columns = Vec::with_capacity(args.len());
-        for (i, arg) in args.iter().enumerate() {
-            f.check_input(i, arg.len())?;
-            let (r, c) = f.input_shape(i);
-            columns.push(Self::column(arg).reshape(to_i64(r), to_i64(c)));
+    /// CasADi's `solve`, one operation on the whole matrix: no pivot is
+    /// baked into the graph.
+    fn linalg_solve<const N: usize, const M: usize>(
+        a: &SMatrix<Self, N, N>,
+        b: &SMatrix<Self, N, M>,
+    ) -> std::result::Result<SMatrix<Self, N, M>, LinalgError> {
+        if N == 0 || M == 0 {
+            return Ok(SMatrix::zeros());
         }
-        let outputs: Vec<ca::SX> = f.casadi().eval(columns);
-        Ok(outputs.iter().map(Self::elements).collect())
+        let b = ca::reshape(Self::column(b.as_slice()), order(N), order(M));
+        let x = ca::solve(square(a), b);
+        Ok(SMatrix::from_column_slice(&Self::elements(&x)))
     }
-    fn interpolate(table: &crate::interp::Interpolator, x: &[Self]) -> Self {
-        table.eval_dense(x)
-    }
-    fn interpolate_values(
-        table: &crate::interp::Interpolator,
-        values: &[Self],
-        x: &[Self],
-    ) -> crate::Result<Self> {
-        table.eval_dense_with(values, x)
-    }
-    fn solve_dense(a: &[Self], b: &[Self], n: usize) -> crate::Result<Vec<Self>> {
-        if n == 0 {
-            return Ok(Vec::new());
-        }
-        let a = square(a, n);
-        let b = ca::reshape(Self::column(b), order(n), order(b.len() / n));
-        Ok(Self::elements(&ca::solve(a, b)))
-    }
-    fn det_dense(a: &[Self], n: usize) -> Self {
-        if n == 0 {
+    /// CasADi's `det`.
+    fn linalg_det<const N: usize>(a: &SMatrix<Self, N, N>) -> Self {
+        if N == 0 {
             return Self::from(1.0);
         }
-        push(ca::det(square(a, n)))
+        push(ca::det(square(a)))
     }
-    fn eig_symmetric_dense(a: &[Self], n: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
-        crate::eigen::symmetric_closed_form(a, n)
-    }
-    fn eig_dense(_: &[Self], _: usize) -> crate::Result<(Vec<Self>, Vec<Self>)> {
-        Err(crate::Error::Invalid(
-            "eig: traced general eigen-decomposition is not supported; \
-             use linalg::eig_symmetric for symmetric matrices up to 3x3"
-                .to_owned(),
-        ))
+    /// Branch-free closed forms for `N <= 3`.
+    fn linalg_eig_symmetric<const N: usize>(
+        a: &SMatrix<Self, N, N>,
+    ) -> std::result::Result<(SVector<Self, N>, SMatrix<Self, N, N>), LinalgError> {
+        crate::eigen::symmetric_closed_form(a)
     }
 }
 
@@ -521,7 +496,7 @@ fn order(n: usize) -> i64 {
     i64::try_from(n).expect("matrix dimension fits in i64")
 }
 
-/// The column-major `n × n` matrix of `a`'s elements.
-fn square(a: &[Sym], n: usize) -> ca::SX {
-    ca::reshape(Sym::column(a), order(n), order(n))
+/// `a` as a CasADi matrix.
+fn square<const N: usize>(a: &SMatrix<Sym, N, N>) -> ca::SX {
+    ca::reshape(Sym::column(a.as_slice()), order(N), order(N))
 }

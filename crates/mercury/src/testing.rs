@@ -1,4 +1,4 @@
-//! Test helpers for model code written against [`Scalar`]: check that a model
+//! Test helpers for model code written against [`Real`]: check that a model
 //! gives the same answer natively and traced, and that its CasADi Jacobian
 //! matches central finite differences.
 //!
@@ -25,9 +25,9 @@
 
 use std::fmt;
 
-use crate::{Error, Function, Matrix, Scalar};
+use crate::{Error, Function, Matrix, Real};
 
-/// Model code under test: a map from `x` to `y` written once over [`Scalar`].
+/// Model code under test: a map from `x` to `y` written once over [`Real`].
 ///
 /// Implement it for a struct to test a model with parameters; use
 /// [`model!`](crate::model) for one that needs none. The harness calls `eval`
@@ -35,11 +35,11 @@ use crate::{Error, Function, Matrix, Scalar};
 /// [`Sym`](crate::Sym) once to trace it.
 pub trait Model {
     /// Evaluates the model at `x`.
-    fn eval<T: Scalar>(&self, x: &[T]) -> Vec<T>;
+    fn eval<T: Real>(&self, x: &[T]) -> Vec<T>;
 }
 
 /// Writes a [`Model`](crate::testing::Model) from a closure-like body whose
-/// argument is `&[T]` for a generic `T: Scalar`, and that returns `Vec<T>`.
+/// argument is `&[T]` for a generic `T: Real`, and that returns `Vec<T>`.
 ///
 /// The body may name the scalar type as `T`, for example `T::from(1.0)`. It
 /// cannot capture variables; implement `Model` on a struct for that.
@@ -53,7 +53,7 @@ macro_rules! model {
     (|$x:ident| $body:expr) => {{
         struct Model;
         impl $crate::testing::Model for Model {
-            fn eval<T: $crate::Scalar>(&self, $x: &[T]) -> ::std::vec::Vec<T> {
+            fn eval<T: $crate::Real>(&self, $x: &[T]) -> ::std::vec::Vec<T> {
                 $body
             }
         }

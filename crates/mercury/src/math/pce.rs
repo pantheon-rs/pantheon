@@ -8,7 +8,7 @@
 //! [`quadrature`](crate::quadrature).
 //!
 //! The basis itself is `f64` setup. Its evaluation and the coefficients
-//! are generic over [`Scalar`], so a model's sample values may be traced:
+//! are generic over [`Real`], so a model's sample values may be traced:
 //! the coefficients, mean and variance are then expressions in the model's
 //! parameters. Coefficients come from quadrature projection or
 //! least-squares regression.
@@ -37,9 +37,10 @@
 
 use nalgebra::DMatrix;
 
+use crate::Real;
 use crate::error::{Error, Result};
 use crate::quadrature::Distribution;
-use crate::scalar::{Scalar, count};
+use crate::scalar::count;
 
 /// Which multi-indices a basis of order `p` keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,12 +88,7 @@ pub struct PceTerm {
 ///
 /// # Errors
 /// [`Error::Invalid`] for distribution parameters at or below -1.
-pub fn polynomial<T: Scalar>(
-    dist: Distribution,
-    degree: usize,
-    x: T,
-    normalized: bool,
-) -> Result<T> {
+pub fn polynomial<T: Real>(dist: Distribution, degree: usize, x: T, normalized: bool) -> Result<T> {
     dist.validate("pce polynomial")?;
     let value = univariate(dist, degree, x)[degree];
     Ok(if normalized {
@@ -116,7 +112,7 @@ pub fn polynomial_squared_norm(dist: Distribution, degree: usize) -> Result<f64>
 /// Unnormalized polynomials of degrees `0..=max_degree` at `x`, by their
 /// three-term recurrences.
 #[allow(clippy::many_single_char_names)] // The recurrences' own notation.
-fn univariate<T: Scalar>(dist: Distribution, max_degree: usize, x: T) -> Vec<T> {
+fn univariate<T: Real>(dist: Distribution, max_degree: usize, x: T) -> Vec<T> {
     let one = T::one();
     let first = match dist {
         Distribution::Normal | Distribution::Uniform => x,
@@ -278,7 +274,7 @@ impl PceBasis {
     ///
     /// # Errors
     /// [`Error::Invalid`] if `point` has the wrong length.
-    pub fn evaluate<T: Scalar>(&self, point: &[T]) -> Result<Vec<T>> {
+    pub fn evaluate<T: Real>(&self, point: &[T]) -> Result<Vec<T>> {
         if point.len() != self.dimensions.len() {
             return Err(Error::Invalid(format!(
                 "PceBasis::evaluate: point has {} coordinates, basis has {} dimensions",
@@ -346,7 +342,7 @@ impl PceBasis {
     /// [`Error::Invalid`] for bad samples (see
     /// [`design_matrix`](Self::design_matrix)), or `weights` or `values`
     /// of a different length than `samples`, or a non-finite weight.
-    pub fn projection_coefficients<T: Scalar, S: AsRef<[f64]>>(
+    pub fn projection_coefficients<T: Real, S: AsRef<[f64]>>(
         &self,
         samples: &[S],
         weights: &[f64],
@@ -392,7 +388,7 @@ impl PceBasis {
     /// [`design_matrix`](Self::design_matrix)), `values` of a different
     /// length than `samples`, fewer samples than terms, a negative or
     /// non-finite `ridge`, or with `ridge` 0 a rank-deficient design.
-    pub fn regression_coefficients<T: Scalar, S: AsRef<[f64]>>(
+    pub fn regression_coefficients<T: Real, S: AsRef<[f64]>>(
         &self,
         samples: &[S],
         values: &[T],
@@ -452,7 +448,7 @@ impl PceBasis {
     ///
     /// # Errors
     /// [`Error::Invalid`] unless there is one coefficient per term.
-    pub fn mean<T: Scalar>(&self, coefficients: &[T]) -> Result<T> {
+    pub fn mean<T: Real>(&self, coefficients: &[T]) -> Result<T> {
         self.check_coefficients(coefficients)?;
         Ok(coefficients[0])
     }
@@ -461,7 +457,7 @@ impl PceBasis {
     ///
     /// # Errors
     /// [`Error::Invalid`] unless there is one coefficient per term.
-    pub fn variance<T: Scalar>(&self, coefficients: &[T]) -> Result<T> {
+    pub fn variance<T: Real>(&self, coefficients: &[T]) -> Result<T> {
         self.check_coefficients(coefficients)?;
         Ok(self
             .terms

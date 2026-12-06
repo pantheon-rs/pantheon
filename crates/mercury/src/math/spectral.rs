@@ -4,7 +4,7 @@
 //!
 //! This is `f64` setup code. Its outputs are constants of a transcription
 //! (node locations, quadrature weights, differentiation and integration
-//! matrices) that generic model code then multiplies with its [`Scalar`]
+//! matrices) that generic model code then multiplies with its [`Real`]
 //! states.
 //!
 //! All rules live on `[-1, 1]`; map them to `[a, b]` with
@@ -35,7 +35,7 @@
 //! # Ok::<(), mercury::Error>(())
 //! ```
 //!
-//! [`Scalar`]: crate::Scalar
+//! [`Real`]: crate::Real
 
 use std::f64::consts::PI;
 

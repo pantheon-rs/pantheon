@@ -1,7 +1,7 @@
 //! Smooth surrogates of non-smooth functions, for optimization: soft
 //! maxima, softplus, smooth `abs`/`max`/`min`/`clamp`, sigmoids and blends.
 //!
-//! Each is one generic implementation over [`Scalar`], so it runs natively
+//! Each is one generic implementation over [`Real`], so it runs natively
 //! and traces into the same graph. Shape parameters (`hardness`, `rho`,
 //! `softness`, `beta`) are `f64` configuration and are validated: a
 //! non-positive or non-finite one is [`Error::Invalid`]. Larger `hardness`
@@ -17,7 +17,7 @@
 
 use std::f64::consts::{FRAC_2_PI, FRAC_PI_2};
 
-use crate::{Error, Result, Scalar, gt, if_else};
+use crate::{Error, Real, Result, gt, if_else};
 
 /// The shape of a [`sigmoid`]; each maps the real line onto `(-1, 1)` with
 /// slope 1 at 0 except `Logistic` (slope 1/2) before normalization.
@@ -44,7 +44,7 @@ pub enum SigmoidType {
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `beta` is positive and finite.
-pub fn softplus<T: Scalar>(x: T, beta: f64) -> Result<T> {
+pub fn softplus<T: Real>(x: T, beta: f64) -> Result<T> {
     positive("softplus", "beta", beta)?;
     Ok(softplus_unchecked(x, beta))
 }
@@ -55,7 +55,7 @@ pub fn softplus<T: Scalar>(x: T, beta: f64) -> Result<T> {
 /// # Errors
 /// [`Error::Invalid`] for no values, or unless `softness` is positive and
 /// finite.
-pub fn softmax<T: Scalar>(values: &[T], softness: f64) -> Result<T> {
+pub fn softmax<T: Real>(values: &[T], softness: f64) -> Result<T> {
     positive("softmax", "softness", softness)?;
     log_sum_exp("softmax", values, |d| d / softness, |l| l * softness)
 }
@@ -64,7 +64,7 @@ pub fn softmax<T: Scalar>(values: &[T], softness: f64) -> Result<T> {
 ///
 /// # Errors
 /// As [`softmax`].
-pub fn softmin<T: Scalar>(values: &[T], softness: f64) -> Result<T> {
+pub fn softmin<T: Real>(values: &[T], softness: f64) -> Result<T> {
     positive("softmin", "softness", softness)?;
     let negated: Vec<T> = values.iter().map(|&v| -v).collect();
     Ok(-log_sum_exp(
@@ -83,7 +83,7 @@ pub fn softmin<T: Scalar>(values: &[T], softness: f64) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] for no values, or unless `rho` is positive and finite.
-pub fn ks_max<T: Scalar>(values: &[T], rho: f64) -> Result<T> {
+pub fn ks_max<T: Real>(values: &[T], rho: f64) -> Result<T> {
     positive("ks_max", "rho", rho)?;
     log_sum_exp("ks_max", values, |d| d * rho, |l| l / rho)
 }
@@ -96,7 +96,7 @@ pub fn ks_max<T: Scalar>(values: &[T], rho: f64) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `hardness` is positive and finite.
-pub fn smooth_abs<T: Scalar>(x: T, hardness: f64) -> Result<T> {
+pub fn smooth_abs<T: Real>(x: T, hardness: f64) -> Result<T> {
     positive("smooth_abs", "hardness", hardness)?;
     // Double only after clamping: `2 * hardness` overflows for hardness
     // near the top of the range (`0 * inf` is NaN), and CasADi folds
@@ -119,7 +119,7 @@ pub fn smooth_abs<T: Scalar>(x: T, hardness: f64) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `hardness` is positive and finite.
-pub fn smooth_max<T: Scalar>(a: T, b: T, hardness: f64) -> Result<T> {
+pub fn smooth_max<T: Real>(a: T, b: T, hardness: f64) -> Result<T> {
     positive("smooth_max", "hardness", hardness)?;
     Ok(smooth_max_unchecked(a, b, hardness))
 }
@@ -132,7 +132,7 @@ pub fn smooth_max<T: Scalar>(a: T, b: T, hardness: f64) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `hardness` is positive and finite.
-pub fn smooth_min<T: Scalar>(a: T, b: T, hardness: f64) -> Result<T> {
+pub fn smooth_min<T: Real>(a: T, b: T, hardness: f64) -> Result<T> {
     positive("smooth_min", "hardness", hardness)?;
     Ok(smooth_min_unchecked(a, b, hardness))
 }
@@ -142,7 +142,7 @@ pub fn smooth_min<T: Scalar>(a: T, b: T, hardness: f64) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `hardness` is positive and finite.
-pub fn smooth_clamp<T: Scalar>(x: T, low: T, high: T, hardness: f64) -> Result<T> {
+pub fn smooth_clamp<T: Real>(x: T, low: T, high: T, hardness: f64) -> Result<T> {
     positive("smooth_clamp", "hardness", hardness)?;
     Ok(smooth_min_unchecked(
         smooth_max_unchecked(x, low, hardness),
@@ -153,7 +153,7 @@ pub fn smooth_clamp<T: Scalar>(x: T, low: T, high: T, hardness: f64) -> Result<T
 
 /// A sigmoid of the given shape, rescaled from `(-1, 1)` to
 /// `(norm_min, norm_max)`.
-pub fn sigmoid<T: Scalar>(x: T, kind: SigmoidType, norm_min: f64, norm_max: f64) -> T {
+pub fn sigmoid<T: Real>(x: T, kind: SigmoidType, norm_min: f64, norm_max: f64) -> T {
     let s = match kind {
         SigmoidType::Tanh => x.tanh(),
         SigmoidType::Logistic => (x * 0.5).tanh(),
@@ -176,19 +176,19 @@ pub fn sigmoid<T: Scalar>(x: T, kind: SigmoidType, norm_min: f64, norm_max: f64)
 ///
 /// # Errors
 /// [`Error::Invalid`] unless `beta` is positive and finite.
-pub fn swish<T: Scalar>(x: T, beta: f64) -> Result<T> {
+pub fn swish<T: Real>(x: T, beta: f64) -> Result<T> {
     positive("swish", "beta", beta)?;
     Ok(x * ((x * (0.5 * beta)).tanh() * 0.5 + 0.5))
 }
 
 /// `high w + low (1 - w)` with `w = (1 + tanh(switch)) / 2`: `high` for
 /// large positive `switch`, `low` for large negative.
-pub fn blend<T: Scalar>(switch: T, high: T, low: T) -> T {
+pub fn blend<T: Real>(switch: T, high: T, low: T) -> T {
     let w = sigmoid(switch, SigmoidType::Tanh, 0.0, 1.0);
     high * w + low * (T::from(1.0) - w)
 }
 
-fn softplus_unchecked<T: Scalar>(x: T, beta: f64) -> T {
+fn softplus_unchecked<T: Real>(x: T, beta: f64) -> T {
     let z = x * beta;
     let (above, below) = log1p_exp_arms(z);
     // The positive arm adds the correction to `x` itself rather than
@@ -196,7 +196,7 @@ fn softplus_unchecked<T: Scalar>(x: T, beta: f64) -> T {
     if_else(gt(z, T::from(0.0)), x + above / beta, below / beta)
 }
 
-fn smooth_max_unchecked<T: Scalar>(a: T, b: T, hardness: f64) -> T {
+fn smooth_max_unchecked<T: Real>(a: T, b: T, hardness: f64) -> T {
     let z = (a - b) * hardness;
     let (above, below) = log1p_exp_arms(z);
     if_else(
@@ -206,7 +206,7 @@ fn smooth_max_unchecked<T: Scalar>(a: T, b: T, hardness: f64) -> T {
     )
 }
 
-fn smooth_min_unchecked<T: Scalar>(a: T, b: T, hardness: f64) -> T {
+fn smooth_min_unchecked<T: Real>(a: T, b: T, hardness: f64) -> T {
     let z = (a - b) * hardness;
     let (above, below) = log1p_exp_arms(z);
     if_else(
@@ -221,7 +221,7 @@ fn smooth_min_unchecked<T: Scalar>(a: T, b: T, hardness: f64) -> T {
 ///
 /// Each is exact within distance 1 of the switch at 0 and clamped beyond,
 /// so the arm not taken stays finite, and so do its derivatives.
-fn log1p_exp_arms<T: Scalar>(z: T) -> (T, T) {
+fn log1p_exp_arms<T: Real>(z: T) -> (T, T) {
     (
         (-(z.max(T::from(-1.0)))).exp().ln_1p(),
         z.min(T::from(1.0)).exp().ln_1p(),
@@ -231,7 +231,7 @@ fn log1p_exp_arms<T: Scalar>(z: T) -> (T, T) {
 /// `shift + from_log(ln Σ e^(to_exponent(x_i - shift)))`; the two maps
 /// apply the temperature without forming its reciprocal, which can
 /// overflow.
-fn log_sum_exp<T: Scalar>(
+fn log_sum_exp<T: Real>(
     what: &str,
     values: &[T],
     to_exponent: impl Fn(T) -> T,

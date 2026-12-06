@@ -296,7 +296,7 @@ fn surrogates_are_dual_mode_and_differentiable() {
     ] {
         struct Sig(SigmoidType);
         impl mercury::testing::Model for Sig {
-            fn eval<T: mercury::Scalar>(&self, x: &[T]) -> Vec<T> {
+            fn eval<T: mercury::Real>(&self, x: &[T]) -> Vec<T> {
                 vec![sigmoid(x[0], self.0, -2.0, 3.0)]
             }
         }

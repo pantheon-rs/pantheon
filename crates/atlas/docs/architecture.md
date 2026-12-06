@@ -15,7 +15,7 @@ path (`atlas::quaternion`, `atlas::Real`), re-exported from `lib.rs`.
 | Folder | Contents |
 | --- | --- |
 | `scalar/` | `Real` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
-| `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`; rotation matrices and Euler angles; quaternions |
+| `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`; rotation matrices and Euler angles; quaternions |
 | `sampling/` | point spacings written into caller-provided slices |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
@@ -25,8 +25,11 @@ with runnable Rust is not run as a doctest.
 ## Flight-safe rules
 
 `crate-layers` puts Atlas in the flight world with nothing below it, and
-fails if CasADi appears anywhere in its dependency tree. The rest holds by
-construction:
+fails if CasADi appears anywhere in its dependency tree. `flight-build`
+(`just flight`) builds every flight crate for `thumbv7em-none-eabihf`, a
+Cortex-M target with no `std` and no allocator, and `no-panic`
+(`just no-panic`) shows that no panic path survives there. The rest holds
+by construction:
 
 - **`no_std`, no `alloc`.** Fixed sizes are const generics
   (`SMatrix<T, R, C>`, `select`'s arrays); variable sizes are slices the
@@ -36,16 +39,21 @@ construction:
 - **No explicit panics.** Failures are typed errors such as
   [`SpacingError`](../api/atlas/spacing/enum.SpacingError.html). Outside
   tests the crate denies `panic!`, `unwrap`, `expect`, `unreachable!`,
-  `todo!` and `unimplemented!`. Indexing into fixed-size nalgebra types is
-  bounded by their sizes and loop bounds; a link-time check that no panic
-  path survives is still to come
-  ([#110](https://github.com/pantheon-rs/pantheon/issues/110)).
+  `todo!` and `unimplemented!`.
+- **No implicit panics.** The `no-panic` check links
+  `nix/no-panic/src/main.rs`, which calls every public `f64` entry point,
+  matrices of order 1 to 9 and 12, for the bare-metal target with a panic
+  handler that does not exist. An index, slice or nalgebra assertion the
+  optimizer cannot prove in range fails the link. The kernels are written
+  so it can: rows are arrays walked with iterators, and the pivot index is
+  clamped below `N`.
 - **No `unsafe`.** The library forbids it.
 - **Same bits everywhere.** Every `f64` math function goes through
   [libm](https://crates.io/crates/libm), a pure-Rust port of musl's math
-  library, never the platform's. Golden bit patterns in
-  `tests/scalar/real.rs` pin the results; running them on ARM is part of
-  #110.
+  library, never the platform's. `tests/golden.rs` pins the bits of libm
+  and the dense kernels; `cargo test` checks them on the host and
+  `arm-golden` (`just arm-golden`) on a Cortex-M4F under QEMU, where `f64`
+  is software floating point.
 
 ## The `Real` contract
 
@@ -70,10 +78,21 @@ only `T: Real`.
 | `f64` | Atlas, through libm | simulation and flight |
 | `Sym` | Mercury | tracing into CasADi for derivatives, optimization and generated C |
 
-Mercury's `Scalar` extends `Real` with the operations that still need
-CasADi (calling a traced function, table lookups, dense solves). Code that
-needs only `Real` builds without CasADi, runs on the target, and Mercury
-still traces it.
+`solve`, `det` and `eig_symmetric` must pivot or iterate on values, which
+a trace cannot do, so `Real` carries a hidden hook for each: `f64`
+implements them in `geometry/dense.rs` (partial pivoting, Jacobi
+rotations) and `Sym` with CasADi's `solve` and `det` and closed forms. The
+public functions in `linalg` check known values first, so both lanes
+reject known non-finite elements and fully known non-symmetric matrices
+alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
+while a traced solve has no values to check and evaluates to infinities or
+NaN at a singular matrix.
+
+Mercury's model code is written against `Real` too. Its operations that
+need CasADi on one lane (calling a traced function, table lookups) take
+any `T: Real` and dispatch on whether `T` is `f64` or `Sym`, so no hook for
+them reaches `Real`. Code that needs only `Real` builds without CasADi,
+runs on the target, and Mercury still traces it.
 
 Only `f64` is a numeric lane. Whether flight code runs in `f32` is an open
 question in #106; the `T op f64` bounds would need rethinking for it.
@@ -94,7 +113,7 @@ same way. The [scalar guide](guide/scalar.md) has the rules.
 Each primitive has one generic implementation, tested two ways:
 
 - **Atlas** tests `f64` behavior against independent answers: Metis's
-  known values, round trips through every representation, golden libm bit
+  known values, round trips through every representation, golden bit
   patterns, and edge cases (NaN, ±0, ±∞, subnormals, gimbal lock).
 - **Mercury** runs the same primitives native-vs-traced with derivatives,
   through its `testing` feature, so a primitive that only works on `f64`
@@ -104,5 +123,5 @@ Each primitive has one generic implementation, tested two ways:
 
 From #106, tracked in
 [#109](https://github.com/pantheon-rs/pantheon/issues/109): table
-interpolation, a CasADi-free `subfunction` hook, fixed-size `solve`, `det`
-and `eig`, integer-nanosecond `Time` and the frame builder.
+interpolation, a CasADi-free `subfunction` hook, integer-nanosecond `Time`
+and the frame builder.
