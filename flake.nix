@@ -35,6 +35,10 @@
               inherit pkgs;
               root = ./.;
             };
+            crate-wiring = import ./nix/crate-wiring.nix {
+              inherit pkgs;
+              root = ./.;
+            };
           };
           formatter = formatter.config.build.wrapper;
         }

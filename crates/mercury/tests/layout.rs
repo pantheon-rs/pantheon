@@ -31,3 +31,35 @@ fn every_category_test_file_is_declared_in_its_main() {
         "test files not declared in their main.rs: {missing:?}"
     );
 }
+
+/// The workspace denies `unsafe_code`; only the module that calls CasADi's
+/// generated-code ABI may allow it, so every other `unsafe` is a lint error.
+#[test]
+fn only_the_compiled_abi_allows_unsafe_code() {
+    const ALLOWED: &[&str] = &["symbolic/compiled.rs"];
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut stack = vec![src.clone()];
+    let mut offenders = Vec::new();
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            if text.contains("allow(unsafe_code)") && !ALLOWED.contains(&relative.as_str()) {
+                offenders.push(relative);
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "{offenders:?} allow unsafe_code; keep unsafe in symbolic/compiled.rs behind a safe API"
+    );
+}
