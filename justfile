@@ -36,23 +36,27 @@ docs crate="" *args="":
 # Unit tests: the `#[cfg(test)]` modules inside the crate's sources.
 [group('per-crate')]
 test-unit crate:
-    {{ nix }} cargo test --locked -p {{ crate }} --lib
+    {{ if path_exists("crates/" + crate + "/src/lib.rs") == "true" { nix + " cargo test --locked -p " + crate + " --lib" } else { "echo '" + crate + " has no library: no unit tests'" } }}
 
 # Integration tests: every file in `crates/<crate>/tests/`.
 [group('per-crate')]
 test-integration crate:
-    {{ nix }} cargo test --locked -p {{ crate }} --test '*'
+    {{ if path_exists("crates/" + crate + "/tests") == "true" { nix + " cargo test --locked -p " + crate + " --test '*'" } else { "echo '" + crate + " has no tests/: no integration tests'" } }}
 
 # Doc tests: the examples in the crate's rustdoc.
 [group('per-crate')]
 test-doc crate:
-    {{ nix }} cargo test --locked -p {{ crate }} --doc
+    {{ if path_exists("crates/" + crate + "/src/lib.rs") == "true" { nix + " cargo test --locked -p " + crate + " --doc" } else { "echo '" + crate + " has no library: no doc tests'" } }}
 
 # Build every example of a crate in release mode, then run each one.
 [group('per-crate')]
 examples crate:
     #!/usr/bin/env bash
     set -euo pipefail
+    if [ ! -d crates/{{ crate }}/examples ]; then
+        echo "{{ crate }} has no examples/"
+        exit 0
+    fi
     [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just examples {{ crate }}
     cargo build --locked --release -p {{ crate }} --examples
     for example in crates/{{ crate }}/examples/*.rs; do
