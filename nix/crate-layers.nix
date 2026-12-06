@@ -155,9 +155,7 @@ let
       )
       ++ lib.optionals (crates.${name}.world == "flight") (
         map (pkg: "crates/${name} is a flight crate, but ${pkg} is in its dependency tree (Cargo.lock)") (
-          builtins.filter (pkg: builtins.any (prefix: lib.hasPrefix prefix pkg) hostOnly) (
-            lockClosure name
-          )
+          builtins.filter (pkg: builtins.any (prefix: lib.hasPrefix prefix pkg) hostOnly) (lockClosure name)
         )
       )
   ) present;
