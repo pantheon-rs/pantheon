@@ -145,7 +145,7 @@ impl Default for RootOptions {
 }
 
 impl RootOptions {
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         let positive = [
             ("abstol", self.abstol),
             (
