@@ -1,8 +1,12 @@
-//! The norms written over `Real`, and nalgebra's arithmetic on fixed-size
-//! types through the `Real` bound alone.
+//! The norms written over `Real`, nalgebra's arithmetic on fixed-size
+//! types through the `Real` bound alone, and the `f64` lane of `solve`,
+//! `inv`, `det`, `pinv` and `eig_symmetric` against exact answers.
 
 use atlas::Real;
-use atlas::linalg::{Matrix2, Matrix3, Vector3, inner, norm, normalize};
+use atlas::linalg::{
+    EigenDecomposition, LinalgError, Matrix2, Matrix3, SMatrix, SVector, Vector2, Vector3, det,
+    eig_symmetric, inner, inv, norm, normalize, pinv, solve,
+};
 
 use super::{MaxError, close};
 
@@ -65,4 +69,274 @@ fn generic_code_uses_nalgebra_arithmetic() {
     let spin = Vector3::new(0.0, 0.0, 2.0);
     let v = point_velocity(&Matrix3::identity(), &Vector3::x(), &spin, &Vector3::x());
     assert_eq!(v, Vector3::new(1.0, 2.0, 0.0));
+}
+
+/// An `N × N` Hilbert matrix, `1 / (i + j + 1)`: condition number about
+/// `1e10` at `N = 8`.
+fn hilbert<const N: usize>() -> SMatrix<f64, N, N> {
+    SMatrix::from_fn(|i, j| 1.0 / f64::from(u32::try_from(i + j + 1).unwrap()))
+}
+
+/// `|A X - B| / (max|A| · max|X|)`: the backward error of a solve.
+fn relative_residual<const N: usize, const M: usize>(
+    a: &SMatrix<f64, N, N>,
+    x: &SMatrix<f64, N, M>,
+    b: &SMatrix<f64, N, M>,
+) -> f64 {
+    (a * x - b).err() / (a.amax() * x.amax())
+}
+
+#[test]
+fn small_systems_have_their_exact_answers() {
+    let a = Matrix2::new(2.0, 1.0, 1.0, 2.0);
+    let x = solve(&a, &Vector2::new(3.0, 3.0)).unwrap();
+    assert!((x - Vector2::new(1.0, 1.0)).err() < 1e-15);
+    close(det(&a), 3.0, 1e-15);
+    let a_inv = inv(&a).unwrap();
+    assert!((a_inv - Matrix2::new(2.0, -1.0, -1.0, 2.0) / 3.0).err() < 1e-15);
+    // The pseudo-inverse of a nonsingular matrix is its inverse.
+    assert!((pinv(&a).unwrap() - a_inv).err() < 1e-14);
+    // Several right-hand sides at once.
+    let b = Matrix2::new(3.0, 1.0, 3.0, -1.0);
+    let x = solve(&a, &b).unwrap();
+    assert!((x - Matrix2::new(1.0, 1.0, 1.0, -1.0)).err() < 1e-15);
+
+    // A permutation needs pivoting; its determinant is its sign.
+    let p = Matrix3::new(0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0);
+    assert_eq!(det(&p), 1.0);
+    assert_eq!(det(&Matrix2::new(0.0, 1.0, 1.0, 0.0)), -1.0);
+    assert_eq!(inv(&p).unwrap(), p.transpose());
+}
+
+#[test]
+fn pinv_is_the_least_squares_and_minimum_norm_solution() {
+    // Least squares through (0, 1), (1, 3), (2, 5): y = 1 + 2 x.
+    let tall = SMatrix::<f64, 3, 2>::new(1.0, 0.0, 1.0, 1.0, 1.0, 2.0);
+    let fit = pinv(&tall).unwrap() * Vector3::new(1.0, 3.0, 5.0);
+    assert!((fit - Vector2::new(1.0, 2.0)).err() < 1e-14);
+    // Minimum norm: x + y = 2 has least-norm solution (1, 1).
+    let wide = SMatrix::<f64, 1, 2>::new(1.0, 1.0);
+    let x = pinv(&wide).unwrap() * SMatrix::<f64, 1, 1>::new(2.0);
+    assert!((x - Vector2::new(1.0, 1.0)).err() < 1e-15);
+    // The Moore-Penrose conditions A A⁺ A = A and A⁺ A A⁺ = A⁺.
+    let a = SMatrix::<f64, 4, 2>::new(1.0, 2.0, -1.0, 0.5, 3.0, 1.0, 0.0, -2.0);
+    let p = pinv(&a).unwrap();
+    assert!((a * p * a - a).err() < 1e-14);
+    assert!((p * a * p - p).err() < 1e-14);
+}
+
+/// Residuals stay at rounding level as the condition number grows to
+/// about 1e10.
+#[test]
+fn residuals_stay_at_rounding_level_when_ill_conditioned() {
+    fn rhs<const N: usize>() -> SMatrix<f64, N, 1> {
+        SMatrix::from_fn(|i, _| f64::from(u32::try_from(i).unwrap()) - 1.5)
+    }
+    let tridiagonal = Matrix3::new(4.0, 1.0, 0.0, 1.0, 4.0, 1.0, 0.0, 1.0, 4.0);
+    let x = solve(&tridiagonal, &rhs()).unwrap();
+    assert!(relative_residual(&tridiagonal, &x, &rhs()) < 1e-16);
+    let x = solve(&hilbert::<4>(), &rhs()).unwrap();
+    assert!(relative_residual(&hilbert::<4>(), &x, &rhs()) < 1e-15);
+    let x = solve(&hilbert::<8>(), &rhs()).unwrap();
+    assert!(relative_residual(&hilbert::<8>(), &x, &rhs()) < 1e-15);
+    // det(H4) = 1 / 6048000.
+    close(det(&hilbert::<4>()) * 6_048_000.0, 1.0, 1e-9);
+    let h = hilbert::<6>();
+    assert!((h * inv(&h).unwrap() - SMatrix::<f64, 6, 6>::identity()).err() < 1e-8);
+}
+
+#[test]
+fn solves_are_scale_invariant() {
+    // The singularity threshold is relative to max|A|, so a scaled system
+    // is neither rejected nor less accurate.
+    let a = Matrix3::new(4.0, 1.0, -0.5, 0.3, 3.0, 0.8, 1.2, -0.7, 5.0);
+    let b = Vector3::new(1.0, -2.0, 0.5);
+    let x = solve(&a, &b).unwrap();
+    for scale in [1e-300, 1e-150, 1e150, 1e300] {
+        let scaled = solve(&(a * scale), &(b * scale)).unwrap();
+        assert!((scaled - x).err() < 1e-15, "{scale:e}");
+    }
+}
+
+#[test]
+fn singular_and_non_finite_input_are_errors() {
+    let singular = Matrix2::new(1.0, 1.0, 2.0, 2.0);
+    assert_eq!(
+        solve(&singular, &Vector2::new(1.0, 2.0)),
+        Err(LinalgError::Singular)
+    );
+    assert_eq!(inv(&singular), Err(LinalgError::Singular));
+    assert_eq!(pinv(&singular), Err(LinalgError::Singular));
+    let rank_one = SMatrix::<f64, 3, 2>::new(1.0, 2.0, 2.0, 4.0, 3.0, 6.0);
+    assert_eq!(pinv(&rank_one), Err(LinalgError::Singular));
+    assert_eq!(inv(&Matrix3::<f64>::zeros()), Err(LinalgError::Singular));
+    assert_eq!(det(&singular), 0.0);
+    // Below the relative pivot threshold counts as singular too.
+    let nearly = Matrix2::new(1.0, 1.0, 1.0, 1.0 + 1e-17);
+    assert_eq!(inv(&nearly), Err(LinalgError::Singular));
+    // A solution beyond f64 is reported, not returned as infinity.
+    let small = Matrix2::new(1e-300, 0.0, 0.0, 1.0);
+    assert_eq!(
+        solve(&small, &Vector2::new(1e300, 1.0)),
+        Err(LinalgError::Singular)
+    );
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let a = Matrix2::new(1.0, bad, 0.0, 1.0);
+        assert_eq!(solve(&a, &Vector2::zeros()), Err(LinalgError::NotFinite));
+        let b = Vector2::new(1.0, bad);
+        assert_eq!(solve(&Matrix2::identity(), &b), Err(LinalgError::NotFinite));
+        assert!(det(&a).is_nan() || det(&a).is_infinite());
+    }
+}
+
+#[test]
+fn empty_matrices_are_well_defined() {
+    let empty = SMatrix::<f64, 0, 0>::zeros();
+    assert_eq!(det(&empty), 1.0);
+    assert_eq!(inv(&empty), Ok(empty));
+    let e = eig_symmetric(&empty).unwrap();
+    assert_eq!((e.values.len(), e.vectors.len()), (0, 0));
+}
+
+/// Largest `|A v_i - λ_i v_i|` and `|VᵀV - I|`, relative to `max|A|`.
+fn eigen_residuals<const N: usize>(
+    a: &SMatrix<f64, N, N>,
+    e: &EigenDecomposition<f64, N>,
+) -> (f64, f64) {
+    let scale = a.amax().max(f64::MIN_POSITIVE);
+    let eigen = (a * e.vectors - e.vectors * SMatrix::from_diagonal(&e.values)).err() / scale;
+    let ortho = (e.vectors.transpose() * e.vectors - SMatrix::<f64, N, N>::identity()).err();
+    (eigen, ortho)
+}
+
+/// `Q diag(spectrum) Qᵀ` with `Q` a product of two Householder
+/// reflections, so the eigenvectors are dense.
+fn with_spectrum<const N: usize>(spectrum: [f64; N]) -> SMatrix<f64, N, N> {
+    let reflect = |v: SVector<f64, N>| {
+        SMatrix::<f64, N, N>::identity() - v * v.transpose() * (2.0 / v.dot(&v))
+    };
+    let q = reflect(SVector::from_fn(|i, _| {
+        f64::from(u32::try_from(i).unwrap()) + 1.0
+    })) * reflect(SVector::from_fn(|i, _| if i % 2 == 0 { 1.0 } else { -0.5 }));
+    let a = q * SMatrix::from_diagonal(&SVector::from(spectrum)) * q.transpose();
+    // Exactly symmetric, as a model's matrices are.
+    (a + a.transpose()) * 0.5
+}
+
+#[test]
+fn symmetric_eigenvalues_are_exact_to_rounding() {
+    let e = eig_symmetric(&Matrix2::new(2.0, 1.0, 1.0, 2.0)).unwrap();
+    assert!((e.values - Vector2::new(1.0, 3.0)).err() < 1e-15);
+
+    // The second-difference matrix: eigenvalues 2 - 2 cos(kπ/7).
+    let t = SMatrix::<f64, 6, 6>::from_fn(|i, j| match i.abs_diff(j) {
+        0 => 2.0,
+        1 => -1.0,
+        _ => 0.0,
+    });
+    let e = eig_symmetric(&t).unwrap();
+    for k in 0..6 {
+        let angle = f64::from(u32::try_from(k + 1).unwrap()) * core::f64::consts::PI / 7.0;
+        close(e.values[k], 2.0 - 2.0 * Real::cos(angle), 1e-14);
+    }
+    let (eigen, ortho) = eigen_residuals(&t, &e);
+    assert!(eigen < 1e-15 && ortho < 1e-15, "{eigen:e} {ortho:e}");
+
+    // Dense eigenvectors, a wide spread and a sign change.
+    let spectrum = [-3.0, -1e-6, 0.5, 2.0, 7.5, 1e3];
+    let a = with_spectrum(spectrum);
+    let e = eig_symmetric(&a).unwrap();
+    for (got, want) in e.values.iter().zip(spectrum) {
+        close(*got, want, 1e-12);
+    }
+    let (eigen, ortho) = eigen_residuals(&a, &e);
+    assert!(eigen < 1e-15 && ortho < 1e-14, "{eigen:e} {ortho:e}");
+}
+
+#[test]
+fn repeated_eigenvalues_get_an_orthonormal_basis() {
+    for spectrum in [[1.0, 1.0, 3.0, 5.0], [-2.0, 4.0, 4.0, 4.0], [2.5; 4]] {
+        let a = with_spectrum(spectrum);
+        let e = eig_symmetric(&a).unwrap();
+        for (got, want) in e.values.iter().zip(spectrum) {
+            close(*got, want, 1e-14);
+        }
+        let (eigen, ortho) = eigen_residuals(&a, &e);
+        assert!(
+            eigen < 1e-15 && ortho < 1e-15,
+            "{spectrum:?}: {eigen:e} {ortho:e}"
+        );
+    }
+    let e = eig_symmetric(&Matrix3::<f64>::zeros()).unwrap();
+    assert_eq!(e.values, Vector3::zeros());
+    assert_eq!(e.vectors, Matrix3::identity());
+}
+
+#[test]
+fn eigenvalues_are_ascending_with_matching_vectors() {
+    let a = with_spectrum([9.0, -4.0, 0.0, 2.0, -7.0]);
+    let e = eig_symmetric(&a).unwrap();
+    assert!(e.values.as_slice().windows(2).all(|w| w[0] <= w[1]));
+    for i in 0..5 {
+        let v = e.vectors.column(i);
+        assert!((a * v - v * e.values[i]).err() < 1e-14);
+    }
+}
+
+#[test]
+fn symmetric_eigen_is_scale_invariant() {
+    // The matrix is scaled by a power of two before rotating, so no
+    // intermediate overflows or underflows and a power-of-two scale of
+    // the input scales the answer exactly.
+    let a = with_spectrum([-1.0, 0.25, 2.0]);
+    let base = eig_symmetric(&a).unwrap();
+    for exponent in [-1000, -500, 500, 1020] {
+        let scale = Real::powi(2.0, exponent);
+        let e = eig_symmetric(&(a * scale)).unwrap();
+        assert_eq!(e.values, base.values * scale, "2^{exponent}");
+        assert_eq!(e.vectors, base.vectors, "2^{exponent}");
+    }
+    // Subnormal entries, where squaring would flush to zero.
+    let tiny = f64::from_bits(1);
+    let e = eig_symmetric(&(Matrix2::new(2.0, 1.0, 1.0, 2.0) * tiny)).unwrap();
+    assert_eq!(e.values, Vector2::new(tiny, 3.0 * tiny));
+    let e = eig_symmetric(&(Matrix2::identity() * f64::MAX)).unwrap();
+    assert_eq!(e.values, Vector2::new(f64::MAX, f64::MAX));
+}
+
+#[test]
+fn only_symmetric_finite_matrices_are_decomposed() {
+    assert_eq!(
+        eig_symmetric(&Matrix2::new(1.0, 2.0, 0.0, 1.0)),
+        Err(LinalgError::NotSymmetric)
+    );
+    // Within 1e-12 · max|A| of symmetric is accepted, and only the upper
+    // triangle is read.
+    let nearly = Matrix2::new(2.0, 1.0, 1.0 + 1e-13, 2.0);
+    let exact = Matrix2::new(2.0, 1.0, 1.0, 2.0);
+    assert_eq!(eig_symmetric(&nearly), eig_symmetric(&exact));
+    for bad in [f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            eig_symmetric(&Matrix2::new(1.0, bad, bad, 1.0)),
+            Err(LinalgError::NotFinite)
+        );
+    }
+}
+
+/// Model code written once over `Real` can solve and decompose.
+fn principal_axes<T: Real>(
+    inertia: &Matrix3<T>,
+    torque: &Vector3<T>,
+) -> Result<(Vector3<T>, Vector3<T>), LinalgError> {
+    let alpha = solve(inertia, torque)?;
+    Ok((alpha, eig_symmetric(inertia)?.values))
+}
+
+#[test]
+fn generic_code_solves_and_decomposes() {
+    let inertia = Matrix3::from_diagonal(&Vector3::new(3.0, 1.0, 2.0));
+    let (alpha, moments) = principal_axes(&inertia, &Vector3::new(3.0, 1.0, 4.0)).unwrap();
+    assert_eq!(alpha, Vector3::new(1.0, 1.0, 2.0));
+    assert_eq!(moments, Vector3::new(1.0, 2.0, 3.0));
 }

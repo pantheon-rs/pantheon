@@ -48,21 +48,26 @@
 //! }
 //! ```
 //!
-//! Use [`norm`], [`normalize`], [`inner`] and [`norm_with`] here instead;
-//! they are written over `Scalar`, so `f64` and `Sym` share one
-//! implementation. [`solve`], [`inv`], [`det`] and [`pinv`] factor natively
-//! for `f64` and trace as one CasADi operation for `Sym`, with no pivot
-//! baked into the graph.
+//! Use the functions here instead. Most come from
+//! [`atlas::linalg`], so flight code calls the same ones: [`norm`],
+//! [`normalize`] and [`inner`] are written once over `Real`; [`solve`],
+//! [`inv`], [`det`], [`pinv`] and [`eig_symmetric`] pivot or rotate
+//! natively for `f64` and trace as one CasADi operation, or branch-free
+//! closed forms, for `Sym`, with no pivot baked into the graph. They fail
+//! with [`LinalgError`], which `?` turns into [`Error::Linalg`]. Mercury
+//! adds [`norm_with`] and the `f64`-only general [`eig`].
 //!
 //! nalgebra stores matrices column-major, as [`Function`](crate::Function)
 //! inputs and outputs and [`Matrix`] do: pass `m.as_slice()` as an argument,
 //! and read results back with [`from_column_major`] or
 //! [`Matrix::to_smatrix`].
 
-pub use atlas::linalg::{inner, norm, normalize};
-pub use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3, Vector4};
+pub use atlas::linalg::{
+    EigenDecomposition, LinalgError, Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3,
+    Vector4, det, eig_symmetric, inner, inv, norm, normalize, pinv, solve,
+};
 
-pub use crate::eigen::{EigenDecomposition, eig, eig_symmetric};
+pub use crate::eigen::eig;
 
 use crate::{Error, Matrix, Result, Scalar};
 
@@ -106,83 +111,6 @@ impl<const R: usize, const C: usize> From<SMatrix<f64, R, C>> for Matrix {
     fn from(m: SMatrix<f64, R, C>) -> Self {
         Self::from_column_major(R, C, m.as_slice().to_vec())
             .expect("an R x C matrix has R * C elements")
-    }
-}
-
-/// Solves `A X = B` for square `A`.
-///
-/// With `f64` this is LU with partial pivoting. With [`Sym`](crate::Sym)
-/// it is CasADi's `solve`, one operation on the whole matrix, so the
-/// result and its derivatives `dX = A⁻¹ (dB − dA X)` hold at every input
-/// where `A` is nonsingular. A trace cannot check singularity: evaluating
-/// the traced result at a singular `A` gives infinities or NaN.
-///
-/// ```
-/// use mercury::linalg::{Matrix2, Vector2, solve};
-///
-/// let a = Matrix2::new(2.0, 1.0, 1.0, 3.0);
-/// let x = solve(&a, &Vector2::new(3.0, 5.0))?;
-/// assert!((a * x - Vector2::new(3.0, 5.0)).abs().max() < 1e-15);
-/// # Ok::<(), mercury::Error>(())
-/// ```
-///
-/// # Errors
-/// With `f64`, [`Error::Invalid`] if `A` is numerically singular (a pivot
-/// below `N · ε · max|A|`) or the result is not finite.
-pub fn solve<T: Scalar, const N: usize, const M: usize>(
-    a: &SMatrix<T, N, N>,
-    b: &SMatrix<T, N, M>,
-) -> Result<SMatrix<T, N, M>> {
-    let x = T::solve_dense(a.as_slice(), b.as_slice(), N)?;
-    Ok(SMatrix::from_column_slice(&x))
-}
-
-/// The inverse of square `A`: [`solve`] against the identity. Prefer
-/// [`solve`] when the inverse only multiplies a vector.
-///
-/// # Errors
-/// As [`solve`].
-pub fn inv<T: Scalar, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N, N>> {
-    solve(a, &SMatrix::identity())
-}
-
-/// The determinant of square `A`: LU with partial pivoting for `f64`
-/// (exactly `0` for exactly singular input), CasADi's `det` for
-/// [`Sym`](crate::Sym). The empty matrix has determinant 1.
-pub fn det<T: Scalar, const N: usize>(a: &SMatrix<T, N, N>) -> T {
-    T::det_dense(a.as_slice(), N)
-}
-
-/// The Moore-Penrose pseudo-inverse of a full-rank `A`.
-///
-/// It goes through the normal equations as CasADi's `pinv`: `(AᵀA)⁻¹Aᵀ`
-/// when `A` has at least as many rows as columns, `Aᵀ(AAᵀ)⁻¹` otherwise. Both lanes run the same
-/// formula through [`solve`], so they agree and differentiate alike.
-///
-/// The normal equations square the condition number, so this suits small,
-/// well-conditioned matrices such as least-squares fits on a few
-/// parameters.
-///
-/// ```
-/// use mercury::linalg::{SMatrix, pinv};
-///
-/// // Least-squares line through (0, 1), (1, 3), (2, 5): y = 1 + 2 x.
-/// let a = SMatrix::<f64, 3, 2>::new(1.0, 0.0, 1.0, 1.0, 1.0, 2.0);
-/// let fit = pinv(&a)? * SMatrix::<f64, 3, 1>::new(1.0, 3.0, 5.0);
-/// assert!((fit[0] - 1.0).abs() < 1e-14 && (fit[1] - 2.0).abs() < 1e-14);
-/// # Ok::<(), mercury::Error>(())
-/// ```
-///
-/// # Errors
-/// As [`solve`]: with `f64`, [`Error::Invalid`] if `A` is rank-deficient.
-pub fn pinv<T: Scalar, const R: usize, const C: usize>(
-    a: &SMatrix<T, R, C>,
-) -> Result<SMatrix<T, C, R>> {
-    let at = a.transpose();
-    if R >= C {
-        solve(&(at * a), &at)
-    } else {
-        Ok(solve(&(a * at), a)?.transpose())
     }
 }
 

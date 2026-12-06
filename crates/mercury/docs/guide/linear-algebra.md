@@ -5,9 +5,9 @@ Mercury has two kinds of linear algebra, for two jobs:
 - **Model code** uses small fixed-size vectors and matrices from
   [nalgebra](https://nalgebra.rs) over `T: Scalar`, re-exported in
   [`linalg`](../../api/mercury/linalg/index.html). Their storage is on the
-  stack, so arithmetic on them never allocates on the `f64` lane (a few
-  numeric routines such as `eig_symmetric` use heap workspace), and they
-  trace like any other arithmetic.
+  stack, so arithmetic on them never allocates on the `f64` lane (only the
+  general `eig` uses heap workspace), and they trace like any other
+  arithmetic.
   Rotations and quaternions build on them.
 - **Numeric setup and solvers** use [`linsolve`](../../api/mercury/linsolve/index.html)
   for large dense or sparse `f64` systems on [faer](https://docs.rs/faer).
@@ -23,16 +23,18 @@ bit for bit.
 
 nalgebra's own `norm`, `normalize`, `lu`, `try_inverse` and decompositions
 need value comparisons to pivot, so they do not compile for `T: Scalar` (a
-pivot chosen while tracing would be wrong at other inputs). Use Mercury's
-versions, written once over `Scalar`:
+pivot chosen while tracing would be wrong at other inputs). Use these
+instead; all but `norm_with` and `eig` come from the flight-safe
+[`atlas::linalg`](../../api/atlas/linalg/index.html), so flight code calls
+the same functions:
 
 | Function | Notes |
 | --- | --- |
 | [`norm`](../../api/mercury/linalg/fn.norm.html), [`normalize`](../../api/mercury/linalg/fn.normalize.html), [`inner`](../../api/mercury/linalg/fn.inner.html) | Euclidean norm, unit vector, inner product |
 | [`norm_with`](../../api/mercury/linalg/fn.norm_with.html) | 1, 2, ∞ and Frobenius norms by [`NormType`](../../api/mercury/linalg/enum.NormType.html) |
 | [`solve`](../../api/mercury/linalg/fn.solve.html), [`inv`](../../api/mercury/linalg/fn.inv.html), [`det`](../../api/mercury/linalg/fn.det.html), [`pinv`](../../api/mercury/linalg/fn.pinv.html) | `f64` factors with partial pivoting; `Sym` emits one CasADi operation |
-| [`eig_symmetric`](../../api/mercury/linalg/fn.eig_symmetric.html) | Numeric for `f64`; closed forms for traced symmetric 1×1 to 3×3 |
-| [`eig`](../../api/mercury/linalg/fn.eig.html) | General square matrices with a real spectrum; `f64` only, an error for `Sym` |
+| [`eig_symmetric`](../../api/mercury/linalg/fn.eig_symmetric.html) | Jacobi rotations for `f64`; closed forms for traced symmetric 1×1 to 3×3 |
+| [`eig`](../../api/mercury/linalg/fn.eig.html) | General square matrices with a real spectrum; `f64` only |
 | [`from_column_major`](../../api/mercury/linalg/fn.from_column_major.html), [`Matrix::to_smatrix`](../../api/mercury/struct.Matrix.html#method.to_smatrix) | Moving between `Function` arguments and fixed-size types |
 
 ```rust
@@ -46,7 +48,8 @@ assert!((det(&a) - 5.0).abs() < 1e-15);
 ```
 
 `solve`, `inv` and `pinv` are the one place the lanes differ by design:
-on a singular (for `pinv`, rank-deficient) matrix `f64` returns an error,
+on a singular (for `pinv`, rank-deficient) matrix `f64` returns
+[`LinalgError::Singular`](../../api/atlas/linalg/enum.LinalgError.html),
 while the traced operation evaluates to non-finite values. `det` returns a
 value on both lanes, zero for an exactly singular native matrix. The lanes agree to rounding rather than bit for
 bit. The details are in

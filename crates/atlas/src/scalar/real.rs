@@ -4,6 +4,8 @@
 use core::fmt::Debug;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, SubAssign};
 
+use crate::linalg::{LinalgError, SMatrix, SVector};
+
 /// A real number that model code is written against once.
 ///
 /// Atlas implements it for `f64`, with every function from [`libm`], so a
@@ -33,6 +35,16 @@ use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, S
 /// [`Matrix3<T>`](crate::linalg::Matrix3)) with only `T: Real`. Those bounds
 /// include `PartialEq`, which panics on a symbolic scalar because a trace has
 /// no values to compare: compare with [`eq`](crate::eq) instead.
+///
+/// # Linear algebra
+///
+/// Pivoting and iterating to convergence compare values, which a trace
+/// cannot. So each lane supplies [`solve`](crate::linalg::solve),
+/// [`det`](crate::linalg::det) and
+/// [`eig_symmetric`](crate::linalg::eig_symmetric) through hidden hooks:
+/// `f64` pivots and rotates natively, `Sym` traces CasADi's `solve` and
+/// `det` and branch-free closed forms. Call the functions in
+/// [`linalg`](crate::linalg), which check known values first.
 ///
 /// # `f32`
 ///
@@ -159,6 +171,28 @@ pub trait Real:
     /// Generic code uses it to reject invalid arguments on every lane
     /// alike; arguments only known at evaluation are not checked.
     fn constant(self) -> Option<f64>;
+
+    /// Solves `A X = B` for square `A`; the hook behind
+    /// [`linalg::solve`](crate::linalg::solve).
+    #[doc(hidden)]
+    fn linalg_solve<const N: usize, const M: usize>(
+        a: &SMatrix<Self, N, N>,
+        b: &SMatrix<Self, N, M>,
+    ) -> Result<SMatrix<Self, N, M>, LinalgError>;
+
+    /// The determinant of square `A`; the hook behind
+    /// [`linalg::det`](crate::linalg::det).
+    #[doc(hidden)]
+    fn linalg_det<const N: usize>(a: &SMatrix<Self, N, N>) -> Self;
+
+    /// Eigenvalues, ascending, and unit eigenvectors as columns of a
+    /// symmetric `A`, read from its upper triangle; the hook behind
+    /// [`linalg::eig_symmetric`](crate::linalg::eig_symmetric), which has
+    /// checked any known values.
+    #[doc(hidden)]
+    fn linalg_eig_symmetric<const N: usize>(
+        a: &SMatrix<Self, N, N>,
+    ) -> Result<(SVector<Self, N>, SMatrix<Self, N, N>), LinalgError>;
 }
 
 impl Real for f64 {
@@ -306,5 +340,19 @@ impl Real for f64 {
     }
     fn constant(self) -> Option<f64> {
         Some(self)
+    }
+    fn linalg_solve<const N: usize, const M: usize>(
+        a: &SMatrix<Self, N, N>,
+        b: &SMatrix<Self, N, M>,
+    ) -> Result<SMatrix<Self, N, M>, LinalgError> {
+        crate::geometry::dense::solve(a, b)
+    }
+    fn linalg_det<const N: usize>(a: &SMatrix<Self, N, N>) -> Self {
+        crate::geometry::dense::determinant(a)
+    }
+    fn linalg_eig_symmetric<const N: usize>(
+        a: &SMatrix<Self, N, N>,
+    ) -> Result<(SVector<Self, N>, SMatrix<Self, N, N>), LinalgError> {
+        crate::geometry::dense::symmetric_eigen(a)
     }
 }

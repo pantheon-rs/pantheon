@@ -4,7 +4,8 @@
 #![allow(clippy::float_cmp)] // Exact answers on small integer matrices.
 
 use mercury::linalg::{
-    Matrix2, Matrix3, NormType, SMatrix, Vector2, Vector3, det, inv, norm_with, pinv, solve,
+    LinalgError, Matrix2, Matrix3, NormType, SMatrix, Vector2, Vector3, det, inv, norm_with, pinv,
+    solve,
 };
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
 use mercury::{Error, Function, Scalar, model};
@@ -148,7 +149,7 @@ fn singular_input_is_an_error_natively() {
         pinv(&singular).map(|_| ()),
         pinv(&SMatrix::<f64, 3, 2>::new(1.0, 2.0, 2.0, 4.0, 3.0, 6.0)).map(|_| ()),
     ] {
-        assert!(matches!(result, Err(Error::Invalid(m)) if m.contains("singular")));
+        assert_eq!(result, Err(LinalgError::Singular));
     }
     assert_eq!(det(&singular), 0.0);
     // Below the relative pivot threshold counts as singular too.
