@@ -17,7 +17,7 @@
   use independent analytic answers, directional finite differences, adjoint
   identities, or perturb-and-resolve checks as appropriate. Exercise relevant
   failure recovery and workspace reuse. Avoid tests that mirror implementation.
-- Run focused checks, then `nix flake check` for code changes. For documentation
+- Run focused checks, then `just ci` (or `just check`, hermetic) for code changes. For documentation
   changes, check links and affected examples; avoid unrelated test runs. Report
   what actually ran and any limitations. Performance and allocation claims need
   measurements of the affected path.

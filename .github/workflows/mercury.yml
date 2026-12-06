@@ -1,0 +1,24 @@
+name: mercury
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    uses: ./.github/workflows/crate.yml
+    with:
+      crate: mercury
+  # One status for the whole crate (ci-pass requires it with the rest).
+  gate:
+    name: mercury
+    needs: checks
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All mercury checks passed
+        run: test "${{ needs.checks.result }}" = success
