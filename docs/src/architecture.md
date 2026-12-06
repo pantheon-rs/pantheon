@@ -104,6 +104,23 @@ need a bus emulator board: a host cannot meet their reply deadlines.
   randomness are passed in; model code reads no clock, environment or global
   RNG.
 
+## Many vehicles
+
+Nothing assumes one vehicle.
+
+- icarus models several plants in one flat signal space. A vehicle is a
+  namespace of components (`chaser.eom`, `target.eom`), not an object, and
+  shared environment models (gravity, atmosphere, ephemeris) run once for
+  all of them. Separation and docking are events between namespaces.
+- helios runs any number of participants: plants, FSW instances and device
+  models, each behind a transport. Participants can sit in one process, in
+  several processes, or on several machines, and can mix levels (one vehicle
+  on its flight computer, the others in SITL).
+- Across machines helios keeps one clock in one of two modes: lockstep,
+  where no participant starts a frame before its inputs for that frame
+  arrive (deterministic, any speed), or real time against a shared clock
+  (PTP) when hardware is in the loop. Only lockstep runs replay bit for bit.
+
 ## Truth and navigation models
 
 Truth and navigation share vulcan's model code, not model choices. drone-plant
@@ -169,5 +186,6 @@ and standalone icarus write it on the host.
   no `unsafe` outside named wrapper modules (`#![forbid(unsafe_code)]`
   first), no floating-point paths that change bits between host and target,
   and golden vectors run on x86 and on the target architecture.
-- Flight code is generic over `Real`. Which precision a vehicle flies in
-  follows its processor, so it is the vehicle's choice.
+- Flight code is generic over `Real`, which has `f32` and `f64` lanes, and
+  every flight crate builds for the target in both. Which a vehicle flies in
+  follows its processor and is the vehicle's choice.
