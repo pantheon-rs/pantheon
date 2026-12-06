@@ -83,7 +83,10 @@ Emulating hardware is three layers, each with one owner:
 
 MIL uses the first layer only. HITL replaces the first two with real sensors
 and keeps only physical stimulus. On PITL, request/response buses (SPI, I²C)
-need a bus emulator board: a host cannot meet their reply deadlines.
+need a bus emulator board: a host cannot meet their reply deadlines. The
+cheaper PITL is drone-fsw on the target with its sensor drivers swapped for
+a port that helios feeds over USB or serial; the real drivers are then first
+exercised in HITL.
 
 ## Time, lifecycle and events
 
@@ -178,10 +181,13 @@ and standalone icarus write it on the host.
 
 ## Flight code
 
-- The flight software is Rust built `no_std` for the target. Where it must
-  join a C codebase (an autopilot, a customer RTOS), the same crates build as
-  a static library behind a C interface. mercury's generated C is for
-  optimization-based GNC.
+- The flight software owns its board: Rust built `no_std`, with talos as the
+  executive on bare metal and no third-party autopilot underneath. Board
+  support (clocks, timers, buses, outputs) is a crate per board in the
+  vehicle repository; drone-fsw's device drivers decode with drone-icd.
+- Where flight code must join someone else's C codebase, the same crates
+  build as a static library behind a C interface. mercury's generated C is
+  for optimization-based GNC.
 - Target rules for flight crates, each to become a check as the crates land:
   no `unsafe` outside named wrapper modules (`#![forbid(unsafe_code)]`
   first), no floating-point paths that change bits between host and target,
