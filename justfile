@@ -138,10 +138,16 @@ advisories:
 machete:
     {{ nix }} cargo machete
 
-# The docs site (book + rustdoc, links checked) into ./result; `mdbook serve docs` previews the book live.
+# The docs site (book + rustdoc, links checked) into ./result; `just book` previews the book live.
 [group('workspace')]
 site:
     nix build --print-build-logs .#site
+
+# Serve the book live on localhost:3000, after writing the Mermaid scripts it loads.
+[group('workspace')]
+book:
+    {{ nix }} mdbook-mermaid install docs
+    {{ nix }} mdbook serve docs
 
 # Every check in the flake, hermetically: the same as CI, from scratch.
 [group('workspace')]

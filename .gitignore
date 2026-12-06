@@ -2,3 +2,5 @@
 .direnv/
 result
 result-*
+/docs/mermaid.min.js
+/docs/mermaid-init.js

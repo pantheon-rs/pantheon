@@ -44,6 +44,27 @@ before it, and model-in-the-loop comes first because it needs no hardware:
 the whole closed loop runs in one process on a laptop or in CI, so every
 later stage starts from GNC that already works.
 
+```mermaid
+flowchart LR
+    S0["Foundations: atlas, mercury"]
+    S1["MIL: closed loop in one process"]
+    S2["SITL: flight binary in its own process"]
+    S3["PITL: flight binary on its processor"]
+    S4["HITL: flight computer, real sensors"]
+    S0 --> S1 --> S2 --> S3 --> S4
+    subgraph nohw [No hardware]
+        S0
+        S1
+        S2
+    end
+    subgraph hw [Hardware in the loop]
+        S3
+        S4
+    end
+    classDef focus stroke-width:3px
+    class S1 focus
+```
+
 | Stage | Needs hardware | Crates | Done when |
 | --- | --- | --- | --- |
 | 0. Foundations | no | atlas, mercury | Flight math builds and runs bit-identically on host and target; mercury traces the same source |
@@ -96,14 +117,35 @@ values are not used: they fight both the symbolic trace and the flight build.
 A vehicle lives in its own repository and composes pantheon crates. For a
 vehicle named `vehicle`:
 
-```text
-vehicle-plant   icarus, vulcan, mercury           the truth model
-vehicle-icd     hermes                            the vehicle's messages and buses
-vehicle-gnc     argus, athena, vulcan             navigation, guidance and control
-vehicle-fsw     talos, vehicle-gnc, vehicle-icd   the flight binary
-vehicle-sim     helios, medusa, daedalus,         the sim executables: one per level,
-                vehicle-plant, vehicle-icd        device models
+```mermaid
+flowchart BT
+    subgraph vehicle [Vehicle repository]
+        plant["vehicle-plant: the truth model"]
+        icd["vehicle-icd: messages and buses"]
+        gnc["vehicle-gnc: navigation, guidance, control"]
+        fsw["vehicle-fsw: the flight binary"]
+        sim["vehicle-sim: sim executables, device models"]
+    end
+    subgraph pantheon [pantheon]
+        icarus
+        vulcan
+        mercury
+        hermes
+        argus
+        athena
+        talos
+        helios
+        medusa
+        daedalus
+    end
+    plant --> icarus & vulcan & mercury
+    icd --> hermes
+    gnc --> argus & athena & vulcan
+    fsw --> talos & gnc & icd
+    sim --> helios & medusa & daedalus & plant & icd
 ```
+
+An arrow points from a crate to a crate it builds on.
 
 - The plant never depends on the ICD: it produces typed values, never wire
   bytes.
@@ -128,7 +170,33 @@ only where the code runs and how bytes move.
 | PITL | plant, device models | flight binary on the target | real bus | the target's tick; helios follows |
 | HITL | stimulus, bus tap | flight binary on the flight computer, real sensors | real bus, direct | real time |
 
+```mermaid
+flowchart LR
+    subgraph MIL [MIL: one process]
+        p1[plant] <-->|typed values| g1[GNC]
+    end
+    subgraph SITL [SITL: two processes on a host]
+        p2[plant + device models] <-->|FIFO or UDP| f2[flight binary]
+    end
+    subgraph PITL [PITL: host and target]
+        p3[plant + device models] <-->|real bus| f3[flight binary on the target]
+    end
+    subgraph HITL [HITL: the vehicle's hardware]
+        p4[stimulus + bus tap] <-->|real sensors and buses| f4[flight computer]
+    end
+    MIL ~~~ SITL
+    PITL ~~~ HITL
+```
+
 Emulating hardware is three layers, each with one owner:
+
+```mermaid
+flowchart LR
+    truth[plant truth] --> meas["Measurement model: icarus component"]
+    meas -- measurement --> dev["Device model: helios device trait"]
+    dev -- ICD messages --> tx["Transport: helios or a bus interface"]
+    tx -- bytes --> fsw[flight software]
+```
 
 | Layer | Does | Lives in | Bytes |
 | --- | --- | --- | --- |

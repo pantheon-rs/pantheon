@@ -26,6 +26,7 @@
       # job runs.
       just
       mdbook
+      mdbook-mermaid
     ];
 
     # The casadi crate builds against the generated bindings and links the
