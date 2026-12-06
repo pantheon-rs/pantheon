@@ -20,15 +20,14 @@ fn every_category_test_file_is_declared_in_its_main() {
 /// The workspace denies `unsafe_code`; only the module that calls CasADi's
 /// generated-code ABI may allow it, so every other `unsafe` is a lint error.
 /// Every cargo target is scanned. Outside the library, a test that sets `CC`
-/// and a bench with a counting global allocator need it too; this file is
-/// listed because its own test cases spell the allowance.
+/// and a bench with a counting global allocator need it too. Strings are
+/// not code, so this file's own test cases do not count.
 #[test]
 fn only_the_compiled_abi_allows_unsafe_code() {
     const ALLOWED: &[&str] = &[
         "src/symbolic/compiled.rs",
         "tests/compile_failure.rs",
         "benches/linalg_f64.rs",
-        "tests/layout.rs",
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut stack: Vec<_> = ["src", "tests", "benches", "examples"]
@@ -69,7 +68,7 @@ fn only_the_compiled_abi_allows_unsafe_code() {
 /// `unsafe_code`, in any spelling: listed with other lints, spaced,
 /// commented, or inside `cfg_attr`.
 fn allows_unsafe_code(text: &str) -> bool {
-    let compact: String = layout::strip_comments(text)
+    let compact: String = layout::code_only(text)
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
