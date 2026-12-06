@@ -202,6 +202,7 @@ fn composes_inside_traces() {
 }
 
 #[test]
+#[allow(clippy::many_single_char_names)] // g, f, r, x, s: residual, solve, result.
 fn failures_are_errors() {
     let g = Function::trace("g", &[("x", 1), ("p", 1)], &["r"], |v| {
         vec![vec![v[0][0] * v[0][0] + v[1][0]]]
@@ -241,6 +242,31 @@ fn failures_are_errors() {
     let nan = Function::implicit("nan", &g, &[1.0], &ImplicitOptions::default()).unwrap();
     let r = nan.eval(&[&[-1.0]]);
     assert!(matches!(r, Err(Error::Casadi(_))), "{r:?}");
+    // Finite residuals and Jacobians whose Newton steps are not finite:
+    // an overflowing 2x2 solve gives a NaN step, a subnormal slope an
+    // infinite one. Both are errors, never the guess and never a hang.
+    let rotated = |s: f64| {
+        let g = Function::trace("g", &[("x", 2), ("p", 2)], &["r"], |v| {
+            let (x, p) = (&v[0], &v[1]);
+            vec![vec![(x[0] + x[1]) * s - p[0], (x[1] - x[0]) * s - p[1]]]
+        })
+        .unwrap();
+        Function::implicit("rotated", &g, &[0.0, 0.0], &ImplicitOptions::default()).unwrap()
+    };
+    // x = (0, 1) at s = 1 (the finite control) and at s = 1e308.
+    let x = rotated(1.0).eval(&[&[1.0, 1.0]]).unwrap()[0]
+        .as_slice()
+        .to_vec();
+    assert!(close(x[0], 0.0, 1e-12) && close(x[1], 1.0, 1e-12), "{x:?}");
+    let r = rotated(1e308).eval(&[&[1e308, 1e308]]);
+    assert!(matches!(r, Err(Error::Casadi(_))), "{r:?}");
+    let g = Function::trace("g", &[("x", 1), ("p", 1)], &["r"], |v| {
+        vec![vec![v[0][0] * 1e-310 + v[1][0]]]
+    })
+    .unwrap();
+    let f = Function::implicit("subnormal", &g, &[0.0], &ImplicitOptions::default()).unwrap();
+    let r = f.eval(&[&[1.0]]);
+    assert!(matches!(r, Err(Error::Casadi(_))), "{r:?}");
     // No C code for the rootfinder.
     assert!(matches!(f.compile(), Err(Error::Compile(_))));
 }
@@ -271,6 +297,13 @@ fn invalid_problems_are_errors() {
         ImplicitOptions {
             root: RootOptions {
                 strategy: RootStrategy::QuasiNewtonBroyden,
+                ..RootOptions::default()
+            },
+            ..default
+        },
+        ImplicitOptions {
+            root: RootOptions {
+                max_iter: usize::MAX,
                 ..RootOptions::default()
             },
             ..default

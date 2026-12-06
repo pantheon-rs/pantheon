@@ -22,11 +22,13 @@ pub struct ImplicitOptions {
     pub unknown_input: usize,
     /// The residual function's output holding `G`. Default 0.
     pub residual_output: usize,
-    /// Solver settings. CasADi's Newton method converges when `max |G|` is
-    /// at most `abstol` or the Newton step's largest component is at most
-    /// `step_tol`, takes at most `max_iter` iterations, and backtracks when
-    /// `line_search` is set. The strategy must be [`RootStrategy::Auto`];
-    /// the other globalization settings do not apply.
+    /// Solver settings. CasADi's full Newton method converges when
+    /// `max |G|` is at most `abstol` and takes at most `max_iter`
+    /// iterations. The strategy must be [`RootStrategy::Auto`]. The step
+    /// test (`step_tol`), backtracking (`line_search`) and the other
+    /// globalization settings do not apply: CasADi's step test drops NaN
+    /// and would accept a non-finite step as converged, and its
+    /// backtracking never ends on an infinite one.
     pub root: RootOptions,
 }
 
@@ -105,9 +107,16 @@ impl Function {
         opts.insert("implicit_input", to_i64(unknown));
         opts.insert("implicit_output", to_i64(output));
         opts.insert("abstol", root.abstol);
-        opts.insert("abstolStep", root.step_tol);
-        opts.insert("max_iter", to_i64(root.max_iter));
-        opts.insert("line_search", root.line_search);
+        let Ok(max_iter) = i64::try_from(root.max_iter) else {
+            return invalid(format!("max_iter {} exceeds i64::MAX", root.max_iter));
+        };
+        opts.insert("max_iter", max_iter);
+        // An infinite step tolerance skips CasADi's step test, so only a
+        // small residual converges. A non-finite step makes the next
+        // iterate non-finite, the guarded residual +∞ with a zero Jacobian,
+        // and the factorization then fails.
+        opts.insert("abstolStep", f64::INFINITY);
+        opts.insert("line_search", false);
         // Sparse LU reports a singular Jacobian; QR returns a NaN step that
         // CasADi then accepts as converged.
         opts.insert("linear_solver", "csparse".to_owned());
