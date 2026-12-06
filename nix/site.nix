@@ -23,6 +23,8 @@ pkgs.stdenvNoCC.mkDerivation {
     pkgs.mdbook
     pkgs.lychee
   ];
+  # lychee builds its HTTP client even with --offline.
+  SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   buildPhase = ''
     runHook preBuild
     mdbook build docs --dest-dir "$out"
