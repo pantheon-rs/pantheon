@@ -26,6 +26,8 @@ component_management:
       paths: [crates/mercury/**]
 comment:
   layout: "header, diff, flags, components, files"
+# Examples run under coverage to exercise src/; their own lines are not
+# library code, so they are left out of the report.
 ignore:
   - "crates/*/benches/**"
   - "crates/*/examples/**"

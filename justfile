@@ -81,6 +81,7 @@ coverage crate:
     [ -n "${IN_NIX_SHELL:-}" ] || exec nix develop --command just coverage {{ crate }}
     cargo llvm-cov clean --workspace
     cargo llvm-cov --locked --no-report -p {{ crate }} --lib --tests
+    shopt -s nullglob
     for example in crates/{{ crate }}/examples/*.rs; do
         name="$(basename "$example" .rs)"
         echo "--- example $name"
