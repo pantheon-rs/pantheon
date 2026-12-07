@@ -92,9 +92,9 @@ issue; #106 tracks which are done.
 
 | Crate | World | Stage | Role |
 | --- | --- | --- | --- |
-| atlas | flight | 0 | Fundamental math on plain floats: the `Float` trait, branch-free logic, fixed-size linear algebra, rotations, time, the frame builder |
+| atlas | flight | 0 | Fundamental math on plain floats: the `Float` trait, branch-free logic, fixed-size linear algebra, rotations, time, the frame builder, counter-based random numbers |
 | mercury | host | 0 | The symbolic layer on CasADi: `Sym` implements `Float`; tracing, derivatives, optimization, generated C |
-| vulcan | flight | 1 | Physics models at several fidelities; the state estimate type |
+| vulcan | flight | 1 | Physics models at several fidelities: Earth model, frames and time scales, atmosphere and wind, gravity, ephemerides, magnetic field, mass properties, equations of motion, sensor error processes, actuator dynamics; the state estimate type |
 | icarus | host | 1 | The plant: components, lifecycle, integration, dispersions |
 | hermes | flight | 1 | Messages, ports, ICD codecs, schemas, the log writer |
 | helios | host | 1 | The driver: one clock, ports, devices, record and replay, run specs |
@@ -112,6 +112,8 @@ Values stay plain floats (`T: Float`). Units and frames are metadata on signals 
 messages, checked when signals are wired at load time on the host, and
 carried in names (`v_ecef_mps`, `q_body_from_ned`). Unit- or frame-typed
 values are not used: they fight both the symbolic trace and the flight build.
+A frame change is a function that returns the rotation it applies, named for
+it (`dcm_ned_from_ecef`); flight code has no runtime frame graph.
 
 ## A vehicle workspace
 
@@ -270,8 +272,8 @@ code. hermes stays messages and their schemas.
 | Sampling, fan-out, statistics | medusa |
 | Which dispersions, ranges and pass/fail criteria | the vehicle repository's campaign config |
 
-Seeds derive from campaign, run index, component and parameter through a
-counter-based RNG, so adding a dispersion does not change the others' draws.
+Seeds derive from campaign, run index, component and parameter through
+atlas's counter-based RNG, so adding a dispersion does not change the others' draws.
 medusa runs one process per run behind a runner (a local pool first), so a
 crashed run does not stop the campaign and the same binary runs on a laptop
 or a cluster.
