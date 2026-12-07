@@ -11,6 +11,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | Example | What it shows |
 | --- | --- |
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
+| [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 
 ## atmosphere_profile
@@ -21,6 +22,17 @@ of the exponential model's density to the standard's.
 
 ```rust,ignore
 {{#include ../examples/atmosphere_profile.rs}}
+```
+
+## look_angles
+
+A ground station near Fairbanks watches a polar pass at 550 km: each
+satellite position goes to ECEF, into the station's east-north-up frame,
+and out as azimuth, elevation and range, with a round trip back to
+geodetic coordinates.
+
+```rust,ignore
+{{#include ../examples/look_angles.rs}}
 ```
 
 ## air_data
