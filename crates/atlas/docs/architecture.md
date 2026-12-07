@@ -16,7 +16,7 @@ path (`atlas::quaternion`, `atlas::Float`), re-exported from `lib.rs`.
 | --- | --- |
 | `scalar/` | `Float` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
 | `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`, `expm`; rotation matrices, axis-angle and kinematics; Euler sequences; quaternions |
-| `sampling/` | point spacings written into caller-provided slices |
+| `sampling/` | point spacings written into caller-provided slices, and counter-based random numbers |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
 declared in that folder's `main.rs`; `tests/guides.rs` fails if a page
