@@ -22,6 +22,7 @@ share a state type or coefficient tables.
 | `coordinates/` | `geodetic`, `local_frames`, `vehicle_frames`, `frame_kinematics` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
+| `dynamics/` | `mass` |
 | `aero/` | `air_data` |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
