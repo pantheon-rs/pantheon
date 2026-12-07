@@ -28,6 +28,12 @@
 //! | Geocentric NED | north | east | down, toward the Earth's center |
 //! | Rail | along the rail | right of it, horizontal | completes the triad (down at zero elevation) |
 //! | CDA | cross-range, right of down-range | down-range | up |
+//!
+//! The NED and ENU axes and their rotations from ECEF are those of P. D.
+//! Groves, *Principles of GNSS, Inertial, and Multisensor Integrated
+//! Navigation Systems*, 2nd ed. (2013), ch. 2; the rail and CDA frames
+//! are built from them by the elementary rotations given on each
+//! function, as in the C++ Vulcan.
 
 use atlas::Float;
 use atlas::linalg::{Matrix3, Vector3};
@@ -40,7 +46,7 @@ use crate::geodetic::{Lla, ecef_from_lla, lla_from_ecef, spherical_from_ecef};
 ///
 /// Its rows are north
 /// `(-sin φ cos λ, -sin φ sin λ, cos φ)`, east `(-sin λ, cos λ, 0)` and down
-/// `(-cos φ cos λ, -cos φ sin λ, -sin φ)`.
+/// `(-cos φ cos λ, -cos φ sin λ, -sin φ)` (Groves ch. 2).
 ///
 /// With geocentric latitude in place of geodetic it is the geocentric NED
 /// frame, whose down axis points at the Earth's center.
@@ -90,7 +96,8 @@ pub fn dcm_enu_from_ecef_at<T: Float>(r_ecef_m: &Vector3<T>, earth: &EarthModel)
 /// `r_ecef_m`: down is `-r / |r|`, and north is in the meridian plane.
 ///
 /// It differs from NED by the angle between the geodetic and geocentric
-/// latitudes, at most 11.5′ on WGS 84.
+/// latitudes. On the ellipsoid surface that is at most 11.5′ on WGS 84;
+/// below the surface it grows, to several degrees deep inside the Earth.
 pub fn dcm_geocentric_ned_from_ecef_at<T: Float>(r_ecef_m: &Vector3<T>) -> Matrix3<T> {
     let spherical = spherical_from_ecef(r_ecef_m);
     dcm_ned_from_ecef(spherical.lat_gc_rad, spherical.lon_rad)
@@ -132,7 +139,8 @@ pub fn dcm_cda_from_ned<T: Float>(bearing_rad: T) -> Matrix3<T> {
 }
 
 /// Position of Earth-fixed point `r_ecef_m` in the NED frame with origin
-/// `origin` on `earth`, in m: `C_ned←ecef (r - r_origin)`.
+/// `origin` on `earth`, in m: `C_ned←ecef (r - r_origin)`, with
+/// `C_ned←ecef` from [`dcm_ned_from_ecef`].
 pub fn ned_from_ecef_m<T: Float>(
     r_ecef_m: &Vector3<T>,
     origin: &Lla<T>,
@@ -142,7 +150,8 @@ pub fn ned_from_ecef_m<T: Float>(
 }
 
 /// Earth-fixed position of point `r_ned_m` of the NED frame with origin
-/// `origin` on `earth`, in m: `r_origin + C_ned←ecefᵀ r_ned`.
+/// `origin` on `earth`, in m: `r_origin + C_ned←ecefᵀ r_ned`, the inverse
+/// of [`ned_from_ecef_m`].
 pub fn ecef_from_ned_m<T: Float>(
     r_ned_m: &Vector3<T>,
     origin: &Lla<T>,
@@ -153,7 +162,8 @@ pub fn ecef_from_ned_m<T: Float>(
 }
 
 /// Position of Earth-fixed point `r_ecef_m` in the ENU frame with origin
-/// `origin` on `earth`, in m.
+/// `origin` on `earth`, in m: `C_enu←ecef (r - r_origin)`, with
+/// `C_enu←ecef` from [`dcm_enu_from_ecef`].
 pub fn enu_from_ecef_m<T: Float>(
     r_ecef_m: &Vector3<T>,
     origin: &Lla<T>,
@@ -163,7 +173,7 @@ pub fn enu_from_ecef_m<T: Float>(
 }
 
 /// Earth-fixed position of point `r_enu_m` of the ENU frame with origin
-/// `origin` on `earth`, in m.
+/// `origin` on `earth`, in m: the inverse of [`enu_from_ecef_m`].
 pub fn ecef_from_enu_m<T: Float>(
     r_enu_m: &Vector3<T>,
     origin: &Lla<T>,
@@ -175,6 +185,8 @@ pub fn ecef_from_enu_m<T: Float>(
 /// Cross-range, down-range and altitude of Earth-fixed point `r_ecef_m`
 /// from origin `origin` along bearing `bearing_rad`, in the tangent plane
 /// at the origin, in m.
+///
+/// It is [`dcm_cda_from_ned`] applied to [`ned_from_ecef_m`].
 pub fn cda_from_ecef_m<T: Float>(
     r_ecef_m: &Vector3<T>,
     origin: &Lla<T>,
@@ -185,7 +197,8 @@ pub fn cda_from_ecef_m<T: Float>(
 }
 
 /// Earth-fixed position of cross-range, down-range and altitude `r_cda_m`
-/// from origin `origin` along bearing `bearing_rad`, in m.
+/// from origin `origin` along bearing `bearing_rad`, in m: the inverse of
+/// [`cda_from_ecef_m`].
 pub fn ecef_from_cda_m<T: Float>(
     r_cda_m: &Vector3<T>,
     origin: &Lla<T>,
