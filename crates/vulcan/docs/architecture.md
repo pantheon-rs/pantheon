@@ -12,11 +12,14 @@ code at different fidelities.
 
 Sources are grouped by category, as in Atlas; tests mirror the same
 folders, one test binary per category. Every module keeps a flat public
-path (`vulcan::earth`, `vulcan::units`), re-exported from `lib.rs`.
+path (`vulcan::earth`, `vulcan::units`), re-exported from `lib.rs`;
+`atmosphere` is itself public, since its models share a state type.
 
 | Folder | Contents |
 | --- | --- |
 | `base/` | `constants`, `earth` (reference ellipsoids), `units`, `angle` |
+| `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
+| `aero/` | `air_data` |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
 declared in that folder's `main.rs`; `tests/guides.rs` fails if a page
