@@ -39,6 +39,8 @@
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
 //! | [`point_mass`] | 3-DOF point mass: state and derivative, load factor, velocity from flight-path angles, specific energy |
 //! | [`guided`] | Pseudo-5-DOF guided vehicles: bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
+//! | [`linear_systems`] | Exact discrete first- and second-order systems for any damping, their step responses, and zero-order-hold, Tustin and Euler discretization |
+//! | [`nonlinear_elements`] | Saturation, rate limit, deadband and hysteresis, exact and smooth |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
 #![no_std]
@@ -64,6 +66,7 @@ mod aero;
 mod base;
 mod coordinates;
 mod dynamics;
+mod systems;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`vulcan::earth`, `vulcan::units`, ...).
@@ -71,6 +74,7 @@ pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{frame_kinematics, geodetic, local_frames, vehicle_frames};
 pub use dynamics::{guided, mass, point_mass, rigid_body};
+pub use systems::{linear_systems, nonlinear_elements};
 
 /// The README and the site's guide pages, run as doctests so their examples
 /// stay correct. `tests/guides.rs` fails if a page with runnable Rust is

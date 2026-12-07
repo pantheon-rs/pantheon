@@ -44,6 +44,8 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Mass properties | Mass, CG and inertia; sphere, cylinder and box; joining and removing parts by the parallel axis theorem; frame changes; principal axes that trace; physical checks as `Result` |
 | Rigid-body dynamics | 6-DOF state and derivative with any inertia tensor, packed to a 13-vector for integrators; inertia-rate and jet-damping terms for variable mass; translational dynamics in ECEF |
 | Point mass and guided | 3-DOF state, load factor, velocity from flight-path angles, specific energy; pseudo-5-DOF bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
+| Linear systems | Exact discrete first- and second-order systems for any damping (branch-free across ζ = 1), their step responses, overshoot and settling; zero-order-hold, Tustin and Euler discretization at any size |
+| Nonlinear elements | Saturation, rate limit, deadband and hysteresis, exact and smooth for optimizers |
 | Air data | Airspeed with wind, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip that stay finite at rest |
 
 The [architecture](architecture.md) states the rules every model follows

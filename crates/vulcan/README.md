@@ -29,5 +29,6 @@ wrapping, geodetic coordinates and local frames, the U.S. Standard
 Atmosphere 1976 to 1000 km and an exponential
 atmosphere, air data, gravity from a point mass to EGM2008 at
 degree 70, rigid-body mass properties, and 6-DOF, 3-DOF and pseudo-5-DOF
-equations of motion. The [guide](docs/index.md) has the contracts, the
+equations of motion, and linear systems and nonlinear elements for
+actuators. The [guide](docs/index.md) has the contracts, the
 [examples](examples/) run in CI, and the API is in rustdoc.

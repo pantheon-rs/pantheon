@@ -26,8 +26,8 @@ use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::mass::MassProperties;
 use vulcan::{
-    air_data, angle, earth, frame_kinematics, gravity, guided, local_frames, mass, point_mass,
-    rigid_body, units, vehicle_frames,
+    air_data, angle, earth, frame_kinematics, gravity, guided, linear_systems, local_frames, mass,
+    nonlinear_elements, point_mass, rigid_body, units, vehicle_frames,
 };
 
 unsafe extern "C" {
@@ -409,6 +409,31 @@ fn vulcan_point_mass() {
     keep(guided::bank_for_turn_rad(a, b, 9.8));
 }
 
+fn vulcan_systems() {
+    let (a, b, c) = (opaque(0.3), opaque(2.0), opaque(0.01));
+    let lag = linear_systems::FirstOrder::new(a, b, c);
+    keep(lag.step(a, b));
+    keep(linear_systems::first_order_step_response(a, b, c));
+    let sys = linear_systems::SecondOrder::new(b, a, b, c);
+    keep(sys.step(&atlas::linalg::Vector2::new(a, b), c));
+    keep(linear_systems::second_order_step_response(b, a, b, c));
+    keep(linear_systems::peak_overshoot(a));
+    keep(linear_systems::settling_time_s(b, a));
+    let m = opaque(SMatrix::<f64, 3, 3>::identity());
+    let u = opaque(SMatrix::<f64, 3, 2>::zeros());
+    keep(linear_systems::zoh(&m, &u, c));
+    keep(linear_systems::zoh_with_halvings(&m, &u, c, opaque(4)));
+    keep(linear_systems::tustin(&m, &u, c));
+    keep(linear_systems::forward_euler(&m, &u, c));
+    keep(linear_systems::backward_euler(&m, &u, c));
+    keep(nonlinear_elements::saturate(a, -b, b));
+    keep(nonlinear_elements::rate_limit(a, b, b, c));
+    keep(nonlinear_elements::deadband(a, c));
+    keep(nonlinear_elements::hysteresis(a, b, c));
+    keep(nonlinear_elements::smooth_saturate(a, -b, b, b));
+    keep(nonlinear_elements::smooth_deadband(a, c, b));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -434,5 +459,6 @@ extern "C" fn _start() -> ! {
     vulcan_mass();
     vulcan_rigid_body();
     vulcan_point_mass();
+    vulcan_systems();
     loop {}
 }
