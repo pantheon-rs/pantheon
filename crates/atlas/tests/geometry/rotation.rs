@@ -98,3 +98,105 @@ fn rotation_matrices_are_recognized() {
     assert!(is_valid_rotation_matrix(&scaled, 1e-5));
     assert!(!is_valid_rotation_matrix(&scaled, 1e-7));
 }
+
+// --- DCM utilities, axis-angle and kinematics (C++ Vulcan tests/rotations/) ---
+
+use atlas::Float;
+use atlas::linalg::normalize;
+use atlas::quaternion::Quaternion;
+use atlas::rotation::{
+    axis_angle_from_dcm, body_rate_from_dcm_rate, dcm_from_axis_angle, dcm_from_rotation_vector,
+    dcm_from_small_angle, dcm_rate, rotation_vector_from_dcm, skew, small_angle_from_dcm, unskew,
+};
+
+#[test]
+fn skew_is_the_cross_product() {
+    let (v, w) = (Vector3::new(1.0, -2.0, 3.0), Vector3::new(0.5, 4.0, -1.5));
+    assert_eq!(skew(&v) * w, v.cross(&w));
+    assert_eq!(skew(&v).transpose(), -skew(&v));
+    assert_eq!(unskew(&skew(&v)), v);
+}
+
+#[test]
+fn small_angles() {
+    let theta = Vector3::new(1e-3, -2e-3, 0.5e-3);
+    assert!((small_angle_from_dcm(&dcm_from_small_angle(&theta)) - theta).err() < 1e-18);
+    // Against the exact rotation, the first-order matrix is off by O(θ²).
+    let exact = dcm_from_rotation_vector(&theta);
+    assert!((dcm_from_small_angle(&theta) - exact).err() < 3e-6);
+    // For a true rotation, the antisymmetric part is sin θ times the axis.
+    let v = Vector3::new(0.3, 0.2, -0.1);
+    let n = v.norm();
+    assert!(
+        (small_angle_from_dcm(&dcm_from_rotation_vector(&v)) - v * (Float::sin(n) / n)).err()
+            < 1e-16
+    );
+}
+
+#[test]
+fn rodrigues_matches_the_quaternion() {
+    for [a, b, c] in attitudes(40) {
+        let v = Vector3::new(a, b, c);
+        let q = Quaternion::from_rotation_vector(&v);
+        close_m(
+            &dcm_from_rotation_vector(&v),
+            &q.to_rotation_matrix(),
+            2e-15,
+        );
+        close_m(
+            &dcm_from_axis_angle(&(v * 3.0), v.norm()),
+            &q.to_rotation_matrix(),
+            2e-15,
+        );
+    }
+    // Zero and tiny vectors, through the series.
+    assert_eq!(
+        dcm_from_rotation_vector(&Vector3::<f64>::zeros()),
+        Matrix3::identity()
+    );
+    let tiny = Vector3::new(1e-9, 0.0, 0.0);
+    close_m(
+        &dcm_from_rotation_vector(&tiny),
+        &rotation_matrix_3d(Axis::X, 1e-9),
+        1e-18,
+    );
+}
+
+#[test]
+fn rotation_vectors_at_zero_small_and_pi() {
+    assert_eq!(
+        rotation_vector_from_dcm(&Matrix3::<f64>::identity()),
+        Vector3::zeros()
+    );
+    let (axis, angle) = axis_angle_from_dcm(&Matrix3::<f64>::identity());
+    assert_eq!((axis, angle), (Vector3::z(), 0.0));
+    for v in [
+        Vector3::new(1e-7, -2e-7, 3e-8),
+        Vector3::new(0.4, -1.1, 0.9),
+        Vector3::new(0.0, 0.0, 3.0),
+    ] {
+        assert!((rotation_vector_from_dcm(&dcm_from_rotation_vector(&v)) - v).err() < 1e-15);
+        let (axis, angle) = axis_angle_from_dcm(&dcm_from_rotation_vector(&v));
+        close(angle, v.norm(), 1e-15);
+        assert!((axis - normalize(&v)).err() < 1e-8);
+    }
+    // At π the C++ divided by sin θ ≈ 0; here the axis is exact, up to sign.
+    let axis = normalize(&Vector3::new(1.0, 2.0, -2.0));
+    let v = rotation_vector_from_dcm(&dcm_from_axis_angle(&axis, PI));
+    close(v.norm(), PI, 1e-15);
+    assert!((v / PI - axis).err().min((v / PI + axis).err()) < 1e-15);
+}
+
+#[test]
+fn dcm_kinematics() {
+    let r = rotation_matrix_from_euler_angles(0.3, -0.2, 1.4);
+    let omega = Vector3::new(0.1, -0.4, 0.25);
+    let r_dot = dcm_rate(&r, &omega);
+    assert!((body_rate_from_dcm_rate(&r, &r_dot) - omega).err() < 1e-16);
+    // Against a central difference of R(t) = R exp([ω]× t).
+    let h = 1e-6;
+    let fd = (r * dcm_from_rotation_vector(&(omega * h))
+        - r * dcm_from_rotation_vector(&(omega * -h)))
+        / (2.0 * h);
+    assert!((fd - r_dot).err() < 1e-9);
+}

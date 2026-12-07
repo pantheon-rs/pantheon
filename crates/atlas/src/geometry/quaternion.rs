@@ -321,6 +321,87 @@ impl<T: Float> Quaternion<T> {
     }
 }
 
+impl<T: Float> Quaternion<T> {
+    /// The exponential `exp((0, v)) = (cos|v|, sin|v| v / |v|)` of the pure
+    /// quaternion with vector part `v`: the rotation by `2|v|` about `v`,
+    /// so `exp(v) == from_rotation_vector(2 v)`. Exact at `v = 0`, with
+    /// derivatives, through the series.
+    pub fn exp(v: &Vector3<T>) -> Self {
+        Self::from_rotation_vector(&(v * T::from(2.0)))
+    }
+
+    /// The vector part of the logarithm of this unit quaternion, half its
+    /// rotation vector: `log(q) = (0, θ/2 · axis)`, the inverse of
+    /// [`exp`](Self::exp). `q` and `-q` give the same result, on the
+    /// shorter arc (`θ` in `[0, π]`), which is what interpolation wants.
+    pub fn log(&self) -> Vector3<T> {
+        self.to_rotation_vector() * T::from(0.5)
+    }
+
+    /// The time derivative `q̇ = ½ q ⊗ (0, ω)` of this body-to-reference
+    /// attitude turning at body rate `omega_body`.
+    pub fn rate(&self, omega_body: &Vector3<T>) -> Self {
+        let omega = Self::new(T::zero(), omega_body[0], omega_body[1], omega_body[2]);
+        (*self * omega).scale(T::from(0.5))
+    }
+
+    /// The body rate `ω = 2 vec(q* ⊗ q̇)` of this unit attitude changing at
+    /// `q_dot`, the inverse of [`rate`](Self::rate).
+    pub fn body_rate(&self, q_dot: &Self) -> Vector3<T> {
+        (self.conjugate() * *q_dot).vector() * T::from(2.0)
+    }
+}
+
+/// The attitude error of unit attitude `q` against `q_desired`.
+///
+/// Both are body to reference. The error is the rotation vector `e`, in `q`'s body frame, that turns
+/// `q` onto the desired one, `q_desired = q ⊗ exp(e / 2)`. It is the
+/// rotation vector of `q* ⊗ q_desired` on the shorter arc, `|e| <= π`,
+/// so for small errors it is the familiar `2 vec(q* ⊗ q_desired)`, and it
+/// stays exact for large ones.
+pub fn attitude_error<T: Float>(q: &Quaternion<T>, q_desired: &Quaternion<T>) -> Vector3<T> {
+    (q.conjugate() * *q_desired).to_rotation_vector()
+}
+
+/// The inner control point of [`squad`] at waypoint `q`.
+///
+/// Between `q_prev` and `q_next` it is `s = q ⊗ exp(-(log(q* q_next) + log(q* q_prev)) / 4)`, which makes the
+/// interpolated curve's angular velocity continuous at `q`
+/// (Shoemake, "Animating rotation with quaternion curves", 1985).
+pub fn squad_control_point<T: Float>(
+    q_prev: &Quaternion<T>,
+    q: &Quaternion<T>,
+    q_next: &Quaternion<T>,
+) -> Quaternion<T> {
+    let inv = q.conjugate();
+    let tangent = ((inv * *q_next).log() + (inv * *q_prev).log()) * T::from(-0.25);
+    *q * Quaternion::exp(&tangent)
+}
+
+/// Spherical quadrangle interpolation from `q0` to `q1`.
+///
+/// With control points `s0` and `s1` from [`squad_control_point`] it is
+/// `slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1 - t))`. Through a chain
+/// of waypoints it gives a curve with continuous angular velocity.
+///
+/// Signs are chosen once for the segment, not at each `t`: `q1` goes to
+/// `q0`'s hemisphere and each control point to its waypoint's, and the
+/// three interpolations then follow those arcs as given. A shortest-arc
+/// choice inside the outer interpolation could switch arcs partway
+/// through a segment and jump the attitude.
+pub fn squad<T: Float>(
+    q0: &Quaternion<T>,
+    q1: &Quaternion<T>,
+    s0: &Quaternion<T>,
+    s1: &Quaternion<T>,
+    t: T,
+) -> Quaternion<T> {
+    let q1 = same_hemisphere(q0, q1);
+    let (s0, s1) = (same_hemisphere(q0, s0), same_hemisphere(&q1, s1));
+    let h = t * (T::one() - t) * 2.0;
+    slerp_on_arc(&slerp_on_arc(q0, &q1, t), &slerp_on_arc(&s0, &s1, t), h)
+}
+
 impl<T: Float> Default for Quaternion<T> {
     /// The identity.
     fn default() -> Self {
@@ -370,8 +451,23 @@ impl<T: Float> Neg for Quaternion<T> {
 /// so the value and its derivatives stay exact as the endpoints meet. The
 /// result is normalized.
 pub fn slerp<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
+    slerp_on_arc(q0, &same_hemisphere(q0, q1), t)
+}
+
+/// `q`, or `-q` (the same rotation) where that is nearer `reference`.
+fn same_hemisphere<T: Float>(reference: &Quaternion<T>, q: &Quaternion<T>) -> Quaternion<T> {
+    let sign = if_else(
+        lt(inner(&reference.coeffs(), &q.coeffs()), T::zero()),
+        -T::one(),
+        T::one(),
+    );
+    q.scale(sign)
+}
+
+/// Interpolation along the great arc from `q0` to `q1` as given, without
+/// choosing the shorter of the two rotations.
+fn slerp_on_arc<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
     let (a, b) = (q0.coeffs(), q1.coeffs());
-    let b = b * if_else(lt(inner(&a, &b), T::zero()), -T::one(), T::one());
     // For unit a and b at angle φ, |b - a|² = 4 sin²(φ/2) = φ² (1 - φ²/12 +
     // ...), so below the series threshold it stands in for φ².
     let gap = inner(&(b - a), &(b - a));
@@ -383,7 +479,6 @@ pub fn slerp<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaterni
         let series = s * (T::one() + (T::one() - s * s) * gap / 6.0);
         if_else(small, series, (s * angle).sin() / angle.sin())
     };
-    let q1 = Quaternion::from_coeffs(&b);
     (q0.scale(weight(T::one() - t)) + q1.scale(weight(t))).normalized()
 }
 

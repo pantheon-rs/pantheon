@@ -64,8 +64,9 @@
 //! [`Matrix::to_smatrix`].
 
 pub use atlas::linalg::{
-    EigenDecomposition, LinalgError, Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3,
-    Vector4, det, eig_symmetric, inner, inv, norm, normalize, pinv, solve,
+    EigenDecomposition, LinalgError, MAX_EXPM_SQUARINGS, Matrix2, Matrix3, Matrix4, SMatrix,
+    SVector, Vector2, Vector3, Vector4, det, eig_symmetric, expm, expm_squarings,
+    expm_with_squarings, inner, inv, norm, normalize, pinv, solve,
 };
 
 pub use crate::eigen::eig;

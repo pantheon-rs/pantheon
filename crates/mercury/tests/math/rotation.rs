@@ -263,3 +263,173 @@ fn traced_inverse_and_slerp_at_range_ends() {
         "{j:?}"
     );
 }
+
+// --- Euler sequences, DCM utilities, exp/log, squad, kinematics, expm ---
+
+/// Every Euler sequence traces: angles to matrix and quaternion, and back,
+/// away from gimbal lock and at it.
+#[test]
+fn euler_sequences_are_dual_mode_and_differentiable() {
+    use mercury::atlas::euler::{
+        EulerSequence, dcm_from_euler, euler_from_dcm, euler_from_quaternion, quaternion_from_euler,
+    };
+    struct Sequence(EulerSequence);
+    impl mercury::testing::Model for Sequence {
+        fn eval<T: Float>(&self, x: &[T]) -> Vec<T> {
+            let angles = v3(x);
+            let r = dcm_from_euler(self.0, &angles);
+            let q = quaternion_from_euler(self.0, &angles);
+            let mut out = r.as_slice().to_vec();
+            out.extend_from_slice(q.coeffs().as_slice());
+            out.extend_from_slice(euler_from_dcm(self.0, &r).as_slice());
+            out.extend_from_slice(euler_from_quaternion(self.0, &q).as_slice());
+            out
+        }
+    }
+    for s in EulerSequence::ALL {
+        let middle = if s.is_proper() { 1.1 } else { 0.4 };
+        let points: [&[f64]; 2] = [&[0.3, middle, -0.7], &[-2.0, middle * 0.5, 2.5]];
+        assert_differentiable(&Sequence(s), &points, &rel(1e-12));
+        // At lock the recovered angles are not differentiable, but values
+        // must agree on both lanes.
+        let lock = if s.is_proper() { PI } else { FRAC_PI_2 };
+        assert_dual_mode(&Sequence(s), &[&[0.3, lock, -0.7]], &rel(1e-12));
+    }
+}
+
+/// At gimbal lock the recovered angles have a kink, but the traced
+/// derivatives taken through `euler_from_dcm` must be numbers, not NaN:
+/// the unselected arms of its `if_else`s stay finite.
+#[test]
+fn euler_from_dcm_has_finite_derivatives_at_lock() {
+    use mercury::atlas::euler::{EulerSequence, dcm_from_euler, euler_from_dcm};
+    for s in EulerSequence::ALL {
+        let f = Function::trace("euler", &[("r", 9)], &["angles"], |x| {
+            let r = SMatrix::<Sym, 3, 3>::from_column_slice(&x[0]);
+            vec![euler_from_dcm(s, &r).as_slice().to_vec()]
+        })
+        .unwrap();
+        let jacobian = f.jacobian(0, 0).unwrap();
+        // Identity locks the proper sequences; a quarter turn of the middle
+        // axis locks the Tait-Bryan ones.
+        let middle = if s.is_proper() { 0.0 } else { FRAC_PI_2 };
+        for angles in [[0.0, middle, 0.0], [0.4, middle, 0.0]] {
+            let r = dcm_from_euler(s, &Vector3::from(angles));
+            let j = jacobian.eval(&[r.as_slice()]).unwrap()[0].clone();
+            assert!(
+                j.as_slice().iter().all(|v| v.is_finite()),
+                "{s:?} at {angles:?}: {:?}",
+                j.as_slice()
+            );
+        }
+    }
+}
+
+#[test]
+fn dcm_utilities_are_dual_mode_and_differentiable() {
+    use mercury::rotation::{
+        axis_angle_from_dcm, body_rate_from_dcm_rate, dcm_from_axis_angle,
+        dcm_from_rotation_vector, dcm_from_small_angle, dcm_rate, rotation_vector_from_dcm, skew,
+        small_angle_from_dcm, unskew,
+    };
+    let m = model!(|x| {
+        let v = v3(x);
+        let w = Vector3::new(x[3], x[4], x[5]);
+        let r = dcm_from_rotation_vector(&v);
+        let (axis, angle) = axis_angle_from_dcm(&r);
+        let mut out = skew(&v).as_slice().to_vec();
+        out.extend_from_slice(unskew(&r).as_slice());
+        out.extend_from_slice(dcm_from_small_angle(&w).as_slice());
+        out.extend_from_slice(small_angle_from_dcm(&r).as_slice());
+        out.extend_from_slice(dcm_from_axis_angle(&w, x[0]).as_slice());
+        out.extend_from_slice(r.as_slice());
+        out.extend_from_slice(rotation_vector_from_dcm(&r).as_slice());
+        out.extend_from_slice(axis.as_slice());
+        out.push(angle);
+        let r_dot = dcm_rate(&r, &w);
+        out.extend_from_slice(r_dot.as_slice());
+        out.extend_from_slice(body_rate_from_dcm_rate(&r, &r_dot).as_slice());
+        out
+    });
+    let points: [&[f64]; 3] = [
+        &[0.3, -0.2, 0.5, 0.1, 0.2, -0.3],
+        &[1.5, 1.0, -2.0, -0.4, 0.0, 0.9],
+        // Near π, where the C++ axis-angle divided by sin θ ≈ 0. (Near 0
+        // the axis turns by O(1) over a step, so finite differences cannot
+        // check it; the derivatives at zero are checked exactly below.)
+        &[0.0, 3.1, 0.2, 0.2, 0.3, 0.4],
+    ];
+    assert_differentiable(&m, &points, &rel(1e-12));
+}
+
+#[test]
+fn rotation_vector_matrix_derivatives_at_zero_are_exact() {
+    use mercury::rotation::{dcm_from_rotation_vector, skew};
+    // At v = 0 the series gives d/dv_j of R = [e_j]×, exactly.
+    let f = Function::trace("f", &[("v", 3)], &["r"], |x| {
+        vec![dcm_from_rotation_vector(&v3(&x[0])).as_slice().to_vec()]
+    })
+    .unwrap();
+    let j = f.jacobian(0, 0).unwrap().eval(&[&[0.0; 3]]).unwrap()[0].clone();
+    for col in 0..3 {
+        let generator = skew(&Vector3::<f64>::ith(col, 1.0));
+        for (row, want) in generator.iter().enumerate() {
+            assert_eq!(j.as_slice()[row + 9 * col], *want, "{row}, {col}");
+        }
+    }
+}
+
+#[test]
+fn quaternion_exp_log_squad_and_kinematics_are_dual_mode_and_differentiable() {
+    use mercury::quaternion::{attitude_error, squad, squad_control_point};
+    let m = model!(|x| {
+        let a = Quaternion::from_euler(x[0], x[1], x[2]);
+        let b = Quaternion::from_euler(x[3], x[4], x[5]);
+        let c = Quaternion::from_euler(x[2], x[0], x[4]);
+        let w = Vector3::new(x[0], x[3], x[5]);
+        let mut out = Quaternion::exp(&w).coeffs().as_slice().to_vec();
+        out.extend_from_slice(a.log().as_slice());
+        out.extend_from_slice(a.rate(&w).coeffs().as_slice());
+        out.extend_from_slice(a.body_rate(&a.rate(&w)).as_slice());
+        out.extend_from_slice(attitude_error(&a, &b).as_slice());
+        let s = squad_control_point(&a, &b, &c);
+        out.extend_from_slice(s.coeffs().as_slice());
+        out.extend_from_slice(squad(&a, &b, &s, &c, x[6]).coeffs().as_slice());
+        out
+    });
+    let points: [&[f64]; 2] = [
+        &[0.1, 0.2, 0.3, 0.5, -0.2, 0.9, 0.3],
+        &[-0.4, 0.3, 1.2, 0.1, 0.6, -0.5, 0.8],
+    ];
+    assert_differentiable(&m, &points, &rel(1e-12));
+}
+
+#[test]
+fn expm_traces_with_a_given_squaring_count() {
+    use mercury::linalg::{Matrix3, expm, expm_squarings, expm_with_squarings};
+    struct Exp(u32);
+    impl mercury::testing::Model for Exp {
+        fn eval<T: Float>(&self, x: &[T]) -> Vec<T> {
+            let a = Matrix3::from_column_slice(&x[..9]);
+            expm_with_squarings(&a, self.0).unwrap().as_slice().to_vec()
+        }
+    }
+    let a = [-1.0, 0.5, 0.2, 0.3, -2.0, 0.1, 0.0, 0.4, -0.5];
+    let big: Vec<f64> = a.iter().map(|x| x * 9.0).collect();
+    let s = expm_squarings(30.0);
+    assert_differentiable(&Exp(s), &[&a, &big], &rel(1e-12));
+    // With the count expm would choose, the same values as expm.
+    let native = expm(&Matrix3::from_column_slice(&big)).unwrap();
+    let given: Vec<f64> = mercury::testing::Model::eval(&Exp(s), &big);
+    assert_eq!(Matrix3::from_column_slice(&given), native);
+    // A symbolic matrix has no values to choose a squaring count from.
+    Function::trace("f", &[("a", 9)], &["e"], |x| {
+        let sym = Matrix3::<Sym>::from_column_slice(&x[0]);
+        assert_eq!(
+            expm(&sym).err(),
+            Some(mercury::linalg::LinalgError::UnknownValues)
+        );
+        vec![x[0].clone()]
+    })
+    .unwrap();
+}

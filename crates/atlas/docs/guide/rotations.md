@@ -145,3 +145,68 @@ so it traces into one graph valid at every input:
 
 Conversions assume unit quaternions except where noted; call
 `normalized()` on accumulated products.
+
+## Euler sequences
+
+[`euler`](../../api/atlas/euler/index.html) covers all twelve sequences, the
+six Tait-Bryan ones (`XYZ` … `ZYX`) and the six proper ones (`XYX` …
+`ZYZ`), as an [`EulerSequence`](../../api/atlas/euler/enum.EulerSequence.html)
+value. The sequence names intrinsic rotations in order, so `ZYX` angles are
+`(yaw, pitch, roll)` and give the same matrix as
+`rotation_matrix_from_euler_angles(roll, pitch, yaw)`.
+
+```rust
+use atlas::euler::{EulerSequence, dcm_from_euler, euler_from_quaternion, quaternion_from_euler};
+use atlas::linalg::Vector3;
+
+// A 3-1-3 orbit orientation: RAAN, inclination, argument of latitude.
+let angles = Vector3::new(0.8, 0.9, 2.1);
+let q = quaternion_from_euler(EulerSequence::ZXZ, &angles);
+assert!((q.to_rotation_matrix() - dcm_from_euler(EulerSequence::ZXZ, &angles)).amax() < 1e-15);
+assert!((euler_from_quaternion(EulerSequence::ZXZ, &q) - angles).amax() < 1e-14);
+```
+
+The middle angle comes from `atan2` of its sine and cosine for every
+sequence, so it is accurate next to the singularities and a matrix element
+rounded past 1 cannot give NaN. At gimbal lock the third angle is set to
+zero and the first carries the whole rotation. The values are checked
+against SciPy's `Rotation` for every sequence.
+
+## Rotation utilities and kinematics
+
+[`rotation`](../../api/atlas/rotation/index.html) also has the cross-product
+matrix (`skew`, `unskew`), first-order small-angle matrices, Rodrigues'
+formula from an axis and angle or a rotation vector, and back
+(`rotation_vector_from_dcm`, `axis_angle_from_dcm`, exact at 0 and π), and
+`dcm_rate`/`body_rate_from_dcm_rate` for `Ṙ = R [ω]×`. Composing two
+matrices is one product: `dcm_c_from_a = dcm_c_from_b * dcm_b_from_a`, and
+the relative rotation of two attitudes is `dcm_ref_from_b.transpose() *
+dcm_ref_from_a`.
+
+On quaternions, `Quaternion::exp` and `log` map between unit quaternions
+and half rotation vectors; `q.rate(&ω)` is `q̇ = ½ q ⊗ (0, ω)` and
+`q.body_rate(&q̇)` inverts it; `attitude_error(&q, &q_desired)` is the
+body-frame rotation vector from `q` to the target, exact at any angle; and
+`squad` with `squad_control_point` interpolates a chain of attitudes with
+continuous angular velocity.
+
+```rust
+use atlas::linalg::Vector3;
+use atlas::quaternion::{Quaternion, attitude_error};
+
+let q = Quaternion::from_euler(0.1, 0.2, 0.3);
+let omega_body = Vector3::new(0.0, 0.0, 0.5);
+// One step of q̇ along the exact flow: q ⊗ exp(ω dt / 2).
+let dt = 0.01;
+let next = q * Quaternion::exp(&(omega_body * (dt / 2.0)));
+assert!((attitude_error(&q, &next) - omega_body * dt).amax() < 1e-15);
+```
+
+## Matrix exponential
+
+[`expm`](../../api/atlas/linalg/fn.expm.html) is Higham's scaling and
+squaring with a degree-13 Padé approximant, accurate to a few `ε`. The
+number of squarings depends on `‖A‖₁`, which a trace does not know, so
+traced code calls `expm_with_squarings` with a count from
+`expm_squarings(bound)` for a bound on the norm over the inputs it will
+see; with the same count both lanes compute the same thing.

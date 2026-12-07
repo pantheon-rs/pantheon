@@ -31,9 +31,10 @@
 //! | --- | --- |
 //! | [`Float`] | The float trait model code is generic over, and its `f64` implementation |
 //! | [`logic`] | Branch-free comparisons and selection: [`if_else`], [`lt`], [`select`], ... |
-//! | [`linalg`] | nalgebra's fixed-size types; norms, `solve`, `det`, `pinv` and `eig_symmetric` over `Float` |
+//! | [`linalg`] | nalgebra's fixed-size types; norms, `solve`, `det`, `pinv`, `eig_symmetric` and `expm` over `Float` |
 //! | [`quaternion`] | Unit quaternions for attitude, with every conversion branch-free |
-//! | [`rotation`] | Rotation matrices and Z-Y-X Euler angles |
+//! | [`rotation`] | Rotation matrices, Z-Y-X Euler angles, skew matrices, axis-angle and rotation vectors, kinematics |
+//! | [`euler`] | Euler angles in all twelve sequences |
 //! | [`spacing`] | Point distributions written into caller-provided slices |
 
 #![no_std]
@@ -58,7 +59,7 @@ mod scalar;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`atlas::quaternion`, `atlas::Float`, ...).
-pub use geometry::{linalg, quaternion, rotation};
+pub use geometry::{euler, linalg, quaternion, rotation};
 pub use sampling::spacing;
 pub use scalar::float::Float;
 pub use scalar::logic;
