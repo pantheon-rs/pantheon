@@ -106,7 +106,10 @@ issue; #106 tracks which are done.
 
 Flight crates are differentiable too: they are generic over `atlas::Float`,
 and mercury implements `Float` for its symbolic type, so a host crate traces
-the same source that the flight build compiles.
+the same source that the flight build compiles. A flight crate also traces
+its own models in its tests and examples, with mercury as a
+dev-dependency: flight builds compile normal dependencies only, so CasADi
+never reaches them.
 
 Values stay plain floats (`T: Float`). Units and frames are metadata on signals and
 messages, checked when signals are wired at load time on the host, and
@@ -302,7 +305,8 @@ and standalone icarus write it on the host.
   added only when a vehicle's processor needs it; the first board, the Cube
   Orange, has a double-precision FPU.
 - Checks that hold flight crates to these rules: `crate-layers` (no host
-  crate or CasADi in the tree), `flight-build` (builds for a bare-metal
+  crate or CasADi among normal and build dependencies; mercury only as a
+  dev-dependency), `flight-build` (builds for a bare-metal
   Cortex-M target), `no-panic` (no panic path survives linking a probe
   that calls the flight crates' public `f64` entry points) and `arm-golden`
   (golden bit patterns match on the target CPU). The workspace denies
