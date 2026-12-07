@@ -5,5 +5,7 @@
 
 mod anomaly;
 mod elements;
+mod lambert;
 mod mpmath_reference;
+mod propagation;
 mod transfer;

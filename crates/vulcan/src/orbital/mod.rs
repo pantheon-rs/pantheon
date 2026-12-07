@@ -2,7 +2,8 @@
 //!
 //! Classical and modified equinoctial elements and their conversions to
 //! and from an inertial state, Kepler's equation and the anomalies, the
-//! quantities of an orbit, and impulsive transfers.
+//! quantities of an orbit, two-body propagation, Lambert's problem, and
+//! impulsive transfers.
 //!
 //! The central body enters as its gravitational parameter `GM`, in m³/s²
 //! (for the Earth, [`WGS84.gm_m3ps2`](crate::earth::WGS84)). States are in
@@ -14,6 +15,8 @@
 //! | [`elements`] | [`OrbitalElements`](elements::OrbitalElements), to and from an [`InertialState`] |
 //! | [`equinoctial`] | [`ModifiedEquinoctial`](equinoctial::ModifiedEquinoctial) elements, nonsingular for circular and equatorial orbits |
 //! | [`anomaly`] | Kepler's equation and the mean, eccentric and true anomalies |
+//! | [`propagation`] | Two-body propagation of any conic in universal variables |
+//! | [`lambert`] | Lambert's problem by Izzo's method, for `f64` |
 //! | [`quantities`] | Period, vis-viva, energy, escape and circular speed, mean motion, semi-latus rectum, radius |
 //! | [`transfer`] | Hohmann and bi-elliptic transfers, plane changes and combined maneuvers |
 //!
@@ -42,6 +45,8 @@ use atlas::linalg::Vector3;
 pub mod anomaly;
 pub mod elements;
 pub mod equinoctial;
+pub mod lambert;
+pub mod propagation;
 pub mod quantities;
 pub mod transfer;
 
