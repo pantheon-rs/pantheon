@@ -8,9 +8,11 @@
 #![allow(clippy::float_cmp)] // Exact values at exactly representable points are the property under test.
 #![allow(clippy::many_single_char_names)] // Short math names mirror the formulas.
 
+mod euler;
 mod linalg;
 mod quaternion;
 mod rotation;
+mod scipy_reference;
 
 use std::f64::consts::{FRAC_PI_2, PI};
 

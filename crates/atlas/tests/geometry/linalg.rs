@@ -462,3 +462,66 @@ fn generic_code_solves_and_decomposes() {
     assert_eq!(alpha, Vector3::new(1.0, 1.0, 2.0));
     assert_eq!(moments, Vector3::new(1.0, 2.0, 3.0));
 }
+
+// --- Matrix exponential ---
+
+use atlas::linalg::{expm, expm_squarings, expm_with_squarings};
+use atlas::rotation::{dcm_from_axis_angle, skew};
+
+use super::scipy_reference::{EXPM_A, EXPM_B, EXPM_EXP_A, EXPM_EXP_B};
+
+#[test]
+fn expm_closed_forms() {
+    // Zero and diagonal.
+    assert_eq!(expm(&Matrix3::<f64>::zeros()).unwrap(), Matrix3::identity());
+    let d = expm(&Matrix3::from_diagonal(&Vector3::new(1.0, -2.0, 0.5))).unwrap();
+    for (i, x) in [1.0_f64, -2.0, 0.5].into_iter().enumerate() {
+        close(d[(i, i)], Float::exp(x), 4e-16 * Float::exp(x));
+    }
+    assert_eq!(d[(0, 1)], 0.0);
+    // Nilpotent: exp(N) = I + N + N²/2 exactly.
+    let n = Matrix3::new(0.0, 2.0, -1.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0);
+    let exact = Matrix3::identity() + n + n * n * 0.5;
+    assert!((expm(&n).unwrap() - exact).err() < 1e-15);
+    // The rotation generator: exp(θ [k]×) is the rotation by θ about k.
+    for theta in [0.1, 1.0, 3.0, 20.0] {
+        let k = normalize(&Vector3::new(1.0, -2.0, 0.5));
+        let r = expm(&(skew(&k) * theta)).unwrap();
+        assert!(
+            (r - dcm_from_axis_angle(&k, theta)).err() < 4e-15 * theta.max(1.0),
+            "{theta}"
+        );
+    }
+}
+
+#[test]
+fn expm_matches_scipy() {
+    let a = SMatrix::<f64, 4, 4>::from_row_slice(&EXPM_A);
+    let e = SMatrix::<f64, 4, 4>::from_row_slice(&EXPM_EXP_A);
+    assert!((expm(&a).unwrap() - e).err() < 1e-15);
+    let b = Matrix3::from_row_slice(&EXPM_B);
+    let e = Matrix3::from_row_slice(&EXPM_EXP_B);
+    assert!(expm_squarings(b.lp_norm(1).max(0.0)) > 0);
+    assert!((expm(&b).unwrap() - e).err() < 1e-13 * e.amax());
+}
+
+#[test]
+fn expm_squarings_and_errors() {
+    assert_eq!(expm_squarings(0.0), 0);
+    assert_eq!(expm_squarings(5.0), 0);
+    assert_eq!(expm_squarings(6.0), 1);
+    assert_eq!(expm_squarings(5.37 * 1024.0), 10);
+    assert_eq!(expm_squarings(f64::NAN), 0);
+    assert!(expm_squarings(f64::MAX) < 1100);
+    // The explicit count is the same computation.
+    let b = Matrix3::from_row_slice(&EXPM_B);
+    let s = expm_squarings(21.0);
+    assert_eq!(expm_with_squarings(&b, s).unwrap(), expm(&b).unwrap());
+    let mut bad = b;
+    bad[(1, 1)] = f64::NAN;
+    assert_eq!(expm(&bad), Err(LinalgError::NotFinite));
+    assert_eq!(
+        expm(&(Matrix3::<f64>::identity() * 800.0)),
+        Err(LinalgError::Overflow)
+    );
+}

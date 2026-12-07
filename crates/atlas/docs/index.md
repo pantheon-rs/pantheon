@@ -35,7 +35,7 @@ assert_eq!(thrust(&yawed, 0.01), Vector3::zeros());
 | Area | Highlights | Guide |
 | --- | --- | --- |
 | Scalars and branching | `Float` with libm-backed `f64`; `if_else`, `select`, comparisons, `clamp`, `sigmoid_blend` | [The `Float` trait and branching](guide/scalar.md) |
-| Vectors and attitude | nalgebra fixed-size types over `Float`, norms, `solve`, `det`, `eig_symmetric`, rotation matrices, Z-Y-X Euler angles, quaternions, `slerp` | [Vectors, rotations and quaternions](guide/rotations.md) |
+| Vectors and attitude | nalgebra fixed-size types over `Float`, norms, `solve`, `det`, `eig_symmetric`, `expm`, rotation matrices, all twelve Euler sequences, axis-angle, quaternions with `exp`/`log`, `slerp`, `squad`, attitude kinematics | [Vectors, rotations and quaternions](guide/rotations.md) |
 | Sampling | `linspace`, cosine and sine spacing, `logspace`, `geomspace` into caller-owned slices | [Point spacing](guide/spacing.md) |
 
 Start with the [architecture](architecture.md): it states the flight-safe

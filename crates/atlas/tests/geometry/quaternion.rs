@@ -303,3 +303,98 @@ fn helpers_reject_nan() {
     );
     assert!(matrix.is_err(), "close_m accepted a NaN entry");
 }
+
+// --- exp/log, squad, kinematics and attitude error (C++ Vulcan tests/rotations/) ---
+
+use atlas::Float;
+use atlas::quaternion::{attitude_error, squad, squad_control_point};
+
+#[test]
+fn exp_and_log_are_inverse_and_exact_at_zero() {
+    assert_eq!(
+        Quaternion::exp(&Vector3::<f64>::zeros()),
+        Quaternion::identity()
+    );
+    assert_eq!(Quaternion::<f64>::identity().log(), Vector3::zeros());
+    for [a, b, c] in attitudes(30) {
+        let v = Vector3::new(a, b, c) * 0.25; // |v| < π/2: the shorter arc
+        assert!((Quaternion::exp(&v).log() - v).err() < 1e-15);
+        // exp((0, v)) = (cos|v|, sin|v| v/|v|).
+        let n = v.norm();
+        let q = Quaternion::exp(&v);
+        close(q.w, Float::cos(n), 1e-15);
+        assert!((q.vector() - v * (Float::sin(n) / n)).err() < 1e-15);
+    }
+    // log ignores the sign of q.
+    let q = Quaternion::from_euler(0.3, 0.2, -1.0);
+    assert!(((-q).log() - q.log()).err() < 1e-16);
+}
+
+#[test]
+fn squad_hits_its_waypoints_and_is_slerp_on_a_great_circle() {
+    let q0 = Quaternion::from_euler(0.0, 0.0, 0.0);
+    let q1 = Quaternion::from_euler(0.2, 0.1, 0.7);
+    let q2 = Quaternion::from_euler(-0.3, 0.4, 1.3);
+    let q3 = Quaternion::from_euler(0.1, -0.2, 2.0);
+    let s1 = squad_control_point(&q0, &q1, &q2);
+    let s2 = squad_control_point(&q1, &q2, &q3);
+    same_rotation(&squad(&q1, &q2, &s1, &s2, 0.0), &q1, 1e-15);
+    same_rotation(&squad(&q1, &q2, &s1, &s2, 1.0), &q2, 1e-15);
+    // Waypoints evenly spaced about one axis: the control points are the
+    // waypoints themselves and squad reduces to slerp.
+    let z = |a: f64| Quaternion::from_axis_angle(&Vector3::z(), a);
+    let s = squad_control_point(&z(0.0), &z(0.5), &z(1.0));
+    same_rotation(&s, &z(0.5), 1e-15);
+    let mid = squad(&z(0.5), &z(1.0), &z(0.5), &z(1.0), 0.3);
+    same_rotation(&mid, &z(0.65), 1e-15);
+}
+
+#[test]
+fn squad_has_continuous_angular_velocity_at_a_waypoint() {
+    let qs = [
+        Quaternion::from_euler(0.0, 0.0, 0.0),
+        Quaternion::from_euler(0.2, 0.1, 0.7),
+        Quaternion::from_euler(-0.3, 0.4, 1.3),
+        Quaternion::from_euler(0.1, -0.2, 2.0),
+    ];
+    let s1 = squad_control_point(&qs[0], &qs[1], &qs[2]);
+    let s2 = squad_control_point(&qs[1], &qs[2], &qs[3]);
+    let s0 = qs[0];
+    let h = 1e-5;
+    // One-sided body rates at q1 from the segments on each side.
+    let before = attitude_error(&squad(&qs[0], &qs[1], &s0, &s1, 1.0 - h), &qs[1]) / h;
+    let after = attitude_error(&qs[1], &squad(&qs[1], &qs[2], &s1, &s2, h)) / h;
+    assert!((before - after).err() < 1e-4, "{before} vs {after}");
+}
+
+#[test]
+fn quaternion_kinematics() {
+    let q = Quaternion::from_euler(0.3, -0.2, 1.4);
+    let omega = Vector3::new(0.1, -0.4, 0.25);
+    let q_dot = q.rate(&omega);
+    assert!((q.body_rate(&q_dot) - omega).err() < 1e-16);
+    // Against a central difference of q(t) = q ⊗ exp(ω t / 2).
+    let h = 1e-6;
+    let ahead = q * Quaternion::exp(&(omega * (h / 2.0)));
+    let behind = q * Quaternion::exp(&(omega * (-h / 2.0)));
+    let fd = (ahead.coeffs() - behind.coeffs()) / (2.0 * h);
+    assert!((fd - q_dot.coeffs()).err() < 1e-10);
+    // q̇ stays orthogonal to q, so the norm is preserved.
+    close(q.coeffs().dot(&q_dot.coeffs()), 0.0, 1e-16);
+}
+
+#[test]
+fn attitude_error_turns_q_onto_the_target() {
+    let q = Quaternion::from_euler(0.3, -0.2, 1.4);
+    assert_eq!(attitude_error(&q, &q).err(), 0.0);
+    for e in [
+        Vector3::new(1e-6, -2e-6, 3e-6),
+        Vector3::new(0.3, 0.1, -0.2),
+        Vector3::new(0.0, 3.0, 0.0),
+    ] {
+        let target = q * Quaternion::exp(&(e * 0.5));
+        assert!((attitude_error(&q, &target) - e).err() < 1e-14);
+        // Either sign of either quaternion.
+        assert!((attitude_error(&-q, &target) - e).err() < 1e-14);
+    }
+}

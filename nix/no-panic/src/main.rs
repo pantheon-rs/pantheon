@@ -6,13 +6,19 @@
 #![no_std]
 #![no_main]
 
-use atlas::linalg::{
-    SMatrix, SVector, det, eig_symmetric, inner, inv, norm, normalize, pinv, solve,
+use atlas::euler::{
+    EulerSequence, dcm_from_euler, euler_from_dcm, euler_from_quaternion, quaternion_from_euler,
 };
-use atlas::quaternion::{Quaternion, slerp};
+use atlas::linalg::{
+    SMatrix, SVector, det, eig_symmetric, expm, expm_squarings, expm_with_squarings, inner, inv,
+    norm, normalize, pinv, solve,
+};
+use atlas::quaternion::{Quaternion, attitude_error, slerp, squad, squad_control_point};
 use atlas::rotation::{
-    Axis, is_valid_rotation_matrix, rotation_matrix_2d, rotation_matrix_3d,
-    rotation_matrix_from_euler_angles,
+    Axis, axis_angle_from_dcm, body_rate_from_dcm_rate, dcm_from_axis_angle,
+    dcm_from_rotation_vector, dcm_from_small_angle, dcm_rate, is_valid_rotation_matrix,
+    rotation_matrix_2d, rotation_matrix_3d, rotation_matrix_from_euler_angles,
+    rotation_vector_from_dcm, skew, small_angle_from_dcm, unskew,
 };
 use atlas::{logic, spacing};
 use core::hint::black_box;
@@ -47,6 +53,8 @@ fn square<const N: usize>() {
     keep(inner(&a, &a));
     keep(normalize(&opaque(SVector::<f64, N>::zeros())));
     keep(is_valid_rotation_matrix(&a, 1e-9));
+    keep(expm(&a));
+    keep(expm_with_squarings(&a, opaque(3)));
 }
 
 fn rectangular<const R: usize, const C: usize>() {
@@ -80,6 +88,33 @@ fn attitude() {
     keep(rotation_matrix_2d(opaque(0.1)));
     keep(rotation_matrix_3d(opaque(Axis::X), opaque(0.1)));
     keep(rotation_matrix_from_euler_angles(opaque(0.1), 0.2, 0.3));
+    let m = q.to_rotation_matrix();
+    keep(skew(&v));
+    keep(unskew(&m));
+    keep(dcm_from_small_angle(&v));
+    keep(small_angle_from_dcm(&m));
+    keep(dcm_from_axis_angle(&v, opaque(0.1)));
+    keep(dcm_from_rotation_vector(&v));
+    keep(rotation_vector_from_dcm(&m));
+    keep(axis_angle_from_dcm(&m));
+    keep(dcm_rate(&m, &v));
+    keep(body_rate_from_dcm_rate(&m, &m));
+    keep(Axis::index(opaque(Axis::Y)));
+    keep(Quaternion::exp(&v));
+    keep(q.log());
+    keep(q.rate(&v));
+    keep(q.body_rate(&q));
+    keep(attitude_error(&q, &q));
+    keep(squad_control_point(&q, &q, &q));
+    keep(squad(&q, &q, &q, &q, opaque(0.5)));
+    keep(expm_squarings(opaque(10.0)));
+    let sequence = opaque(EulerSequence::ZXZ);
+    keep(sequence.axes());
+    keep(sequence.is_proper());
+    keep(dcm_from_euler(sequence, &v));
+    keep(quaternion_from_euler(sequence, &v));
+    keep(euler_from_dcm(sequence, &m));
+    keep(euler_from_quaternion(sequence, &q));
 }
 
 fn sampling_and_logic() {
