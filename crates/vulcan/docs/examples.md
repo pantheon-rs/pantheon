@@ -16,6 +16,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
+| [`rail_departure`](#rail_departure) | A sounding rocket up its rail with friction, then its tank's slosh frequency and a pendulum analog swinging under the boost |
 | [`fin_actuator`](#fin_actuator) | A rate-limited second-order fin servo with backlash, and its state-space model discretized four ways |
 | [`orbit_transfer`](#orbit_transfer) | A parking orbit to GEO by Hohmann with the plane change at apogee, the transfer sampled through Kepler's equation, and GEO in classical and equinoctial elements |
 | [`intercept`](#intercept) | A rendezvous planned by scanning Lambert transfers for the cheapest, then flown by the propagator to check it arrives |
@@ -97,6 +98,17 @@ so the turn stays level, and the velocity rate traces the circle.
 
 ```rust,ignore
 {{#include ../examples/guided_turn.rs}}
+```
+
+## rail_departure
+
+A 35 kg sounding rocket climbs an 84° rail under 2.4 kN with friction
+from its full normal load until the rail ends. Its cylindrical tank's
+first slosh mode under the boost comes from Abramson's parameters, and a
+pendulum analog kicked 2° swings at that frequency, lightly damped.
+
+```rust,ignore
+{{#include ../examples/rail_departure.rs}}
 ```
 
 ## fin_actuator

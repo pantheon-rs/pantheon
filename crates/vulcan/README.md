@@ -28,8 +28,8 @@ and spherical Earth models, unit conversions with exact factors, angle
 wrapping, geodetic coordinates and local frames, the U.S. Standard
 Atmosphere 1976 to 1000 km and an exponential
 atmosphere, air data, gravity from a point mass to EGM2008 at
-degree 70, rigid-body mass properties, and 6-DOF, 3-DOF and pseudo-5-DOF
-equations of motion, linear systems and nonlinear elements for
+degree 70, rigid-body mass properties, 6-DOF, 3-DOF and pseudo-5-DOF
+equations of motion, oscillators, slosh and rail launch, linear systems and nonlinear elements for
 actuators, two-body orbital mechanics, and rocket, electric and
 air-breathing propulsion. The [guide](docs/index.md) has the contracts, the
 [examples](examples/) run in CI, and the API is in rustdoc.
