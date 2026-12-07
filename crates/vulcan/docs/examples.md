@@ -13,6 +13,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+| [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 
@@ -69,4 +70,15 @@ floor `0.664 B` near 100 s.
 
 ```rust,ignore
 {{#include ../examples/imu_allan.rs}}
+```
+
+## mass_budget
+
+A small spacecraft joined from a box bus, two solar panels and two
+propellant tanks: the dry body is checked as physical, then mass, CG and
+inertia follow the tanks as they drain, and the principal axes show the
+tilt a half-full tank gives.
+
+```rust,ignore
+{{#include ../examples/mass_budget.rs}}
 ```

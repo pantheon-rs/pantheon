@@ -35,6 +35,7 @@
 //! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
+//! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 //! | [`noise`] | White noise, random walk and Gauss-Markov processes discretized exactly, with their spectra and Allan variances |
 //! | [`imu_noise`] | IMU noise from Allan parameters (white noise, bias instability, rate random walk), consumer to navigation grade |
@@ -61,6 +62,7 @@ pub mod gravity;
 mod aero;
 mod base;
 mod coordinates;
+mod dynamics;
 mod sensors;
 
 // The source is grouped by category; every module keeps a flat public path
@@ -68,6 +70,7 @@ mod sensors;
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{frame_kinematics, geodetic, local_frames, vehicle_frames};
+pub use dynamics::mass;
 pub use sensors::{imu_noise, noise};
 
 /// The README and the site's guide pages, run as doctests so their examples
