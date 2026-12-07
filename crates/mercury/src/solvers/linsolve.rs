@@ -542,6 +542,9 @@ fn iterative(
             );
             match result {
                 Ok(_) => Ok(into_vec(&x)),
+                Err(BicgError::NoConvergence { rel_residual, .. }) if !rel_residual.is_finite() => {
+                    Err(non_finite_iterate("BiCGSTAB"))
+                }
                 Err(BicgError::NoConvergence { rel_residual, .. }) => Err(Error::NotConverged {
                     what: "BiCGSTAB".to_owned(),
                     iterations: options.max_iterations,
@@ -551,6 +554,14 @@ fn iterative(
         }
         IterativeSolver::Gmres => gmres(&a, &precond, b, b_norm, options),
     }
+}
+
+/// An iterative solve whose iterate stopped being finite. Not
+/// [`Error::NotConverged`], whose residual is a finite ratio.
+fn non_finite_iterate(what: &str) -> Error {
+    Error::Invalid(format!(
+        "{what}: the iterate is not finite; the matrix is singular or the solve overflowed"
+    ))
 }
 
 fn apply(op: &impl LinOp<f64>, v: &[f64], buffer: &mut MemBuffer) -> Vec<f64> {
@@ -583,7 +594,7 @@ fn gmres(
         if !beta.is_finite() {
             // A zero pivot in the back substitution (a singular matrix) or
             // an overflow made x non-finite; no later cycle can recover.
-            break;
+            return Err(non_finite_iterate("GMRES"));
         }
         let mut basis: Vec<Vec<f64>> = vec![residual.iter().map(|r| r / beta).collect()];
         // Hessenberg columns after rotation, the rotations, and the
@@ -654,6 +665,9 @@ fn gmres(
     let relative_true = norm(&residual) / b_norm;
     if relative_true <= options.tolerance {
         return Ok(x);
+    }
+    if !relative_true.is_finite() {
+        return Err(non_finite_iterate("GMRES"));
     }
     Err(Error::NotConverged {
         what: "GMRES".to_owned(),

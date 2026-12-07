@@ -268,8 +268,8 @@ fn non_finite_inputs_and_bad_options_are_named() {
     ));
 }
 
-/// GMRES ends with an error, not a panic or a spent iteration budget, when
-/// a breakdown or an overflow makes its iterate non-finite.
+/// GMRES ends with an error at once, not a panic or a spent iteration
+/// budget, when a breakdown or an overflow makes its iterate non-finite.
 #[test]
 fn gmres_stops_when_its_iterate_turns_non_finite() {
     // A = [[0, 1], [0, 0]], b = (1, 0): A b = 0, so Arnoldi stops at once
@@ -282,20 +282,15 @@ fn gmres_stops_when_its_iterate_turns_non_finite() {
         max_iterations: 1000,
         ..IterativeOptions::default()
     });
-    match solve_sparse(&a, &[1.0, 0.0], &policy) {
-        Err(Error::NotConverged { iterations, .. }) => assert_eq!(iterations, 1),
-        other => panic!("{other:?}"),
-    }
+    let non_finite = |result| matches!(result, Err(Error::Invalid(m)) if m.contains("not finite"));
+    assert!(non_finite(solve_sparse(&a, &[1.0, 0.0], &policy)));
     // Arnoldi overflows on a finite matrix this large: A v is infinite and
     // Gram-Schmidt turns it into NaN, which ends the solve as an error.
     let big = 1.7e308;
     let a =
         SparseMatrix::from_triplets(2, 2, &[(0, 0, big), (0, 1, big), (1, 0, big), (1, 1, -big)])
             .unwrap();
-    assert!(matches!(
-        solve_sparse(&a, &[1.0, 1.0], &policy),
-        Err(Error::NotConverged { .. })
-    ));
+    assert!(non_finite(solve_sparse(&a, &[1.0, 1.0], &policy)));
 }
 
 /// A Newton step on a sparse traced residual: the Jacobian's CCS values
