@@ -1,5 +1,8 @@
 //! Coordinates and frames: geodetic and geocentric positions, and the
-//! rotations between the Earth-fixed frame and local frames.
+//! rotations between the Earth-fixed, local and vehicle frames, and the
+//! kinematics of those frames.
 
+pub mod frame_kinematics;
 pub mod geodetic;
 pub mod local_frames;
+pub mod vehicle_frames;
