@@ -13,8 +13,10 @@ fn has_the_standards_sea_level_values() {
     assert!((s.density_kgpm3 - 1.225).abs() < 1e-15);
     assert!((s.pressure_pa - 101_325.0).abs() < 1e-10);
     assert!((s.temperature_k - 288.15).abs() < 1e-15);
-    // sqrt(γ P₀ / ρ₀) is the standard's sea-level 340.29 m/s.
-    assert!((s.speed_of_sound_mps - ussa1976::speed_of_sound_mps(0.0)).abs() < 1e-3);
+    // sqrt(γ R T₀) is the standard's sea-level 340.29 m/s; P₀ / ρ₀ is
+    // R T₀ to the five digits ρ₀ is defined to.
+    assert!((s.speed_of_sound_mps - 340.294).abs() < 1e-3);
+    assert!((s.speed_of_sound_mps - ussa1976::speed_of_sound_mps(0.0)).abs() < 5e-3);
     assert!((s.dynamic_viscosity_pas - ussa1976::dynamic_viscosity_pas(0.0)).abs() < 1e-15);
 }
 
@@ -43,6 +45,25 @@ fn is_isothermal() {
         assert!((s.speed_of_sound_mps - STANDARD.speed_of_sound_mps()).abs() < 1e-15);
         assert!((s.gravity_mps2 - 9.806_65).abs() < 1e-15);
     }
+}
+
+#[test]
+#[allow(clippy::float_cmp)] // The temperature is held exactly.
+fn speed_of_sound_follows_temperature() {
+    // A cold, thin fit: a = sqrt(1.4 · 287.053 · 210) ≈ 290.5 m/s,
+    // whatever P₀ / ρ₀ is.
+    let cold = ExponentialAtmosphere {
+        temperature_k: 210.0,
+        pressure0_pa: 600.0,
+        density0_kgpm3: 0.015,
+        ..STANDARD
+    };
+    let a = (1.4 * 8.314_32 / 0.028_964_4 * 210.0_f64).sqrt();
+    assert!((cold.speed_of_sound_mps() - a).abs() < 1e-12);
+    assert!((a - 290.5).abs() < 0.1);
+    let s = cold.state(3_000.0);
+    assert_eq!(s.temperature_k, 210.0);
+    assert!((s.speed_of_sound_mps - a).abs() < 1e-12);
 }
 
 #[test]

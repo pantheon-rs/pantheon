@@ -13,8 +13,8 @@
 //!   obtains by integrating the diffusion of each species, are
 //!   interpolated in `ln` between 25 tabulated knots by cubic Hermite
 //!   polynomials with tabulated slopes (S. Pietrobon, as coded in PDAS
-//!   `atmos76.f90`, public domain), which is smooth and within about
-//!   0.1 % of the tables.
+//!   `atmos76.f90`, public domain). The interpolant is smooth and holds
+//!   the five digits PDAS tabulates every 5 km between the knots.
 //!
 //! Outside -5 to 1000 km the thermodynamic properties hold their values
 //! at the nearer end; gravity follows the inverse square everywhere.
@@ -25,8 +25,11 @@
 //!
 //! Altitudes are geometric, in meters; [`geopotential_altitude_m`] and
 //! [`geometric_altitude_m`] convert. Speed of sound is `sqrt(γ P / ρ)`,
-//! which is the standard's `sqrt(γ R* T_M / M₀)` to 86 km and accounts
-//! for the lighter mean molecular weight above.
+//! which is the standard's `sqrt(γ R* T_M / M₀)` to 86 km. The standard
+//! defines speed of sound only to 86 km: above it, where the air is no
+//! longer a well-mixed gas with `γ = 1.4` and sound hardly propagates,
+//! the value (and a Mach number from it) is nominal, kept only so the
+//! function is continuous and defined over the whole range.
 //!
 //! ```
 //! use vulcan::atmosphere::ussa1976;
@@ -432,7 +435,9 @@ pub fn density_kgpm3<T: Float>(z_m: T) -> T {
     thermodynamic(z_m).2
 }
 
-/// Speed of sound at geometric altitude `z_m`, `sqrt(γ P / ρ)`, in m/s.
+/// Speed of sound at geometric altitude `z_m`, `sqrt(γ P / ρ)` with
+/// `γ = 1.4`, in m/s. The standard defines it only to 86 km; above, it is
+/// nominal (see the module docs).
 pub fn speed_of_sound_mps<T: Float>(z_m: T) -> T {
     let (_, p, rho) = thermodynamic(z_m);
     (p / rho * GAMMA).sqrt()

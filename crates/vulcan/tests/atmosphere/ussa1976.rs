@@ -1,5 +1,6 @@
-//! The U.S. Standard Atmosphere 1976 against the standard's tables, the
-//! independent `ambiance` implementation and the C++ Vulcan's table.
+//! The U.S. Standard Atmosphere 1976 against the standard's tables, PDAS's
+//! tabulation of it between the knots above 86 km, the independent
+//! `ambiance` implementation and the C++ Vulcan's table.
 
 #![allow(clippy::float_cmp)] // Held values compare exactly.
 
@@ -13,6 +14,7 @@ use vulcan::constants::atmosphere::{P0_PA, RHO0_KGPM3};
 use vulcan::constants::physics::G0_MPS2;
 
 use crate::ambiance_reference::ROWS;
+use crate::pdas_reference::UPPER;
 
 fn assert_rel(name: &str, z_m: f64, got: f64, want: f64, rel: f64) {
     assert!(
@@ -293,4 +295,17 @@ fn traces_with_derivatives_in_every_layer() {
         ..Options::default()
     };
     assert_differentiable(&m, &points, &options);
+}
+
+#[test]
+fn matches_the_tabulated_standard_between_the_knots() {
+    // Every 5 km row above 86 km that is not a knot, from PDAS's tables
+    // of the standard: the interpolation between knots holds the printed
+    // five digits.
+    for &(z_km, t_k, p_pa, rho_kgpm3) in UPPER {
+        let z_m = z_km * 1000.0;
+        assert!((temperature_k(z_m) - t_k).abs() < 1e-3, "T at {z_km} km");
+        assert_rel("pressure", z_m, pressure_pa(z_m), p_pa, 1e-4);
+        assert_rel("density", z_m, density_kgpm3(z_m), rho_kgpm3, 1e-4);
+    }
 }

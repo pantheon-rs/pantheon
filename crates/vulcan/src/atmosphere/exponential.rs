@@ -34,7 +34,9 @@ use crate::constants::physics::G0_MPS2;
 /// Pressure and density are `P₀ exp(-z / H)` and `ρ₀ exp(-z / H)`, so
 /// `P / ρ` is constant and so are temperature and the speed of sound. The
 /// parameters are independent: the model does not force
-/// `P₀ = ρ₀ R T₀`, so a fit to data can choose each.
+/// `P₀ = ρ₀ R T₀`, so a fit to data can choose each. Speed of sound and
+/// viscosity follow [`temperature_k`](Self::temperature_k), with air's
+/// `γ` and `R`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ExponentialAtmosphere {
     /// Scale height `H`, in m.
@@ -94,10 +96,11 @@ impl ExponentialAtmosphere {
         (pressure_pa / self.pressure0_pa).ln() * -self.scale_height_m
     }
 
-    /// Speed of sound, `sqrt(γ P₀ / ρ₀)`, the same at every altitude, in
-    /// m/s.
+    /// Speed of sound at the model's temperature, `sqrt(γ R T)` for air,
+    /// the same at every altitude, in m/s. Like the other parameters it
+    /// is a constant, so it is a plain `f64`.
     pub fn speed_of_sound_mps(&self) -> f64 {
-        Float::sqrt(GAMMA * self.pressure0_pa / self.density0_kgpm3)
+        Float::sqrt(GAMMA * R_AIR_JPKGK * self.temperature_k)
     }
 
     /// Every property at geometric altitude `z_m`. Temperature, speed of
