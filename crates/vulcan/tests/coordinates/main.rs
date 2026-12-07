@@ -1,6 +1,8 @@
-//! Coordinates and local frames, checked against ERFA, EPSG and the C++
+//! Coordinates, local and vehicle frames, and frame kinematics, checked against ERFA, EPSG and the C++
 //! Vulcan's benchmarks, and traced through Mercury.
 
 mod erfa_reference;
+mod frame_kinematics;
 mod geodetic;
 mod local_frames;
+mod vehicle_frames;

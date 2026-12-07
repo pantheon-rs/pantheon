@@ -18,7 +18,7 @@ path (`vulcan::earth`, `vulcan::units`), re-exported from `lib.rs`;
 | Folder | Contents |
 | --- | --- |
 | `base/` | `constants`, `earth` (reference ellipsoids), `units`, `angle` |
-| `coordinates/` | `geodetic`, `local_frames` |
+| `coordinates/` | `geodetic`, `local_frames`, `vehicle_frames`, `frame_kinematics` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `aero/` | `air_data` |
 

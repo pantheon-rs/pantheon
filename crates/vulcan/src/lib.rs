@@ -31,6 +31,8 @@
 //! | [`angle`] | Degrees and radians, and wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)` and `[0, 360)` |
 //! | [`geodetic`] | Geodetic ([`Lla`](geodetic::Lla)) and geocentric positions, Vermeille's closed-form ECEF to geodetic, latitudes and radii of curvature |
 //! | [`local_frames`] | Rotations from ECEF to NED, ENU, geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in them |
+//! | [`vehicle_frames`] | Body axes from Euler angles, flight-path axes and angles from velocity, stability and wind axes |
+//! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
@@ -60,7 +62,7 @@ mod coordinates;
 // (`vulcan::earth`, `vulcan::units`, ...).
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
-pub use coordinates::{geodetic, local_frames};
+pub use coordinates::{frame_kinematics, geodetic, local_frames, vehicle_frames};
 
 /// The README and the site's guide pages, run as doctests so their examples
 /// stay correct. `tests/guides.rs` fails if a page with runnable Rust is
