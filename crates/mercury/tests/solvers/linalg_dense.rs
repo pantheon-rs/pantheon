@@ -1,4 +1,4 @@
-//! Dense linear algebra over `Real`: `solve`, `inv`, `det`, `pinv` and
+//! Dense linear algebra over `Float`: `solve`, `inv`, `det`, `pinv` and
 //! `norm_with`, native against traced, with residual and derivative checks.
 
 #![allow(clippy::float_cmp)] // Exact answers on small integer matrices.
@@ -8,9 +8,9 @@ use mercury::linalg::{
     solve,
 };
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Real, model};
+use mercury::{Error, Float, Function, model};
 
-fn m3<T: Real>(x: &[T]) -> Matrix3<T> {
+fn m3<T: Float>(x: &[T]) -> Matrix3<T> {
     Matrix3::from_column_slice(&x[..9])
 }
 

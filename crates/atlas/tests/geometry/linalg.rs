@@ -1,8 +1,8 @@
-//! The norms written over `Real`, nalgebra's arithmetic on fixed-size
-//! types through the `Real` bound alone, and the `f64` lane of `solve`,
+//! The norms written over `Float`, nalgebra's arithmetic on fixed-size
+//! types through the `Float` bound alone, and the `f64` lane of `solve`,
 //! `inv`, `det`, `pinv` and `eig_symmetric` against exact answers.
 
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::{
     EigenDecomposition, LinalgError, Matrix2, Matrix3, SMatrix, SVector, Vector2, Vector3, det,
     eig_symmetric, inner, inv, norm, normalize, pinv, solve,
@@ -10,8 +10,8 @@ use atlas::linalg::{
 
 use super::{MaxError, close};
 
-/// A rigid-body velocity written only against `T: Real`: `R (v + ω × r)`.
-fn point_velocity<T: Real>(
+/// A rigid-body velocity written only against `T: Float`: `R (v + ω × r)`.
+fn point_velocity<T: Float>(
     rotation: &Matrix3<T>,
     v: &Vector3<T>,
     omega: &Vector3<T>,
@@ -352,7 +352,7 @@ fn symmetric_eigenvalues_are_exact_to_rounding() {
     let e = eig_symmetric(&t).unwrap();
     for k in 0..6 {
         let angle = f64::from(u32::try_from(k + 1).unwrap()) * core::f64::consts::PI / 7.0;
-        close(e.values[k], 2.0 - 2.0 * Real::cos(angle), 1e-14);
+        close(e.values[k], 2.0 - 2.0 * Float::cos(angle), 1e-14);
     }
     let (eigen, ortho) = eigen_residuals(&t, &e);
     assert!(eigen < 1e-15 && ortho < 1e-15, "{eigen:e} {ortho:e}");
@@ -406,7 +406,7 @@ fn symmetric_eigen_is_scale_invariant() {
     let a = with_spectrum([-1.0, 0.25, 2.0]);
     let base = eig_symmetric(&a).unwrap();
     for exponent in [-1000, -500, 500, 1020] {
-        let scale = Real::powi(2.0, exponent);
+        let scale = Float::powi(2.0, exponent);
         let e = eig_symmetric(&(a * scale)).unwrap();
         assert_eq!(e.values, base.values * scale, "2^{exponent}");
         assert_eq!(e.vectors, base.vectors, "2^{exponent}");
@@ -443,8 +443,8 @@ fn only_symmetric_finite_matrices_are_decomposed() {
     }
 }
 
-/// Model code written once over `Real` can solve and decompose.
-fn principal_axes<T: Real>(
+/// Model code written once over `Float` can solve and decompose.
+fn principal_axes<T: Float>(
     inertia: &Matrix3<T>,
     torque: &Vector3<T>,
 ) -> Result<(Vector3<T>, Vector3<T>), LinalgError> {

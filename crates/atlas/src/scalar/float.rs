@@ -1,15 +1,16 @@
-//! The [`Real`] contract: the one scalar type that physics, navigation and
-//! guidance code is written against.
+//! [`Float`]: the trait that physics, navigation and guidance code is
+//! generic over. Numbers are plain `f64`; nothing wraps them.
 
 use core::fmt::Debug;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, Sub, SubAssign};
 
 use crate::linalg::{LinalgError, SMatrix, SVector};
 
-/// A real number that model code is written against once.
+/// A floating-point number that model code is written against once.
 ///
-/// Atlas implements it for `f64`, with every function from [`libm`], so a
-/// model gives the same bits on the host and on the flight target. Mercury
+/// `Float` is a trait, not a type: numeric code passes plain `f64`, which
+/// implements it with every function from [`libm`], so a model gives the
+/// same bits on the host and on the flight target. Mercury
 /// implements it for its symbolic `Sym`, so the same generic code also
 /// traces into a CasADi graph for derivatives, optimization and generated C.
 /// Neither lane needs `std` or an allocator.
@@ -24,15 +25,15 @@ use crate::linalg::{LinalgError, SMatrix, SVector};
 ///
 /// # Arithmetic
 ///
-/// `Real` is closed under `+ - * / %` and negation, with itself and with
+/// `Float` is closed under `+ - * / %` and negation, with itself and with
 /// `f64` on the right, so model code reads like floating-point code:
 /// `v * 0.5 + 1.0`. `%` is C's `fmod`: the remainder of truncated division,
 /// with the sign of the dividend, NaN for a zero divisor or infinite
 /// dividend, and the dividend itself for an infinite divisor.
 ///
-/// `Real` implies nalgebra's arithmetic bounds, so generic code can use
+/// `Float` implies nalgebra's arithmetic bounds, so generic code can use
 /// small fixed-size matrices ([`Vector3<T>`](crate::linalg::Vector3),
-/// [`Matrix3<T>`](crate::linalg::Matrix3)) with only `T: Real`. Those bounds
+/// [`Matrix3<T>`](crate::linalg::Matrix3)) with only `T: Float`. Those bounds
 /// include `PartialEq`, which panics on a symbolic scalar because a trace has
 /// no values to compare: compare with [`eq`](crate::eq) instead.
 ///
@@ -48,10 +49,10 @@ use crate::linalg::{LinalgError, SMatrix, SVector};
 ///
 /// # `f32`
 ///
-/// Only `f64` implements `Real` today. The mixed `T op f64` bounds cannot be
-/// met by `f32` without an implicit, lossy conversion, so `f32` waits on the
-/// open question of whether flight code runs in `f32` at all.
-pub trait Real:
+/// Only `f64` implements `Float` today. The mixed `T op f64` bounds cannot be
+/// met by `f32` without an implicit, lossy conversion, so `f32` is added
+/// only when a flight target needs it.
+pub trait Float:
     Copy
     + Debug
     + nalgebra::Scalar
@@ -195,7 +196,7 @@ pub trait Real:
     ) -> Result<(SVector<Self, N>, SMatrix<Self, N, N>), LinalgError>;
 }
 
-impl Real for f64 {
+impl Float for f64 {
     fn sin(self) -> Self {
         libm::sin(self)
     }

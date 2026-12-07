@@ -1,7 +1,7 @@
 # Tracing and `Function`
 
 Everything in Mercury starts from one idea: model code is a Rust function
-generic over [`Real`](../../api/mercury/trait.Real.html). Instantiated
+generic over [`Float`](../../api/mercury/trait.Float.html). Instantiated
 with `f64` it is ordinary, allocation-free arithmetic. Instantiated with
 [`Sym`](../../api/mercury/struct.Sym.html) inside
 [`Function::trace`](../../api/mercury/struct.Function.html#method.trace), the
@@ -9,20 +9,20 @@ same source records a CasADi SX graph that can be differentiated, compiled to
 C, saved, and handed to solvers.
 
 This page covers the tracing workflow end to end. The contract itself (what a
-`Real` must provide, why values cannot drive an `if`) is in the
+`Float` must provide, why values cannot drive an `if`) is in the
 [architecture notes](../architecture.md#the-write-once-contract).
 
 ## Writing a model
 
-Write models as free functions with a `T: Real` parameter. Use ordinary
+Write models as free functions with a `T: Float` parameter. Use ordinary
 Rust for structure (loops, sizes, configuration) and Mercury's
 [logic functions](branching.md) for anything that depends on a value.
 
 ```rust
-use mercury::Real;
+use mercury::Float;
 
 /// Dynamic pressure [Pa] and drag [N].
-fn aero<T: Real>(v: T, rho: T, cd_a: T) -> (T, T) {
+fn aero<T: Float>(v: T, rho: T, cd_a: T) -> (T, T) {
     let q = rho * v * v * 0.5;
     (q, q * cd_a)
 }
@@ -34,7 +34,7 @@ assert!((d - 459.375).abs() < 1e-12);
 
 `f64` literals combine with `T` directly (`v * 0.5`, `x + 1.0`), and every
 math function (`sin`, `exp`, `powi`, `atan2`, `hypot`, ...) is a method on
-`Real`, so the code reads like plain numeric Rust.
+`Float`, so the code reads like plain numeric Rust.
 
 ## Tracing it
 
@@ -44,9 +44,9 @@ closure that receives one `Vec<Sym>` per input and returns one `Vec<Sym>` per
 output. Inside the closure, call the generic model:
 
 ```rust
-use mercury::{Function, Real};
+use mercury::{Float, Function};
 
-fn aero<T: Real>(v: T, rho: T, cd_a: T) -> (T, T) {
+fn aero<T: Float>(v: T, rho: T, cd_a: T) -> (T, T) {
     let q = rho * v * v * 0.5;
     (q, q * cd_a)
 }

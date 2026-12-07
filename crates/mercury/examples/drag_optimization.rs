@@ -1,7 +1,7 @@
 //! Aircraft drag minimization with `Opti`. The aerodynamic model is generic
 //! code: the same functions evaluate the optimum natively afterwards.
 
-use mercury::Real;
+use mercury::Float;
 use mercury::opti::{Opti, SolveOptions, Var};
 
 const RHO: f64 = 1.225; // Air density [kg/m^3]
@@ -11,12 +11,12 @@ const K: f64 = 0.04; // Induced drag factor
 const CL0: f64 = 0.1; // Lift coefficient at minimum drag
 const W: f64 = 10_000.0; // Weight [N]
 
-fn drag<T: Real>(v: T, cl: T) -> T {
+fn drag<T: Float>(v: T, cl: T) -> T {
     let q = v * v * (0.5 * RHO);
     q * S * ((cl - CL0).powi(2) * K + CD0)
 }
 
-fn lift<T: Real>(v: T, cl: T) -> T {
+fn lift<T: Float>(v: T, cl: T) -> T {
     v * v * (0.5 * RHO) * S * cl
 }
 

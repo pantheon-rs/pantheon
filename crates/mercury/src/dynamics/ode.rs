@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use casadi as ca;
 
 use crate::function::{check_identifier, to_usize};
-use crate::{Checkpointing, Error, Function, Real, Result, Sym};
+use crate::{Checkpointing, Error, Float, Function, Result, Sym};
 
 /// The CasADi integrator plugin and its discretization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

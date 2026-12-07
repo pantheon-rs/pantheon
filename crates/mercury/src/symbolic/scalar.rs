@@ -1,15 +1,15 @@
 //! The two lanes of the write-once contract: model code generic over
-//! [`Real`] runs as plain `f64` arithmetic for simulation and traces into
+//! [`Float`] runs as plain `f64` arithmetic for simulation and traces into
 //! a CasADi graph when instantiated with [`Sym`].
 //!
 //! The few Mercury operations that need CasADi or Mercury's own tables on
 //! one lane, calling a traced [`Function`](crate::Function) and looking up
-//! an [`Interpolator`](crate::interp::Interpolator), take any `T: Real` and
+//! an [`Interpolator`](crate::interp::Interpolator), take any `T: Float` and
 //! dispatch on which of the two lanes `T` is, through [`Lane`].
 
 use std::any::{Any, TypeId, type_name};
 
-use crate::{Error, Real, Result, Sym};
+use crate::{Error, Float, Result, Sym};
 
 /// Which of Mercury's two scalar types a generic `T` is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,9 +24,9 @@ impl Lane {
     /// The lane of `T`.
     ///
     /// # Errors
-    /// [`Error::Invalid`] naming `what` if `T` is another `Real`, which
+    /// [`Error::Invalid`] naming `what` if `T` is another `Float`, which
     /// Mercury cannot evaluate through CasADi.
-    pub(crate) fn of<T: Real>(what: &str) -> Result<Self> {
+    pub(crate) fn of<T: Float>(what: &str) -> Result<Self> {
         let t = TypeId::of::<T>();
         if t == TypeId::of::<f64>() {
             Ok(Self::Native)
@@ -45,14 +45,14 @@ impl Lane {
 ///
 /// # Panics
 /// If `U` is not `T`.
-pub(crate) fn recast<T: Real, U: Real>(x: T) -> U {
+pub(crate) fn recast<T: Float, U: Float>(x: T) -> U {
     *(&x as &dyn Any)
         .downcast_ref::<U>()
         .expect("recast to the lane's own type")
 }
 
 /// The elements of `x` as type `U`, which must be `T`; see [`recast`].
-pub(crate) fn recast_all<T: Real, U: Real>(x: &[T]) -> Vec<U> {
+pub(crate) fn recast_all<T: Float, U: Float>(x: &[T]) -> Vec<U> {
     x.iter().map(|&v| recast(v)).collect()
 }
 

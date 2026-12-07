@@ -81,6 +81,6 @@ Then [`mean`](../../api/mercury/pce/struct.PceBasis.html#method.mean) and
 read the statistics off the coefficients, and
 [`evaluate`](../../api/mercury/pce/struct.PceBasis.html#method.evaluate)
 uses the expansion as a cheap surrogate of the model. Coefficients and
-statistics are generic over `Real`, so they trace when the samples do.
+statistics are generic over `Float`, so they trace when the samples do.
 The [`pce` module docs](../../api/mercury/pce/index.html) fit `exp(ξ)` for a
 normal `ξ` and recover its mean and variance.

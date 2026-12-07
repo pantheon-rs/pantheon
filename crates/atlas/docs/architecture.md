@@ -10,11 +10,11 @@ these types, so its rules are stricter than any other crate's.
 
 Sources are grouped by category, as in Mercury; tests mirror the same
 folders, one test binary per category. Every module keeps a flat public
-path (`atlas::quaternion`, `atlas::Real`), re-exported from `lib.rs`.
+path (`atlas::quaternion`, `atlas::Float`), re-exported from `lib.rs`.
 
 | Folder | Contents |
 | --- | --- |
-| `scalar/` | `Real` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
+| `scalar/` | `Float` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
 | `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`; rotation matrices and Euler angles; quaternions |
 | `sampling/` | point spacings written into caller-provided slices |
 
@@ -55,14 +55,16 @@ by construction:
   `arm-golden` (`just arm-golden`) on a Cortex-M4F under QEMU, where `f64`
   is software floating point.
 
-## The `Real` contract
+## The `Float` trait
 
-[`Real`](../api/atlas/trait.Real.html) is what model code is generic over:
+[`Float`](../api/atlas/trait.Float.html) is the trait model code is generic
+over. It is not a wrapper type: numbers are plain `f64`, and Mercury's
+symbolic `Sym` implements the same trait.
 
 ```rust
-use atlas::Real;
+use atlas::Float;
 
-fn drag<T: Real>(v: T, rho: T, cd_a: T) -> T {
+fn drag<T: Float>(v: T, rho: T, cd_a: T) -> T {
     v * v.abs() * rho * cd_a * 0.5
 }
 assert_eq!(drag(10.0, 1.2, 0.5), 30.0);
@@ -71,7 +73,7 @@ assert_eq!(drag(10.0, 1.2, 0.5), 30.0);
 It is `Copy`, closed under `+ - * / %` and negation with itself and with
 `f64` on the right, and has C's `<math.h>` functions. It implies
 nalgebra's arithmetic bounds, so `Vector3<T>` and `Matrix3<T>` work with
-only `T: Real`.
+only `T: Float`.
 
 | Lane | Implemented by | What it is for |
 | --- | --- | --- |
@@ -79,7 +81,7 @@ only `T: Real`.
 | `Sym` | Mercury | tracing into CasADi for derivatives, optimization and generated C |
 
 `solve`, `det` and `eig_symmetric` must pivot or iterate on values, which
-a trace cannot do, so `Real` carries a hidden hook for each: `f64`
+a trace cannot do, so `Float` carries a hidden hook for each: `f64`
 implements them in `geometry/dense.rs` (partial pivoting, Jacobi
 rotations) and `Sym` with CasADi's `solve` and `det` and closed forms. The
 public functions in `linalg` check known values first, so both lanes
@@ -88,18 +90,18 @@ alike. Singularity is lane-specific: `f64` returns `LinalgError::Singular`,
 while a traced solve has no values to check and evaluates to infinities or
 NaN at a singular matrix.
 
-Mercury's model code is written against `Real` too. Its operations that
+Mercury's model code is written against `Float` too. Its operations that
 need CasADi on one lane (calling a traced function, table lookups) take
-any `T: Real` and dispatch on whether `T` is `f64` or `Sym`, so no hook for
-them reaches `Real`. Code that needs only `Real` builds without CasADi,
+any `T: Float` and dispatch on whether `T` is `f64` or `Sym`, so no hook for
+them reaches `Float`. Code that needs only `Float` builds without CasADi,
 runs on the target, and Mercury still traces it.
 
-Only `f64` is a numeric lane. Whether flight code runs in `f32` is an open
-question in #106; the `T op f64` bounds would need rethinking for it.
+Only `f64` is a numeric lane. An `f32` lane is added only when a flight
+target needs it; the `T op f64` bounds would need rethinking for it.
 
 ## Branching and structure
 
-A trace has no values, so Rust's `if` cannot branch on a `Real`. Values
+A trace has no values, so Rust's `if` cannot branch on a `Float`. Values
 branch through [`if_else`](../api/atlas/logic/fn.if_else.html) and the
 comparisons, which return `1` or `0` in the scalar type and compute both
 arms. Structure (sizes, loop counts, configuration) branches with ordinary

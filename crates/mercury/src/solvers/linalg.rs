@@ -1,8 +1,8 @@
 //! Small fixed-size vectors and matrices for model code: 3-vectors, rotation
-//! matrices and small dense systems, written once over [`Real`].
+//! matrices and small dense systems, written once over [`Float`].
 //!
 //! Mercury uses nalgebra's statically sized types ([`SMatrix`],
-//! [`Vector3`], [`Matrix3`], ...) with `T: Real`. They live on the stack,
+//! [`Vector3`], [`Matrix3`], ...) with `T: Float`. They live on the stack,
 //! so the `f64` lane never allocates, and every operation nalgebra builds
 //! from arithmetic works on both lanes: `+`, `-`, scalar and matrix `*`,
 //! [`transpose`](SMatrix::transpose), [`dot`](SMatrix::dot),
@@ -10,11 +10,11 @@
 //! [`map`](SMatrix::map) and outer products `a * b.transpose()`.
 //!
 //! ```
-//! use mercury::Real;
+//! use mercury::Float;
 //! use mercury::linalg::{Matrix3, Vector3, norm};
 //!
 //! /// Velocity of a body point in the world frame: R (v + ω × r).
-//! fn point_velocity<T: Real>(
+//! fn point_velocity<T: Float>(
 //!     rotation: &Matrix3<T>,
 //!     v: &Vector3<T>,
 //!     omega: &Vector3<T>,
@@ -32,11 +32,11 @@
 //! decompositions behind its `RealField`/`ComplexField` traits, which need
 //! value comparisons to pivot or branch. `Sym` does not implement them, by
 //! design: a pivot chosen while tracing would be baked into the graph and be
-//! silently wrong at other inputs. So these do not compile for `T: Real`:
+//! silently wrong at other inputs. So these do not compile for `T: Float`:
 //!
 //! ```compile_fail
-//! # use mercury::{Real, linalg::Vector3};
-//! fn length<T: Real>(v: &Vector3<T>) -> T {
+//! # use mercury::{Float, linalg::Vector3};
+//! fn length<T: Float>(v: &Vector3<T>) -> T {
 //!     v.norm()
 //! }
 //! ```
@@ -50,7 +50,7 @@
 //!
 //! Use the functions here instead. Most come from
 //! [`atlas::linalg`], so flight code calls the same ones: [`norm`],
-//! [`normalize`] and [`inner`] are written once over `Real`. [`solve`],
+//! [`normalize`] and [`inner`] are written once over `Float`. [`solve`],
 //! [`inv`] and [`pinv`] pivot natively for `f64`, failing on a singular
 //! matrix, and trace as one CasADi `solve` for `Sym`, with no pivot baked
 //! into the graph. [`det`] never fails. [`eig_symmetric`] rotates natively
@@ -70,14 +70,14 @@ pub use atlas::linalg::{
 
 pub use crate::eigen::eig;
 
-use crate::{Error, Matrix, Real, Result};
+use crate::{Error, Float, Matrix, Result};
 
 /// An `R × C` matrix from column-major `data`, such as one input or output
 /// of a [`Function`](crate::Function).
 ///
 /// # Errors
 /// [`Error::Shape`] if `data.len() != R * C`.
-pub fn from_column_major<T: Real, const R: usize, const C: usize>(
+pub fn from_column_major<T: Float, const R: usize, const C: usize>(
     data: &[T],
 ) -> Result<SMatrix<T, R, C>> {
     if data.len() != R * C {
@@ -145,7 +145,7 @@ pub enum NormType {
 /// # Errors
 /// [`Error::Invalid`] for [`NormType::L2`] of a matrix with more than one
 /// row and more than one column.
-pub fn norm_with<T: Real, const R: usize, const C: usize>(
+pub fn norm_with<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
     kind: NormType,
 ) -> Result<T> {

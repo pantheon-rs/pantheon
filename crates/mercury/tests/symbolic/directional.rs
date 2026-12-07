@@ -3,10 +3,10 @@
 
 #![allow(clippy::many_single_char_names)] // f, x, p, v, w, h as in the math.
 
-use mercury::{AdMode, Error, Function, Matrix, Real};
+use mercury::{AdMode, Error, Float, Function, Matrix};
 
 /// 100 explicit steps of vertical flight with quadratic drag.
-fn flight<T: Real>(x: &[T]) -> Vec<T> {
+fn flight<T: Float>(x: &[T]) -> Vec<T> {
     let (mass, thrust, dt) = (x[2], x[3], 0.01);
     let (mut h, mut v) = (x[0], x[1]);
     for _ in 0..100 {

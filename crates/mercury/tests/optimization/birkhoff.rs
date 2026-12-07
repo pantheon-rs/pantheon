@@ -9,7 +9,7 @@ use mercury::spectral::{cgl_rule, lgl_rule};
 use mercury::transcription::{
     Birkhoff, FinalTime, Pseudospectral, PseudospectralOptions, PseudospectralScheme, Transcription,
 };
-use mercury::{Error, Real, Sym};
+use mercury::{Error, Float, Sym};
 
 use crate::brachistochrone;
 
@@ -31,7 +31,7 @@ const fn options(scheme: PseudospectralScheme, n_nodes: usize) -> Pseudospectral
     PseudospectralOptions { scheme, n_nodes }
 }
 
-fn double_integrator<T: Real>(x: &[T], u: &[T], _t: T) -> Vec<T> {
+fn double_integrator<T: Float>(x: &[T], u: &[T], _t: T) -> Vec<T> {
     vec![x[1], u[0]]
 }
 

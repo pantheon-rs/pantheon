@@ -4,7 +4,7 @@
 
 use std::f64::consts::PI;
 
-use mercury::Real;
+use mercury::Float;
 use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{CollocationOptions, CollocationScheme, DirectCollocation, FinalTime};
 
@@ -13,7 +13,7 @@ pub const G: f64 = 9.806_65;
 
 /// `(ẋ, ẏ, v̇)` for state `(x, y, v)` and path angle `theta` from the
 /// downward vertical; `y` points up.
-pub fn dynamics<T: Real>(state: &[T], theta: T) -> Vec<T> {
+pub fn dynamics<T: Float>(state: &[T], theta: T) -> Vec<T> {
     let v = state[2];
     vec![v * theta.sin(), -v * theta.cos(), theta.cos() * G]
 }

@@ -1,7 +1,7 @@
 //! Atlas: the flight-safe math foundation of pantheon-rs.
 //!
-//! Physics, navigation and guidance code is generic over [`Real`] and
-//! written once. With `f64` it runs natively, on the host or on the flight
+//! Physics, navigation and guidance code is generic over [`Float`] and
+//! written once. Numbers are plain `f64`: with it the code runs natively, on the host or on the flight
 //! target, through [`libm`] so both give the same bits. With Mercury's
 //! symbolic `Sym` the same code traces into a CasADi graph for derivatives,
 //! optimization and generated C. Atlas itself never sees CasADi.
@@ -13,12 +13,12 @@
 //! nalgebra) at those sizes fails the build.
 //!
 //! ```
-//! use atlas::Real;
+//! use atlas::Float;
 //! use atlas::linalg::Vector3;
 //! use atlas::quaternion::Quaternion;
 //!
 //! /// Body-frame thrust rotated into the reference frame.
-//! fn thrust_in_reference<T: Real>(attitude: &Quaternion<T>, thrust: T) -> Vector3<T> {
+//! fn thrust_in_reference<T: Float>(attitude: &Quaternion<T>, thrust: T) -> Vector3<T> {
 //!     attitude.rotate(&Vector3::new(thrust, T::zero(), T::zero()))
 //! }
 //!
@@ -29,9 +29,9 @@
 //!
 //! | Module | What it holds |
 //! | --- | --- |
-//! | [`Real`] | The scalar contract and its `f64` implementation |
+//! | [`Float`] | The float trait model code is generic over, and its `f64` implementation |
 //! | [`logic`] | Branch-free comparisons and selection: [`if_else`], [`lt`], [`select`], ... |
-//! | [`linalg`] | nalgebra's fixed-size types; norms, `solve`, `det`, `pinv` and `eig_symmetric` over `Real` |
+//! | [`linalg`] | nalgebra's fixed-size types; norms, `solve`, `det`, `pinv` and `eig_symmetric` over `Float` |
 //! | [`quaternion`] | Unit quaternions for attitude, with every conversion branch-free |
 //! | [`rotation`] | Rotation matrices and Z-Y-X Euler angles |
 //! | [`spacing`] | Point distributions written into caller-provided slices |
@@ -57,11 +57,11 @@ mod sampling;
 mod scalar;
 
 // The source is grouped by category; every module keeps a flat public path
-// (`atlas::quaternion`, `atlas::Real`, ...).
+// (`atlas::quaternion`, `atlas::Float`, ...).
 pub use geometry::{linalg, quaternion, rotation};
 pub use sampling::spacing;
+pub use scalar::float::Float;
 pub use scalar::logic;
-pub use scalar::real::Real;
 
 pub use logic::{
     all, and, any, clamp, eq, ge, gt, if_else, le, lt, ne, not, or, select, sigmoid_blend,
@@ -85,7 +85,7 @@ mod guides {
     guide!(Readme, "../README.md");
     guide!(Landing, "../docs/index.md");
     guide!(Architecture, "../docs/architecture.md");
-    guide!(Real, "../docs/guide/scalar.md");
+    guide!(Float, "../docs/guide/scalar.md");
     guide!(Rotations, "../docs/guide/rotations.md");
     guide!(Spacing, "../docs/guide/spacing.md");
 }

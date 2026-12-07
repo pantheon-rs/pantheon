@@ -5,7 +5,7 @@
 
 use mercury::testing::{Model, Options, assert_differentiable};
 use mercury::{
-    CurvatureMethod, DiscreteMethod, Endpoints, Error, Grid, Real, Result,
+    CurvatureMethod, DiscreteMethod, Endpoints, Error, Float, Grid, Result,
     integrate_discrete_intervals, integrate_discrete_squared_curvature,
 };
 
@@ -186,7 +186,7 @@ struct Discrete {
 }
 
 impl Model for Discrete {
-    fn eval<T: Real>(&self, v: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, v: &[T]) -> Vec<T> {
         let (f, x) = v.split_at(self.n);
         let grid = Grid::Points(x);
         let mut out = Vec::new();

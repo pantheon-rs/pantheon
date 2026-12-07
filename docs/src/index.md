@@ -56,9 +56,9 @@ An arrow points from a crate to a crate it builds on.
 
 | Crate | World | What it is | Guide | API |
 | --- | --- | --- | --- | --- |
-| **[Atlas](atlas/index.md)** | flight | The `Real` scalar contract (`f64` through libm), branch-free logic, fixed-size linear algebra, quaternions, rotations and spacing. | [Guide](atlas/index.md) | [`atlas`](api/atlas/index.html) |
-| **[Mercury](mercury/index.md)** | host | Write-once numeric and symbolic modeling on CasADi: tracing, exact derivatives, generated C, ODEs, optimization and optimal control. Counterpart of Metis. | [Guide](mercury/index.md) | [`mercury`](api/mercury/index.html) |
-| **Vulcan** | flight | Physics over Atlas's `Real`: gravity, magnetic field, ephemeris, atmosphere, equations of motion, frames. Port of the C++ Vulcan. | Not yet started | |
+| **[Atlas](atlas/index.md)** | flight | Plain `f64` math (through libm) generic over one `Float` trait, branch-free logic, fixed-size linear algebra, quaternions, rotations and spacing. | [Guide](atlas/index.md) | [`atlas`](api/atlas/index.html) |
+| **[Mercury](mercury/index.md)** | host | The symbolic layer: its `Sym` implements Atlas's `Float`, so the same model code traces on CasADi for exact derivatives, generated C, ODEs, optimization and optimal control. Counterpart of Metis. | [Guide](mercury/index.md) | [`mercury`](api/mercury/index.html) |
+| **Vulcan** | flight | Physics generic over Atlas's `Float`: gravity, magnetic field, ephemeris, atmosphere, equations of motion, frames. Port of the C++ Vulcan. | Not yet started | |
 | **Icarus** | host | Plant components, rates and dispersions; standalone runs. Port of the C++ Icarus. | Not yet started | |
 
 The other crates of the graph (hermes, argus, athena, talos, helios,

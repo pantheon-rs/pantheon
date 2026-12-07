@@ -34,7 +34,7 @@ assert!((decades[2] - 100.0).abs() < 1e-12);
 | `logspace` | `10^e` for evenly spaced exponents |
 | `geomspace` | a constant ratio between neighbors; endpoints nonzero and of one sign |
 
-Endpoints may be any `Real`, traced ones included. Failures are a
+Endpoints may be any `Float`, traced ones included. Failures are a
 [`SpacingError`](../../api/atlas/spacing/enum.SpacingError.html): too few
 points, a non-finite `logspace` exponent, or `geomspace` endpoints that are
 zero, non-finite or of opposite signs. Endpoints are checked before the

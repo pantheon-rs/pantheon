@@ -37,7 +37,7 @@ use crate::dense::lu_solve;
 use crate::error::expect_len;
 use crate::interp::{Interpolator, Method};
 use crate::scalar::count;
-use crate::{Error, Real, Result, gt, if_else};
+use crate::{Error, Float, Result, gt, if_else};
 
 /// The radial function `φ(r)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,7 +78,7 @@ impl Kernel {
     /// `φ` as a function of the squared distance `s = r²`, written so its
     /// derivative is finite at `s = 0` for every kernel except
     /// [`Kernel::Linear`].
-    fn phi<T: Real>(self, s: T) -> T {
+    fn phi<T: Float>(self, s: T) -> T {
         match self {
             // r² ln r = s ln(s) / 2. Both arms of if_else are computed, so
             // the logarithm's argument is kept positive.
@@ -211,7 +211,7 @@ impl Rbf {
     ///
     /// # Errors
     /// [`Error::Shape`] if `x.len() != self.dims()`.
-    pub fn eval<T: Real>(&self, x: &[T]) -> Result<T> {
+    pub fn eval<T: Float>(&self, x: &[T]) -> Result<T> {
         expect_len(|| "Rbf query".to_owned(), self.dims, x.len())?;
         let mut sum = T::from(self.affine[0]);
         for (d, &xd) in x.iter().enumerate() {

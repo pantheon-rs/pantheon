@@ -4,7 +4,7 @@
 #![allow(clippy::float_cmp)] // Densities of small patterns are exact.
 #![allow(clippy::many_single_char_names)] // a, b, c, d, x as in the math.
 
-use mercury::{AdMode, Error, Function, Real, Sparsity, nan_sparsity};
+use mercury::{AdMode, Error, Float, Function, Sparsity, nan_sparsity};
 
 fn pattern(rows: usize, cols: usize, entries: &[(usize, usize)]) -> Sparsity {
     Sparsity::from_triplets(rows, cols, entries).unwrap()
@@ -194,7 +194,7 @@ const DT: f64 = 0.2;
 
 /// Collocation defects of `x' = sin x + u / 4` on `N` nodes, and a
 /// least-squares objective. Defect `k` couples `x[k]`, `x[k + 1]` and `u[k]`.
-fn trajectory<T: Real>(x: &[T], u: &[T]) -> (Vec<T>, T) {
+fn trajectory<T: Float>(x: &[T], u: &[T]) -> (Vec<T>, T) {
     let mut objective = T::from(0.0);
     let defects = (0..N - 1)
         .map(|k| {
@@ -300,7 +300,7 @@ fn colorings_color_columns_forward_and_rows_reverse() {
 }
 
 /// Two independent subsystems: a block-diagonal Jacobian.
-fn blocks<T: Real>(x: &[T]) -> Vec<T> {
+fn blocks<T: Float>(x: &[T]) -> Vec<T> {
     vec![
         x[0] * x[1],
         x[0] + x[1].exp(),

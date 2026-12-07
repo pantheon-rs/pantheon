@@ -6,7 +6,7 @@
 use mercury::interp::{Extrapolation, Method};
 use mercury::scattered::{Kernel, Rbf};
 use mercury::testing::{Model, Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Real, Sym};
+use mercury::{Error, Float, Function, Sym};
 
 const KERNELS: [Kernel; 5] = [
     Kernel::ThinPlateSpline,
@@ -171,7 +171,7 @@ fn constant_data_and_few_points() {
 
 struct Direct(Rbf);
 impl Model for Direct {
-    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, x: &[T]) -> Vec<T> {
         vec![self.0.eval(x).unwrap()]
     }
 }

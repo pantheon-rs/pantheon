@@ -3,7 +3,7 @@
 
 use mercury::testing::{Model, Options, assert_differentiable};
 use mercury::{
-    Error, Function, Grid, IntegrationMethod, Real, Result, Sym, backward_difference,
+    Error, Float, Function, Grid, IntegrationMethod, Result, Sym, backward_difference,
     central_difference, finite_difference_coefficients, forward_difference, integration_defects,
 };
 
@@ -188,7 +188,7 @@ fn rejects_bad_requests() {
 struct FiniteDifferences;
 
 impl Model for FiniteDifferences {
-    fn eval<T: Real>(&self, v: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, v: &[T]) -> Vec<T> {
         let (f, rest) = v.split_at(3);
         let (xdot, x) = rest.split_at(3);
         let mut out = forward_difference(f, x).unwrap();

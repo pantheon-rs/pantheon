@@ -17,7 +17,7 @@ use casadi::Matrix as _;
 
 use atlas::linalg::{LinalgError, SMatrix, SVector};
 
-use crate::Real;
+use crate::Float;
 
 /// A symbolic scalar: one node of the CasADi SX graph being traced.
 ///
@@ -262,7 +262,7 @@ macro_rules! sym_assign {
 
 sym_assign!(AddAssign add_assign +, SubAssign sub_assign -, MulAssign mul_assign *, DivAssign div_assign /);
 
-/// Exists only because nalgebra's `Real` bound requires `PartialEq`;
+/// Exists only because nalgebra's `Float` bound requires `PartialEq`;
 /// calling it panics.
 ///
 /// A `bool` cannot depend on a value that is unknown while tracing, so
@@ -323,7 +323,7 @@ impl Neg for Sym {
     }
 }
 
-impl Real for Sym {
+impl Float for Sym {
     fn sin(self) -> Self {
         self.unary(ca::SX::sin)
     }

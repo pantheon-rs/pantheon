@@ -108,7 +108,7 @@ impl DirectCollocation {
     }
 
     /// Constrains the states to follow `xdot = dynamics(x, u, t)`, model
-    /// code written once over [`Real`](crate::Real). Every defect is
+    /// code written once over [`Float`](crate::Float). Every defect is
     /// built before any is added, so a failure adds nothing.
     ///
     /// # Errors

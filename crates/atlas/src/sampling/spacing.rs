@@ -1,4 +1,4 @@
-//! Point distributions on an interval, generic over [`Real`] so endpoints
+//! Point distributions on an interval, generic over [`Float`] so endpoints
 //! may be symbolic.
 //!
 //! Each function fills a caller-provided slice, so nothing allocates: the
@@ -23,7 +23,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 use core::fmt;
 
-use crate::{Real, clamp, if_else, le};
+use crate::{Float, clamp, if_else, le};
 
 /// Why a distribution could not be built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +58,7 @@ impl core::error::Error for SpacingError {}
 ///
 /// # Errors
 /// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points.
-pub fn linspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
+pub fn linspace<T: Float>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     by_fraction(start, end, out, |s| s)
 }
 
@@ -67,7 +67,7 @@ pub fn linspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingE
 ///
 /// # Errors
 /// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points.
-pub fn cosine_spacing<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
+pub fn cosine_spacing<T: Float>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     by_fraction(start, end, out, |s| 0.5 - 0.5 * libm::cos(PI * s))
 }
 
@@ -76,7 +76,7 @@ pub fn cosine_spacing<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), Sp
 ///
 /// # Errors
 /// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points.
-pub fn sinspace<T: Real>(
+pub fn sinspace<T: Float>(
     start: T,
     end: T,
     reverse: bool,
@@ -96,7 +96,7 @@ pub fn sinspace<T: Real>(
 /// [`SpacingError::NonFiniteExponent`] if an exponent known while building
 /// is infinite or NaN, then [`SpacingError::TooFewPoints`] if `out` holds
 /// fewer than two points.
-pub fn logspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
+pub fn logspace<T: Float>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     if [start, end]
         .iter()
         .any(|e| e.constant().is_some_and(|e| !e.is_finite()))
@@ -126,7 +126,7 @@ pub fn logspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingE
 /// [`SpacingError::InvalidGeometricEndpoints`] if an endpoint known while
 /// building is zero or not finite, or the two have opposite signs, then
 /// [`SpacingError::TooFewPoints`] if `out` holds fewer than two points.
-pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
+pub fn geomspace<T: Float>(start: T, end: T, out: &mut [T]) -> Result<(), SpacingError> {
     let (a, b) = (start.constant(), end.constant());
     let bad = |v: Option<f64>| v.is_some_and(|v| v == 0.0 || !v.is_finite());
     let opposite =
@@ -151,7 +151,7 @@ pub fn geomspace<T: Real>(start: T, end: T, out: &mut [T]) -> Result<(), Spacing
 /// subnormal, so halving loses nothing. The choice is an `if_else`, so it
 /// holds for endpoints known only at evaluation too; the plain arm uses
 /// the span clamped to finite, so both arms stay finite.
-fn by_fraction<T: Real>(
+fn by_fraction<T: Float>(
     start: T,
     end: T,
     out: &mut [T],
@@ -175,7 +175,7 @@ fn by_fraction<T: Real>(
 
 /// Fills `out` with `point(i / (n - 1))`, then sets the ends to `start` and
 /// `end` exactly.
-fn fill<T: Real>(
+fn fill<T: Float>(
     start: T,
     end: T,
     out: &mut [T],

@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 
 use mercury::opti::{Opti, SolveOptions, Var};
 use mercury::transcription::{CollocationOptions, CollocationScheme, DirectCollocation, FinalTime};
-use mercury::{Error, IntegrationMethod, Real, linspace};
+use mercury::{Error, Float, IntegrationMethod, linspace};
 
 use crate::brachistochrone;
 
@@ -18,11 +18,11 @@ fn assert_near(actual: f64, expected: f64, tol: f64) {
     );
 }
 
-fn double_integrator<T: Real>(x: &[T], u: &[T], _t: T) -> Vec<T> {
+fn double_integrator<T: Float>(x: &[T], u: &[T], _t: T) -> Vec<T> {
     vec![x[1], u[0]]
 }
 
-fn oscillator<T: Real>(x: &[T], _u: &[T], _t: T) -> Vec<T> {
+fn oscillator<T: Float>(x: &[T], _u: &[T], _t: T) -> Vec<T> {
     vec![x[1], -x[0]]
 }
 

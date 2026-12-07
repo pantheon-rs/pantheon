@@ -1,4 +1,4 @@
-//! Quaternions for attitude, written once over [`Real`]: every operation
+//! Quaternions for attitude, written once over [`Float`]: every operation
 //! is branch-free, so it traces into one graph valid at every input.
 //!
 //! A unit quaternion `q = (w, x, y, z)` represents the rotation by `2
@@ -28,7 +28,7 @@
 use core::ops::{Add, Mul, Neg};
 
 use crate::linalg::{Matrix3, Vector3, Vector4, inner, normalize};
-use crate::{Real, and, gt, if_else, lt};
+use crate::{Float, and, gt, if_else, lt};
 
 /// Below this `cos(pitch)`, [`Quaternion::to_euler`] treats the attitude as
 /// gimbal-locked. Near `sqrt(ε)` it balances the two errors there: roll and
@@ -58,7 +58,7 @@ pub struct Quaternion<T> {
     pub z: T,
 }
 
-impl<T: Real> Quaternion<T> {
+impl<T: Float> Quaternion<T> {
     /// `w + x i + y j + z k`.
     pub const fn new(w: T, x: T, y: T, z: T) -> Self {
         Self { w, x, y, z }
@@ -321,14 +321,14 @@ impl<T: Real> Quaternion<T> {
     }
 }
 
-impl<T: Real> Default for Quaternion<T> {
+impl<T: Float> Default for Quaternion<T> {
     /// The identity.
     fn default() -> Self {
         Self::identity()
     }
 }
 
-impl<T: Real> Mul for Quaternion<T> {
+impl<T: Float> Mul for Quaternion<T> {
     type Output = Self;
 
     /// The Hamilton product: `(a * b).rotate(v) == a.rotate(&b.rotate(v))`.
@@ -343,7 +343,7 @@ impl<T: Real> Mul for Quaternion<T> {
     }
 }
 
-impl<T: Real> Add for Quaternion<T> {
+impl<T: Float> Add for Quaternion<T> {
     type Output = Self;
 
     fn add(self, b: Self) -> Self {
@@ -351,7 +351,7 @@ impl<T: Real> Add for Quaternion<T> {
     }
 }
 
-impl<T: Real> Neg for Quaternion<T> {
+impl<T: Float> Neg for Quaternion<T> {
     type Output = Self;
 
     /// Every component negated: the same rotation.
@@ -369,7 +369,7 @@ impl<T: Real> Neg for Quaternion<T> {
 /// the weights use their Taylor series instead of dividing by `sin(angle)`,
 /// so the value and its derivatives stay exact as the endpoints meet. The
 /// result is normalized.
-pub fn slerp<T: Real>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
+pub fn slerp<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
     let (a, b) = (q0.coeffs(), q1.coeffs());
     let b = b * if_else(lt(inner(&a, &b), T::zero()), -T::one(), T::one());
     // For unit a and b at angle φ, |b - a|² = 4 sin²(φ/2) = φ² (1 - φ²/12 +
@@ -388,12 +388,12 @@ pub fn slerp<T: Real>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternio
 }
 
 /// `1 - x / d`, a series term.
-fn one_minus<T: Real>(x: T, d: f64) -> T {
+fn one_minus<T: Float>(x: T, d: f64) -> T {
     T::one() - x / d
 }
 
 /// `a` where `c` is nonzero, else `b`, component by component.
-fn if_else_quaternion<T: Real>(c: T, a: Quaternion<T>, b: Quaternion<T>) -> Quaternion<T> {
+fn if_else_quaternion<T: Float>(c: T, a: Quaternion<T>, b: Quaternion<T>) -> Quaternion<T> {
     Quaternion::new(
         if_else(c, a.w, b.w),
         if_else(c, a.x, b.x),

@@ -11,9 +11,9 @@ optimization. Mercury is the Rust counterpart of
 bindings.
 
 ```rust
-use mercury::{Function, Real};
+use mercury::{Float, Function};
 
-fn flight<T: Real>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
+fn flight<T: Float>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
     let (mut h, mut v) = (h, v);
     for _ in 0..100 {
         let a = (thrust - v * (v * v + 1e-6).sqrt() * 0.05) / mass - 9.806_65;

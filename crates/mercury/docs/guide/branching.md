@@ -27,10 +27,10 @@ agree.
 | [`sigmoid_blend`](../../api/mercury/fn.sigmoid_blend.html) | Smooth switch between two values around a point |
 
 ```rust
-use mercury::{Function, Real, gt, if_else, lt};
+use mercury::{Float, Function, gt, if_else, lt};
 
 /// -1 below -1, 1 above 1, x in between.
-fn saturate<T: Real>(x: T) -> T {
+fn saturate<T: Float>(x: T) -> T {
     let one = T::from(1.0);
     if_else(lt(x, -one), -one, if_else(gt(x, one), one, x))
 }
@@ -59,7 +59,7 @@ divisor away from zero.
 
 Anything known while tracing: sizes, loop counts, configuration flags,
 `f64` constants. A value that is a numeric constant in the graph can be read
-with [`Real::constant`](../../api/atlas/trait.Real.html#tymethod.constant),
+with [`Float::constant`](../../api/atlas/trait.Float.html#tymethod.constant),
 which is how argument checks run identically on both lanes.
 
 ## Smooth surrogates

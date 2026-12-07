@@ -11,7 +11,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use mercury::linalg::{SMatrix, Vector3, Vector4};
 use mercury::quaternion::{Quaternion, slerp};
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Function, Real, Sym, model};
+use mercury::{Float, Function, Sym, model};
 
 /// The largest absolute element, infinite if any is NaN (nalgebra's
 /// `amax` skips NaN).
@@ -31,11 +31,11 @@ impl<const R: usize, const C: usize> MaxError for SMatrix<f64, R, C> {
     }
 }
 
-fn q<T: Real>(x: &[T]) -> Quaternion<T> {
+fn q<T: Float>(x: &[T]) -> Quaternion<T> {
     Quaternion::new(x[0], x[1], x[2], x[3])
 }
 
-fn v3<T: Real>(x: &[T]) -> Vector3<T> {
+fn v3<T: Float>(x: &[T]) -> Vector3<T> {
     Vector3::new(x[0], x[1], x[2])
 }
 

@@ -8,7 +8,7 @@ use mercury::linalg::{
     Matrix2, Matrix3, SMatrix, Vector3, from_column_major, inner, norm, normalize,
 };
 use mercury::testing::{Options, Tolerance, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, Matrix, Real, Sym, model};
+use mercury::{Error, Float, Function, Matrix, Sym, model};
 
 fn exact() -> Options {
     Options {
@@ -17,11 +17,11 @@ fn exact() -> Options {
     }
 }
 
-fn v3<T: Real>(x: &[T]) -> Vector3<T> {
+fn v3<T: Float>(x: &[T]) -> Vector3<T> {
     Vector3::from_column_slice(&x[..3])
 }
 
-fn m3<T: Real>(x: &[T]) -> Matrix3<T> {
+fn m3<T: Float>(x: &[T]) -> Matrix3<T> {
     Matrix3::from_column_slice(&x[..9])
 }
 
@@ -62,7 +62,7 @@ fn every_operation_agrees_natively_and_traced() {
         "cross": |x| v3(&x[9..]).cross(&v3(&x[12..])).as_slice().to_vec(),
         "component_mul": |x| v3(&x[9..]).component_mul(&v3(&x[12..])).as_slice().to_vec(),
         "outer": |x| (v3(&x[9..]) * v3(&x[12..]).transpose()).as_slice().to_vec(),
-        "map": |x| m3(x).map(Real::sin).as_slice().to_vec(),
+        "map": |x| m3(x).map(Float::sin).as_slice().to_vec(),
         "inner-vec": |x| vec![inner(&v3(&x[9..]), &v3(&x[12..]))],
         "inner-mat": |x| vec![inner(&m3(x), &m3(x).transpose())],
         "norm": |x| vec![norm(&v3(&x[9..])), norm(&m3(x))],
@@ -203,7 +203,7 @@ fn ne_on_sym_is_banned() {
 #[test]
 #[should_panic(expected = "use mercury::eq")]
 fn eq_in_generic_code_fires_when_traced() {
-    fn pick<T: Real>(a: T, b: T) -> T {
+    fn pick<T: Float>(a: T, b: T) -> T {
         if a == b { a } else { b }
     }
     assert_eq!(pick(1.0, 2.0), 2.0);
