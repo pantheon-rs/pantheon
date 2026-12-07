@@ -11,6 +11,12 @@
 //! Longitude is positive east, in `[-π, π]`. Where it is undefined, on
 //! the polar axis, it is 0.
 //!
+//! The ellipsoid relations (the forward conversion, the latitudes and the
+//! radii of curvature) are those of P. D. Groves, *Principles of GNSS,
+//! Inertial, and Multisensor Integrated Navigation Systems*, 2nd ed.
+//! (2013), ch. 2; the inverse is Vermeille's, cited on
+//! [`lla_from_ecef`].
+//!
 //! ```
 //! use vulcan::earth::WGS84;
 //! use vulcan::geodetic::{Lla, ecef_from_lla, lla_from_ecef};
@@ -78,7 +84,7 @@ fn axis_distance_and_longitude<T: Float>(r_ecef_m: &Vector3<T>) -> (T, T) {
 ///
 /// `x = (N + h) cos φ cos λ`, `y = (N + h) cos φ sin λ`,
 /// `z = (N (1 - e²) + h) sin φ`, with `N` the
-/// [prime-vertical radius](prime_vertical_radius_m).
+/// [prime-vertical radius](prime_vertical_radius_m) (Groves ch. 2).
 pub fn ecef_from_lla<T: Float>(lla: &Lla<T>, earth: &EarthModel) -> Vector3<T> {
     let (sin_lat, cos_lat) = (lla.lat_rad.sin(), lla.lat_rad.cos());
     let (sin_lon, cos_lon) = (lla.lon_rad.sin(), lla.lon_rad.cos());
@@ -103,10 +109,11 @@ pub fn ecef_from_lla<T: Float>(lla: &Lla<T>, earth: &EarthModel) -> Vector3<T> {
 ///
 /// `φ = 2 atan2(z, D + sqrt(D² + z²))`, `h = (k + e² - 1) / k · sqrt(D² + z²)`.
 ///
-/// It is exact up to rounding (about 1e-15 rad and 1e-8 m) for points more
-/// than `e² a`, 43 km on WGS 84, from the Earth's center: everywhere from
-/// deep below the surface to beyond geostationary orbit. Closer to the
-/// center `r` is not positive and the result is not finite.
+/// It is exact up to rounding (about 1e-15 rad and 1e-8 m) where `r > 0`,
+/// that is `x² + y² + (1 - e²) z² > e⁴ a²`: every point more than
+/// `e² a / sqrt(1 - e²)`, 42.8 km on WGS 84, from the Earth's center, from
+/// deep below the surface to beyond geostationary orbit. Inside that
+/// region, near the center, the latitude and altitude are NaN.
 #[allow(
     clippy::many_single_char_names,
     clippy::suspicious_operation_groupings,
@@ -120,6 +127,10 @@ pub fn lla_from_ecef<T: Float>(r_ecef_m: &Vector3<T>, earth: &EarthModel) -> Lla
     let p = rho * rho / (a * a);
     let q = z * z * ((1.0 - e2) / (a * a));
     let r = (p + q - e4) / 6.0;
+    // Outside the domain a stand-in keeps every arm finite, and the
+    // result is NaN.
+    let in_domain = lt(T::zero(), r);
+    let r = if_else(in_domain, r, T::one());
     let s = p * q * e4 / (r * r * r * 4.0);
     let u = r * one_plus_t_plus_recip(s);
     let v = (u * u + q * e4).sqrt();
@@ -127,10 +138,11 @@ pub fn lla_from_ecef<T: Float>(r_ecef_m: &Vector3<T>, earth: &EarthModel) -> Lla
     let k = (u + v + w * w).sqrt() - w;
     let d = k * rho / (k + e2);
     let dz = (d * d + z * z).sqrt();
+    let nan = T::from(f64::NAN);
     Lla {
-        lat_rad: z.atan2(d + dz) * 2.0,
+        lat_rad: if_else(in_domain, z.atan2(d + dz) * 2.0, nan),
         lon_rad,
-        alt_m: (k + (e2 - 1.0)) / k * dz,
+        alt_m: if_else(in_domain, (k + (e2 - 1.0)) / k * dz, nan),
     }
 }
 
@@ -156,7 +168,7 @@ fn one_plus_t_plus_recip<T: Float>(s: T) -> T {
 const SERIES_BELOW: f64 = 1e-3;
 
 /// Earth-fixed position of a geocentric position, in m:
-/// `ρ (cos φ' cos λ, cos φ' sin λ, sin φ')`.
+/// `ρ (cos φ' cos λ, cos φ' sin λ, sin φ')`, spherical coordinates.
 pub fn ecef_from_spherical<T: Float>(spherical: &Spherical<T>) -> Vector3<T> {
     let (sin_lat, cos_lat) = (spherical.lat_gc_rad.sin(), spherical.lat_gc_rad.cos());
     let (sin_lon, cos_lon) = (spherical.lon_rad.sin(), spherical.lon_rad.cos());
@@ -176,28 +188,34 @@ pub fn spherical_from_ecef<T: Float>(r_ecef_m: &Vector3<T>) -> Spherical<T> {
 }
 
 /// Geocentric latitude of a point on the ellipsoid surface at geodetic
-/// latitude `lat_rad`, `atan2((1 - e²) sin φ, cos φ)`, in rad. Exact at the
-/// poles, where `tan φ` is not.
+/// latitude `lat_rad`, `atan2((1 - e²) sin φ, cos φ)`, in rad.
+///
+/// It is `tan φ' = (1 - e²) tan φ` (Groves ch. 2), written to be exact at
+/// the poles, where `tan φ` is not.
 pub fn geocentric_latitude_rad<T: Float>(lat_rad: T, earth: &EarthModel) -> T {
     (lat_rad.sin() * (1.0 - earth.e2)).atan2(lat_rad.cos())
 }
 
 /// Geodetic latitude of a point on the ellipsoid surface at geocentric
-/// latitude `lat_gc_rad`, `atan2(sin φ', (1 - e²) cos φ')`, in rad.
+/// latitude `lat_gc_rad`, `atan2(sin φ', (1 - e²) cos φ')`, in rad: the
+/// inverse of [`geocentric_latitude_rad`] (Groves ch. 2).
 pub fn geodetic_latitude_rad<T: Float>(lat_gc_rad: T, earth: &EarthModel) -> T {
     lat_gc_rad.sin().atan2(lat_gc_rad.cos() * (1.0 - earth.e2))
 }
 
 /// Radius of curvature in the prime vertical at geodetic latitude
-/// `lat_rad`, `N = a / sqrt(1 - e² sin² φ)`, in m: the distance along the
-/// normal from the surface to the polar axis.
+/// `lat_rad`, `N = a / sqrt(1 - e² sin² φ)`, in m.
+///
+/// It is the distance along the normal from the surface to the polar
+/// axis: Groves's transverse radius `R_E` (ch. 2).
 pub fn prime_vertical_radius_m<T: Float>(lat_rad: T, earth: &EarthModel) -> T {
     let sin_lat = lat_rad.sin();
     T::from(earth.a_m) / (T::one() - sin_lat * sin_lat * earth.e2).sqrt()
 }
 
 /// Radius of curvature in the meridian at geodetic latitude `lat_rad`,
-/// `M = a (1 - e²) / (1 - e² sin² φ)^{3/2}`, in m.
+/// `M = a (1 - e²) / (1 - e² sin² φ)^{3/2}`, in m (Groves ch. 2, the
+/// meridian radius `R_N`).
 pub fn meridian_radius_m<T: Float>(lat_rad: T, earth: &EarthModel) -> T {
     let sin_lat = lat_rad.sin();
     let w2 = T::one() - sin_lat * sin_lat * earth.e2;
