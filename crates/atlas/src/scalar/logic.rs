@@ -69,7 +69,11 @@ pub fn if_else<T: Float>(condition: T, if_true: T, if_false: T) -> T {
     condition.select(if_true, if_false)
 }
 
-/// `x` limited to `[lower, upper]`.
+/// `x` limited to `[lower, upper]`, as `min(max(x, lower), upper)`.
+///
+/// [`Float::max`] and [`Float::min`] skip NaN, so a NaN `x` comes back as
+/// `lower`, not NaN: check for NaN first where a bad input must not pass
+/// as a valid one. With `lower > upper` the result is `upper`.
 pub fn clamp<T: Float>(x: T, lower: T, upper: T) -> T {
     x.max(lower).min(upper)
 }

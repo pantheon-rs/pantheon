@@ -56,6 +56,9 @@ fn norms_of_tiny_and_huge_vectors_are_scaled() {
     let u = normalize(&big);
     close(u[0], core::f64::consts::FRAC_1_SQRT_2, f64::EPSILON);
     assert_eq!(norm(&Vector3::<f64>::zeros()), 0.0);
+    let infinite = Vector3::new(f64::INFINITY, 1.0, 0.0);
+    assert!(norm(&infinite).is_nan(), "inf / inf in the scaling");
+    assert!(normalize(&infinite).iter().any(|x| x.is_nan()));
 }
 
 #[test]
