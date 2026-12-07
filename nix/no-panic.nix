@@ -14,7 +14,7 @@
 }:
 
 let
-  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib;
+  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib cargoBuild;
   probe = "crates/no-panic-probe";
 in
 craneLib.mkCargoDerivation {
@@ -30,7 +30,7 @@ craneLib.mkCargoDerivation {
   # Not `--locked`: Cargo.lock gains the probe's own entry, and nothing
   # else, as every dependency is already locked and vendored.
   buildPhaseCargoCommand = ''
-    if ! cargo build --offline --release --target ${target} -p no-panic-probe 2>&1 | tee build.log; then
+    if ! ${cargoBuild "--offline --release --target ${target} -p no-panic-probe"} 2>&1 | tee build.log; then
       if grep -q no_panic_path_reached build.log; then
         echo "no-panic: a panic path survives in a flight build." >&2
         echo "Find it: build nix/no-panic with a looping panic handler and" >&2

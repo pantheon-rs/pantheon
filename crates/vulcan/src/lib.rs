@@ -1,0 +1,70 @@
+//! Vulcan: the physics models of pantheon-rs, written once over
+//! [`atlas::Float`].
+//!
+//! Every model is a plain function or a small `Copy` struct generic over
+//! `T: Float`. With `f64` it runs natively, on the host and on the flight
+//! target with the same bits; with Mercury's symbolic `Sym` the same source
+//! traces into a CasADi graph for derivatives, trim and optimization. Like
+//! Atlas, Vulcan is `no_std`, never allocates and has no panic path.
+//!
+//! Values are plain numbers. Units and frames go in names: `alt_m`,
+//! `v_ned_mps`, `dcm_ned_from_ecef`.
+//!
+//! ```
+//! use vulcan::angle::{deg_to_rad, wrap_to_pi};
+//! use vulcan::earth::WGS84;
+//! use vulcan::units::ft_to_m;
+//!
+//! // The WGS 84 polar radius, from its two defining parameters.
+//! assert!((WGS84.b_m - 6_356_752.314_245).abs() < 1e-6);
+//! // 10,000 ft in meters, exactly.
+//! assert_eq!(ft_to_m(10_000.0), 3_048.0);
+//! // A heading of 350° is -10° in [-π, π).
+//! assert!((wrap_to_pi(deg_to_rad(350.0)) - deg_to_rad(-10.0)).abs() < 1e-15);
+//! ```
+//!
+//! | Module | What it holds |
+//! | --- | --- |
+//! | [`constants`] | Physical constants, each with its source: Earth gravity (EGM2008), Sun, Moon, CODATA 2018, the 1976 standard atmosphere, time epochs |
+//! | [`earth`] | Reference ellipsoids: [`WGS84`](earth::WGS84), [`GRS80`](earth::GRS80), [`SPHERICAL`](earth::SPHERICAL) |
+//! | [`units`] | Unit conversions with exact factors: length, speed, mass, force, inertia, pressure, temperature |
+//! | [`angle`] | Degrees and radians, and wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)` and `[0, 360)` |
+
+#![no_std]
+#![forbid(unsafe_code)]
+// Flight code must not panic. These lints catch explicit panics early;
+// the `no-panic` check (`just no-panic`) catches every other kind.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::panic,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
+mod base;
+
+// The source is grouped by category; every module keeps a flat public path
+// (`vulcan::earth`, `vulcan::units`, ...).
+pub use base::{angle, constants, earth, units};
+
+/// The README and the site's guide pages, run as doctests so their examples
+/// stay correct. `tests/guides.rs` fails if a page with runnable Rust is
+/// missing here.
+#[cfg(doctest)]
+#[allow(dead_code)]
+mod guides {
+    macro_rules! guide {
+        ($name:ident, $path:literal) => {
+            #[doc = include_str!($path)]
+            struct $name;
+        };
+    }
+    guide!(Readme, "../README.md");
+    guide!(Landing, "../docs/index.md");
+    guide!(Architecture, "../docs/architecture.md");
+}

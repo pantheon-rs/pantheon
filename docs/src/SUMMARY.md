@@ -29,3 +29,8 @@
     - [Uncertainty quantification](mercury/guide/uncertainty.md)
     - [Testing models](mercury/guide/testing.md)
     - [Examples](mercury/examples.md)
+
+# Vulcan
+
+- [Vulcan](vulcan/index.md)
+    - [Architecture](vulcan/architecture.md)

@@ -10,7 +10,7 @@
 
 let
   inherit (pkgs) lib;
-  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib;
+  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib checkedArgs;
 in
 # With no `-p`, cargo would build the whole workspace, host crates too.
 assert lib.assertMsg (flightCrates != [ ]) "flight-build: crate-layers lists no flight crates";
@@ -22,8 +22,11 @@ craneLib.buildPackage {
   # Only the flight crates' own dependencies are built, so caching a
   # separate dependency layer would save little.
   cargoArtifacts = null;
-  cargoExtraArgs = "--locked --target ${target} ${
+  # crane runs `cargo build --release` with these; `checkedArgs` fails
+  # evaluation if they would build dev-dependencies.
+  cargoExtraArgs = checkedArgs "--locked --target ${target} ${
     lib.concatMapStringsSep " " (c: "-p ${c}") flightCrates
   }";
+  # No `cargo test`: that would build the dev-dependencies.
   doCheck = false;
 }
