@@ -14,7 +14,8 @@ Sources are grouped by category, as in Atlas; tests mirror the same
 folders, one test binary per category. Every module keeps a flat public
 path (`vulcan::earth`, `vulcan::units`), re-exported from `lib.rs`;
 `atmosphere` and `gravity` are themselves public, since their models
-share a state type or coefficient tables.
+share a state type or coefficient tables, and `propulsion` is a
+category of one module.
 
 | Folder | Contents |
 | --- | --- |
@@ -24,6 +25,7 @@ share a state type or coefficient tables.
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
 | `dynamics/` | `mass`, `rigid_body`, `point_mass`, `guided` |
 | `systems/` | `linear_systems`, `nonlinear_elements` |
+| `propulsion/` | `propulsion`: rocket, nozzle, electric and air-breathing relations |
 | `aero/` | `air_data` |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not

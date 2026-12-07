@@ -41,6 +41,7 @@
 //! | [`guided`] | Pseudo-5-DOF guided vehicles: bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
 //! | [`linear_systems`] | Exact discrete first- and second-order systems for any damping, their step responses, and zero-order-hold, Tustin and Euler discretization |
 //! | [`nonlinear_elements`] | Saturation, rate limit, deadband and hysteresis, exact and smooth |
+//! | [`propulsion`] | Rocket thrust, specific impulse and the rocket equation, thrust with altitude, `C_F` and `c*`, electric thrust from power, fuel flow and the Breguet range and endurance |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
 #![no_std]
@@ -61,6 +62,7 @@
 
 pub mod atmosphere;
 pub mod gravity;
+pub mod propulsion;
 
 mod aero;
 mod base;
