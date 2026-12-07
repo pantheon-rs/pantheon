@@ -166,6 +166,136 @@ const UPPER_DLN_SIGMA: [f64; 25] = [
     -0.004_227,
 ];
 
+// The piecewise functions below evaluate every piece and pick one with
+// `select`, so they are traceable. Each piece is built here, at compile
+// time, and the pieces are walked with `map`: no index is taken at run
+// time, so a flight build keeps no bounds check.
+
+/// One layer below 86 km.
+#[derive(Clone, Copy)]
+struct Layer {
+    /// Geopotential altitude of the base, in m'.
+    base_m: f64,
+    /// Geopotential altitude of the top, in m'.
+    top_m: f64,
+    /// Molecular-scale temperature at the base, in K.
+    base_temperature_k: f64,
+    /// Pressure at the base, in Pa.
+    base_pressure_pa: f64,
+    /// Molecular-scale temperature gradient, in K/m'.
+    gradient_kpm: f64,
+    /// Whether the layer also covers everything below its base (layer 0
+    /// does, down to the standard's -5 km).
+    open_below: bool,
+}
+
+const LAYERS: [Layer; 7] = {
+    let mut layers = [Layer {
+        base_m: 0.0,
+        top_m: 0.0,
+        base_temperature_k: 0.0,
+        base_pressure_pa: 0.0,
+        gradient_kpm: 0.0,
+        open_below: false,
+    }; 7];
+    let mut i = 0;
+    while i < 7 {
+        layers[i] = Layer {
+            base_m: LAYER_BASE_M[i],
+            top_m: LAYER_BASE_M[i + 1],
+            base_temperature_k: LAYER_BASE_TEMPERATURE_K[i],
+            base_pressure_pa: LAYER_BASE_PRESSURE_PA[i],
+            gradient_kpm: LAYER_GRADIENT_KPM[i],
+            open_below: i == 0,
+        };
+        i += 1;
+    }
+    layers
+};
+
+/// One piece of a piecewise cubic Hermite interpolant on `[z0, z1]`:
+/// values `f0`, `f1` and slopes `d0`, `d1` at its ends.
+#[derive(Clone, Copy)]
+struct Hermite {
+    z0: f64,
+    z1: f64,
+    f0: f64,
+    f1: f64,
+    d0: f64,
+    d1: f64,
+}
+
+impl Hermite {
+    /// The interpolant at `z`. On `[z₀, z₁]` of width `h`, with
+    /// `t = (z - z₀) / h` and `s = 1 - t`:
+    /// `s f₀ + t f₁ + s t h (s (f'₀ - d) - t (f'₁ - d))`,
+    /// `d = (f₁ - f₀) / h`.
+    fn at<T: Float>(self, z: T) -> T {
+        let width = self.z1 - self.z0;
+        let chord = (self.f1 - self.f0) / width;
+        let t = (z - self.z0) / width;
+        let s = T::one() - t;
+        s * self.f0 + t * self.f1 + s * t * width * (s * (self.d0 - chord) - t * (self.d1 - chord))
+    }
+}
+
+/// The 24 Hermite pieces between the knots above 86 km.
+const fn hermite_pieces(values: &[f64; 25], slopes: &[f64; 25]) -> [Hermite; 24] {
+    let mut pieces = [Hermite {
+        z0: 0.0,
+        z1: 0.0,
+        f0: 0.0,
+        f1: 0.0,
+        d0: 0.0,
+        d1: 0.0,
+    }; 24];
+    let mut i = 0;
+    while i < 24 {
+        pieces[i] = Hermite {
+            z0: UPPER_Z_KM[i],
+            z1: UPPER_Z_KM[i + 1],
+            f0: values[i],
+            f1: values[i + 1],
+            d0: slopes[i],
+            d1: slopes[i + 1],
+        };
+        i += 1;
+    }
+    pieces
+}
+
+const LN_DELTA_PIECES: [Hermite; 24] = hermite_pieces(&UPPER_LN_DELTA, &UPPER_DLN_DELTA);
+const LN_SIGMA_PIECES: [Hermite; 24] = hermite_pieces(&UPPER_LN_SIGMA, &UPPER_DLN_SIGMA);
+
+/// One linear piece of Table 8 on `[z0, z1]`, from `r0` to `r1`.
+#[derive(Clone, Copy)]
+struct Linear {
+    z0: f64,
+    z1: f64,
+    r0: f64,
+    r1: f64,
+}
+
+const WEIGHT_RATIO_PIECES: [Linear; 12] = {
+    let mut pieces = [Linear {
+        z0: 0.0,
+        z1: 0.0,
+        r0: 0.0,
+        r1: 0.0,
+    }; 12];
+    let mut i = 0;
+    while i < 12 {
+        pieces[i] = Linear {
+            z0: WEIGHT_RATIO_Z_M[i],
+            z1: WEIGHT_RATIO_Z_M[i + 1],
+            r0: WEIGHT_RATIO[i],
+            r1: WEIGHT_RATIO[i + 1],
+        };
+        i += 1;
+    }
+    pieces
+};
+
 /// The geopotential altitude of geometric altitude `z_m`, `r₀ z / (r₀ + z)`
 /// with the standard's `r₀ = 6356.766 km`, in m'.
 pub fn geopotential_altitude_m<T: Float>(z_m: T) -> T {
@@ -188,20 +318,15 @@ pub fn gravity_mps2<T: Float>(z_m: T) -> T {
 /// Molecular-scale temperature and pressure below 86 km.
 fn lower<T: Float>(z_m: T) -> (T, T) {
     let h = geopotential_altitude_m(z_m);
-    let layer = |i: usize| {
-        let base = LAYER_BASE_M[i];
-        // Layer 0 also covers everything below sea level.
-        let top = h.min(T::from(LAYER_BASE_M[i + 1]));
-        let dh = if i == 0 {
-            top - base
+    let [inner @ .., top] = LAYERS;
+    let layer = |l: Layer| {
+        let top = h.min(T::from(l.top_m));
+        let dh = if l.open_below {
+            top - l.base_m
         } else {
-            top.max(T::from(base)) - base
+            top.max(T::from(l.base_m)) - l.base_m
         };
-        let (tb, pb, gradient) = (
-            LAYER_BASE_TEMPERATURE_K[i],
-            LAYER_BASE_PRESSURE_PA[i],
-            LAYER_GRADIENT_KPM[i],
-        );
+        let (tb, pb, gradient) = (l.base_temperature_k, l.base_pressure_pa, l.gradient_kpm);
         let t = dh * gradient + tb;
         // The gradient is a constant, so this is structure, not a value
         // branch.
@@ -213,10 +338,11 @@ fn lower<T: Float>(z_m: T) -> (T, T) {
         };
         (t, p)
     };
-    let layers: [(T, T); 7] = core::array::from_fn(layer);
-    let below: [T; 6] = core::array::from_fn(|i| lt(h, T::from(LAYER_BASE_M[i + 1])));
-    let t = select(below, core::array::from_fn(|i| layers[i].0), layers[6].0);
-    let p = select(below, core::array::from_fn(|i| layers[i].1), layers[6].1);
+    let below = inner.map(|l| lt(h, T::from(l.top_m)));
+    let layers = inner.map(layer);
+    let (t_top, p_top) = layer(top);
+    let t = select(below, layers.map(|(t, _)| t), t_top);
+    let p = select(below, layers.map(|(_, p)| p), p_top);
     (t, p)
 }
 
@@ -227,12 +353,13 @@ fn weight_ratio<T: Float>(z_m: T) -> T {
         T::from(WEIGHT_RATIO_Z_M[0]),
         T::from(WEIGHT_RATIO_Z_M[12]),
     );
-    let segment = |i: usize| {
-        let (z0, r0, r1) = (WEIGHT_RATIO_Z_M[i], WEIGHT_RATIO[i], WEIGHT_RATIO[i + 1]);
-        (z - z0) * ((r1 - r0) / (WEIGHT_RATIO_Z_M[i + 1] - z0)) + r0
-    };
-    let below: [T; 11] = core::array::from_fn(|i| lt(z, T::from(WEIGHT_RATIO_Z_M[i + 1])));
-    select(below, core::array::from_fn(segment), segment(11))
+    let [inner @ .., top] = WEIGHT_RATIO_PIECES;
+    let piece = |l: Linear| (z - l.z0) * ((l.r1 - l.r0) / (l.z1 - l.z0)) + l.r0;
+    select(
+        inner.map(|l| lt(z, T::from(l.z1))),
+        inner.map(piece),
+        piece(top),
+    )
 }
 
 /// Kinetic temperature above 86 km, from the standard's four segments.
@@ -263,28 +390,13 @@ fn upper_temperature<T: Float>(z_m: T) -> T {
 /// interpolation in the knots.
 fn upper_logs<T: Float>(z_m: T) -> (T, T) {
     let z = clamp(z_m / 1000.0, T::from(86.0), T::from(1000.0));
-    // On [z₀, z₁] of width h, with t = (z - z₀) / h and s = 1 - t:
-    // s f₀ + t f₁ + s t h (s (f'₀ - d) - t (f'₁ - d)), d = (f₁ - f₀) / h.
-    let hermite = |i: usize, values: &[f64; 25], slopes: &[f64; 25]| {
-        let width = UPPER_Z_KM[i + 1] - UPPER_Z_KM[i];
-        let (f0, f1) = (values[i], values[i + 1]);
-        let chord = (f1 - f0) / width;
-        let t = (z - UPPER_Z_KM[i]) / width;
-        let s = T::one() - t;
-        s * f0 + t * f1 + s * t * width * (s * (slopes[i] - chord) - t * (slopes[i + 1] - chord))
-    };
-    let below: [T; 23] = core::array::from_fn(|i| lt(z, T::from(UPPER_Z_KM[i + 1])));
-    let ln_delta = select(
-        below,
-        core::array::from_fn(|i| hermite(i, &UPPER_LN_DELTA, &UPPER_DLN_DELTA)),
-        hermite(23, &UPPER_LN_DELTA, &UPPER_DLN_DELTA),
-    );
-    let ln_sigma = select(
-        below,
-        core::array::from_fn(|i| hermite(i, &UPPER_LN_SIGMA, &UPPER_DLN_SIGMA)),
-        hermite(23, &UPPER_LN_SIGMA, &UPPER_DLN_SIGMA),
-    );
-    (ln_delta, ln_sigma)
+    let [delta_inner @ .., delta_top] = LN_DELTA_PIECES;
+    let [sigma_inner @ .., sigma_top] = LN_SIGMA_PIECES;
+    let below = delta_inner.map(|h| lt(z, T::from(h.z1)));
+    (
+        select(below, delta_inner.map(|h| h.at(z)), delta_top.at(z)),
+        select(below, sigma_inner.map(|h| h.at(z)), sigma_top.at(z)),
+    )
 }
 
 /// Temperature, pressure and density at geometric altitude `z_m`.
