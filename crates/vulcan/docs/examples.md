@@ -15,6 +15,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
+| [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 
 ## atmosphere_profile
@@ -81,4 +82,15 @@ they hold.
 
 ```rust,ignore
 {{#include ../examples/tumbling_body.rs}}
+```
+
+## guided_turn
+
+A pseudo-5-DOF aircraft at 120 m/s is commanded into a 3°/s turn: the
+bank for a coordinated turn comes from `bank_for_turn_rad`, the bank
+follows its command through a second-order response, lift follows bank
+so the turn stays level, and the velocity rate traces the circle.
+
+```rust,ignore
+{{#include ../examples/guided_turn.rs}}
 ```

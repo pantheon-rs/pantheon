@@ -37,6 +37,8 @@
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
 //! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
+//! | [`point_mass`] | 3-DOF point mass: state and derivative, load factor, velocity from flight-path angles, specific energy |
+//! | [`guided`] | Pseudo-5-DOF guided vehicles: bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
 #![no_std]
@@ -68,7 +70,7 @@ mod dynamics;
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{frame_kinematics, geodetic, local_frames, vehicle_frames};
-pub use dynamics::{mass, rigid_body};
+pub use dynamics::{guided, mass, point_mass, rigid_body};
 
 /// The README and the site's guide pages, run as doctests so their examples
 /// stay correct. `tests/guides.rs` fails if a page with runnable Rust is

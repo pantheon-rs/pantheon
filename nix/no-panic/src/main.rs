@@ -26,8 +26,8 @@ use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::mass::MassProperties;
 use vulcan::{
-    air_data, angle, earth, frame_kinematics, gravity, local_frames, mass, rigid_body, units,
-    vehicle_frames,
+    air_data, angle, earth, frame_kinematics, gravity, guided, local_frames, mass, point_mass,
+    rigid_body, units, vehicle_frames,
 };
 
 unsafe extern "C" {
@@ -383,6 +383,32 @@ fn vulcan_rigid_body() {
     ));
 }
 
+fn vulcan_point_mass() {
+    let r = Vector3::new(opaque(6.7e6), 1.0e5, -2.0e5);
+    let v = Vector3::new(opaque(120.0), 2.0, -3.0);
+    let s = point_mass::PointMassState { r_m: r, v_mps: v };
+    let s = point_mass::PointMassState::from_vector(&opaque(s.to_vector()));
+    keep(point_mass::derivative(&s, &v, opaque(50.0)));
+    keep(point_mass::load_factor(&v));
+    keep(point_mass::velocity_ned_mps(opaque(100.0), 0.1, 0.2));
+    keep(point_mass::specific_energy_jpkg(&r, &v, 3.986e14));
+    keep(point_mass::specific_energy_flat_jpkg(
+        opaque(1_000.0),
+        100.0,
+    ));
+    let (a, b, c) = (opaque(0.1), opaque(0.2), opaque(0.3));
+    keep(guided::second_order_response(a, b, c, 4.0, 0.7));
+    keep(guided::axis_direction_ned(a, b));
+    keep(guided::lift_direction_btt_ned(a, b, c));
+    keep(guided::normal_direction_stt_ned(a, b));
+    keep(guided::side_direction_stt_ned(a));
+    keep(guided::velocity_rate_btt_mps2(c, a, b, 10.0, 9.8, a, b, c));
+    keep(guided::velocity_rate_stt_mps2(c, a, b, c, 10.0, 9.8, a, b));
+    keep(guided::turn_rates_btt_radps(c, a, b, c, 9.8));
+    keep(guided::load_factor_from_lift(a, b));
+    keep(guided::bank_for_turn_rad(a, b, 9.8));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -407,5 +433,6 @@ extern "C" fn _start() -> ! {
     vulcan_gravity();
     vulcan_mass();
     vulcan_rigid_body();
+    vulcan_point_mass();
     loop {}
 }
