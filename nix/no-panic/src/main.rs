@@ -16,6 +16,7 @@ use atlas::rotation::{
 };
 use atlas::{logic, spacing};
 use core::hint::black_box;
+use vulcan::{angle, earth, units};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -102,6 +103,58 @@ fn sampling_and_logic() {
     keep(logic::sigmoid_blend(x, 0.0, 1.0, 2.0, 10.0));
 }
 
+/// Vulcan's base: the Earth model, units and angles.
+fn vulcan_base() {
+    let x = opaque(0.5_f64);
+    keep(earth::EarthModel::new(opaque(6_378_137.0), 0.003, 7e-5, 4e14).mean_radius_m());
+    keep(units::ft_to_m(x));
+    keep(units::m_to_ft(x));
+    keep(units::in_to_m(x));
+    keep(units::m_to_in(x));
+    keep(units::nmi_to_m(x));
+    keep(units::m_to_nmi(x));
+    keep(units::km_to_m(x));
+    keep(units::m_to_km(x));
+    keep(units::kt_to_mps(x));
+    keep(units::mps_to_kt(x));
+    keep(units::fps_to_mps(x));
+    keep(units::mps_to_fps(x));
+    keep(units::lbm_to_kg(x));
+    keep(units::kg_to_lbm(x));
+    keep(units::slug_to_kg(x));
+    keep(units::kg_to_slug(x));
+    keep(units::slug_to_lbm(x));
+    keep(units::lbm_to_slug(x));
+    keep(units::lbf_to_n(x));
+    keep(units::n_to_lbf(x));
+    keep(units::slugft2_to_kgm2(x));
+    keep(units::kgm2_to_slugft2(x));
+    keep(units::lbmft2_to_kgm2(x));
+    keep(units::kgm2_to_lbmft2(x));
+    keep(units::slugin2_to_kgm2(x));
+    keep(units::kgm2_to_slugin2(x));
+    keep(units::lbmin2_to_kgm2(x));
+    keep(units::kgm2_to_lbmin2(x));
+    keep(units::psi_to_pa(x));
+    keep(units::pa_to_psi(x));
+    keep(units::atm_to_pa(x));
+    keep(units::pa_to_atm(x));
+    keep(units::celsius_to_kelvin(x));
+    keep(units::kelvin_to_celsius(x));
+    keep(units::rankine_to_kelvin(x));
+    keep(units::kelvin_to_rankine(x));
+    keep(units::fahrenheit_to_kelvin(x));
+    keep(units::kelvin_to_fahrenheit(x));
+    keep(angle::deg_to_rad(x));
+    keep(angle::rad_to_deg(x));
+    keep(angle::arcsec_to_rad(x));
+    keep(angle::rad_to_arcsec(x));
+    keep(angle::wrap_to_2pi(x));
+    keep(angle::wrap_to_pi(x));
+    keep(angle::wrap_to_360(x));
+    keep(angle::wrap_to_180(x));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -119,5 +172,6 @@ extern "C" fn _start() -> ! {
     rectangular::<6, 3>();
     attitude();
     sampling_and_logic();
+    vulcan_base();
     loop {}
 }

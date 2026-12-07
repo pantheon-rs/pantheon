@@ -21,7 +21,8 @@ Commands need [Nix](https://nixos.org) and [just](https://just.systems);
 
 Documentation: <https://pantheon-rs.github.io/pantheon/>, with a guide and
 API reference per crate ([Atlas](https://pantheon-rs.github.io/pantheon/atlas/),
-[Mercury](https://pantheon-rs.github.io/pantheon/mercury/)).
+[Mercury](https://pantheon-rs.github.io/pantheon/mercury/),
+[Vulcan](https://pantheon-rs.github.io/pantheon/vulcan/)).
 Build it locally with `just site`.
 
 Agents and contributors start at [AGENTS.md](AGENTS.md). Plans and open work

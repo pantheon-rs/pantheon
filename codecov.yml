@@ -21,6 +21,8 @@ flag_management:
       paths: [crates/atlas/]
     - name: mercury
       paths: [crates/mercury/]
+    - name: vulcan
+      paths: [crates/vulcan/]
 component_management:
   individual_components:
     - component_id: atlas
@@ -29,6 +31,9 @@ component_management:
     - component_id: mercury
       name: mercury
       paths: [crates/mercury/**]
+    - component_id: vulcan
+      name: vulcan
+      paths: [crates/vulcan/**]
 comment:
   layout: "header, diff, flags, components, files"
 # Examples run under coverage to exercise src/; their own lines are not

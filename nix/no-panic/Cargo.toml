@@ -9,3 +9,4 @@ publish = false
 
 [dependencies]
 atlas = { path = "../atlas" }
+vulcan = { path = "../vulcan" }

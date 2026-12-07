@@ -1,0 +1,25 @@
+[package]
+name = "vulcan"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Flight-safe physics models for pantheon-rs, written once over atlas::Float: Earth model, constants and units, and the models built on them."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["no-std", "aerospace", "physics", "embedded", "autodiff"]
+categories = ["mathematics", "no-std", "embedded", "science", "simulation"]
+publish = false
+
+[dependencies]
+# `Float`, branch-free logic, linear algebra and rotations.
+atlas = { version = "0.1", path = "../atlas" }
+
+[dev-dependencies]
+# Native-against-traced and derivative checks of every model. A
+# dev-dependency only: flight builds compile normal dependencies, so CasADi
+# never reaches them (crate-layers, `testsWith`).
+mercury = { path = "../mercury", features = ["testing"] }
+
+[lints]
+workspace = true

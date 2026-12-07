@@ -1,0 +1,61 @@
+# Vulcan
+
+[![CI](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml)
+[![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg?flag=vulcan)](https://app.codecov.io/gh/pantheon-rs/pantheon?flags%5B0%5D=vulcan)
+[![API](https://img.shields.io/badge/api-rustdoc-blue)](../api/vulcan/index.html)
+
+The physics models of pantheon-rs. Each is written once over
+[Atlas](../atlas/index.md)'s `Float`: it runs as `f64` on the host and on
+the flight target with the same bits, and [Mercury](../mercury/index.md)
+traces the same source for derivatives, trim and optimization. Vulcan is
+`no_std`, never allocates and never links CasADi.
+
+```rust
+use atlas::Float;
+use vulcan::angle::{rad_to_deg, wrap_to_180};
+use vulcan::units::{ft_to_m, kt_to_mps};
+
+/// Climb angle in degrees, in [-180, 180), from a vertical speed in ft/min
+/// and a ground speed in knots.
+fn climb_angle_deg<T: Float>(vs_fpm: T, gs_kt: T) -> T {
+    let vs_mps = ft_to_m(vs_fpm) / 60.0;
+    wrap_to_180(rad_to_deg(vs_mps.atan2(kt_to_mps(gs_kt))))
+}
+
+// 1,000 ft/min at 120 kt: about 4.7 degrees.
+let gamma = climb_angle_deg(1_000.0, 120.0);
+assert!((gamma - 4.70).abs() < 0.01);
+```
+
+## What is in it
+
+| Area | Highlights |
+| --- | --- |
+| Constants | EGM2008 zonal harmonics, Sun and Moon, CODATA 2018, the 1976 standard atmosphere, time epochs; each with its source |
+| Earth model | `WGS84`, `GRS80` and `SPHERICAL` ellipsoids, derived `b`, `e²`, `e'²` and mean radius at compile time |
+| Units | Length, speed, mass, force, inertia, pressure and temperature conversions with exact factors |
+| Angles | Degrees, radians and arcseconds; branch-free wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)`, `[0, 360)` |
+
+The [architecture](architecture.md) states the rules every model follows
+and how models are tested.
+
+## Using Vulcan
+
+Inside the workspace, depend on it by path:
+
+```toml
+[dependencies]
+vulcan = { version = "0.1", path = "../vulcan" }
+```
+
+Vulcan builds anywhere Rust's `core` does, bare-metal targets included,
+and needs neither CasADi nor the Nix shell's native libraries.
+
+## Reference
+
+- [API reference (rustdoc)](../api/vulcan/index.html): every public item,
+  with tested examples.
+- [Source](https://github.com/pantheon-rs/pantheon/tree/main/crates/vulcan)
+  and the [parity plan with the C++ Vulcan](https://github.com/pantheon-rs/pantheon/issues/111).
+
+Vulcan is MIT licensed.

@@ -3,11 +3,16 @@
 # and host code. Evaluated from the Cargo.toml files and Cargo.lock, so it
 # runs on every system without building anything.
 #
-# - A crate may depend only on the crates it builds on in `crates` below,
-#   directly or through them, or on itself (a dev-dependency that turns on
-#   its own test features).
+# - A crate's normal and build dependencies may name only the crates it
+#   builds on in `crates` below, directly or through them. Its
+#   dev-dependencies may also name itself (to turn on its own test
+#   features) and the crates in its `testsWith`.
 # - A flight crate builds only on flight crates, and no package named in
-#   `hostOnly` (CasADi) may appear anywhere in its dependency tree.
+#   `hostOnly` (CasADi) may appear in the tree of its normal and build
+#   dependencies. Dev-dependencies are left out: the flight checks run
+#   `cargo build -p` for the target, which never builds them (asserted in
+#   nix/flight-toolchain.nix), so a flight crate may trace its own models
+#   in its tests with mercury.
 # - Every directory under crates/ is listed here, and the graph has no cycle.
 #
 # `check` is a pure function of the graph, manifests and lockfile, so the
@@ -18,8 +23,10 @@ let
   inherit (pkgs) lib;
 
   # The target graph. `buildsOn` lists the direct edges of the issue's
-  # diagram; a crate may also use whatever those build on. Crates that do
-  # not exist yet are listed so the first one to land is already checked.
+  # diagram; a crate may also use whatever those build on. `testsWith`
+  # lists the extra crates its dev-dependencies may name, host crates
+  # included. Crates that do not exist yet are listed so the first one to
+  # land is already checked.
   crates = {
     atlas = {
       world = "flight";
@@ -32,6 +39,8 @@ let
     vulcan = {
       world = "flight";
       buildsOn = [ "atlas" ];
+      # Traces its own models native against symbolic in its tests.
+      testsWith = [ "mercury" ];
     };
     hermes = {
       world = "flight";
@@ -104,18 +113,23 @@ let
           }
         );
 
-      dependencySections =
+      # The dependency tables of a manifest that reach a build of the crate
+      # (normal and build dependencies, plain and per target), and those
+      # that only reach its tests, examples and benches.
+      runtimeSections =
         m:
         [
           (m.dependencies or { })
-          (m.dev-dependencies or { })
           (m.build-dependencies or { })
         ]
         ++ lib.concatMap (target: [
           (target.dependencies or { })
-          (target.dev-dependencies or { })
           (target.build-dependencies or { })
         ]) (builtins.attrValues (m.target or { }));
+      devSections =
+        m:
+        [ (m.dev-dependencies or { }) ]
+        ++ map (target: target.dev-dependencies or { }) (builtins.attrValues (m.target or { }));
       # The package a dependency entry names: its key, unless it renames
       # one with `package`, there or in the workspace entry it inherits.
       packageOf =
@@ -126,12 +140,14 @@ let
           workspaceDeps.${key}.package or key
         else
           key;
+      packagesIn =
+        sections: lib.unique (lib.concatMap (section: lib.mapAttrsToList packageOf section) sections);
+      # The workspace crates that `name`'s normal and build dependencies,
+      # or its dev-dependencies, name; itself left out.
       workspaceDependencies =
-        name:
+        sections: name:
         builtins.filter (dep: dep != name && builtins.elem dep present) (
-          lib.unique (
-            lib.concatMap (section: lib.mapAttrsToList packageOf section) (dependencySections manifests.${name})
-          )
+          packagesIn (sections manifests.${name})
         );
 
       # The packages a Cargo.lock dependency entry, "name", "name version"
@@ -155,8 +171,26 @@ let
           && (source == null || (package.source or null) == source)
         ) lock;
       identity = package: "${package.name} ${package.version} ${package.source or ""}";
-      # The names of every package reachable from workspace crate `name`.
-      lockClosure =
+      isMember = package: !(package ? source) && builtins.elem package.name present;
+      # The lock packages a package depends on in a build. Cargo.lock does
+      # not record dependency kinds, so a workspace member's entries are
+      # narrowed to the packages its manifest names as normal or build
+      # dependencies. A registry package's entries are already only those:
+      # Cargo never resolves the dev-dependencies of a registry package.
+      buildEdges =
+        package:
+        let
+          entries = package.dependencies or [ ];
+          wanted = packagesIn (runtimeSections manifests.${package.name});
+          kept =
+            if isMember package then
+              builtins.filter (entry: builtins.elem (builtins.head (lib.splitString " " entry)) wanted) entries
+            else
+              entries;
+        in
+        lib.concatMap resolve kept;
+      # The names of every package a build of workspace crate `name` reaches.
+      buildClosure =
         name:
         map (item: item.package.name) (
           builtins.genericClosure {
@@ -169,7 +203,7 @@ let
               map (package: {
                 key = identity package;
                 inherit package;
-              }) (lib.concatMap resolve (item.package.dependencies or [ ]));
+              }) (buildEdges item.package);
           }
         );
 
@@ -180,6 +214,9 @@ let
         in
         map (dep: "nix/crate-layers.nix: ${name} builds on ${dep}, which is not listed") (
           builtins.filter (dep: !(crates ? ${dep})) buildsOn
+        )
+        ++ map (dep: "nix/crate-layers.nix: ${name} tests with ${dep}, which is not listed") (
+          builtins.filter (dep: !(crates ? ${dep})) (crates.${name}.testsWith or [ ])
         )
         ++ lib.optional (builtins.elem name (ancestors name)) (
           "nix/crate-layers.nix: ${name} builds on itself through a cycle"
@@ -195,14 +232,32 @@ let
           [ "crates/${name} is not listed in `crates` in nix/crate-layers.nix" ]
         else
           map (dep: "crates/${name} depends on ${dep}, which it does not build on in nix/crate-layers.nix") (
-            builtins.filter (dep: !(builtins.elem dep (ancestors name))) (workspaceDependencies name)
-          )
-          ++ lib.optionals (crates.${name}.world == "flight") (
-            map (pkg: "crates/${name} is a flight crate, but ${pkg} is in its dependency tree (Cargo.lock)") (
-              lib.unique (
-                builtins.filter (pkg: builtins.any (prefix: lib.hasPrefix prefix pkg) hostOnly) (lockClosure name)
-              )
+            builtins.filter (dep: !(builtins.elem dep (ancestors name))) (
+              workspaceDependencies runtimeSections name
             )
+          )
+          ++
+            map
+              (
+                dep:
+                "crates/${name} dev-depends on ${dep}, which it neither builds on nor tests with in nix/crate-layers.nix"
+              )
+              (
+                builtins.filter (dep: !(builtins.elem dep (ancestors name ++ crates.${name}.testsWith or [ ]))) (
+                  workspaceDependencies devSections name
+                )
+              )
+          ++ lib.optionals (crates.${name}.world == "flight") (
+            map
+              (
+                pkg:
+                "crates/${name} is a flight crate, but ${pkg} is in the tree of its normal and build dependencies (Cargo.lock)"
+              )
+              (
+                lib.unique (
+                  builtins.filter (pkg: builtins.any (prefix: lib.hasPrefix prefix pkg) hostOnly) (buildClosure name)
+                )
+              )
           )
       ) present;
     in
@@ -228,6 +283,11 @@ let
   host = buildsOn: {
     world = "host";
     inherit buildsOn;
+  };
+  # A flight crate whose tests may use `testsWith`.
+  flightTestedWith = buildsOn: testsWith: {
+    world = "flight";
+    inherit buildsOn testsWith;
   };
   # A workspace crate in Cargo.lock: path packages carry no source.
   member = name: dependencies: {
@@ -313,7 +373,9 @@ let
         a = { };
         b.target."cfg(unix)".dev-dependencies.a.path = "../a";
       };
-      expect = [ "crates/b depends on a, which it does not build on in nix/crate-layers.nix" ];
+      expect = [
+        "crates/b dev-depends on a, which it neither builds on nor tests with in nix/crate-layers.nix"
+      ];
     };
     renamed-dependency = fixture {
       crates = {
@@ -346,17 +408,19 @@ let
     };
     transitive-casadi = fixture {
       crates.a = flight [ ];
-      manifests.a = { };
+      manifests.a.dependencies.bridge = "1";
       lock = [
         (member "a" [ "bridge" ])
         (registry "bridge" "1.0.0" [ "casadi-sys" ])
         (registry "casadi-sys" "0.1.0" [ ])
       ];
-      expect = [ "crates/a is a flight crate, but casadi-sys is in its dependency tree (Cargo.lock)" ];
+      expect = [
+        "crates/a is a flight crate, but casadi-sys is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
     };
     casadi-in-another-version = fixture {
       crates.a = flight [ ];
-      manifests.a = { };
+      manifests.a.dependencies.bridge = "1";
       lock = [
         (member "a" [ "bridge 1.0.0" ])
         (registry "bridge" "1.0.0" [ ])
@@ -367,14 +431,16 @@ let
     };
     casadi-in-the-selected-version = fixture {
       crates.a = flight [ ];
-      manifests.a = { };
+      manifests.a.dependencies.bridge = "1";
       lock = [
         (member "a" [ "bridge 2.0.0 (registry+https://github.com/rust-lang/crates.io-index)" ])
         (registry "bridge" "1.0.0" [ ])
         (registry "bridge" "2.0.0" [ "casadi" ])
         (registry "casadi" "0.1.0" [ ])
       ];
-      expect = [ "crates/a is a flight crate, but casadi is in its dependency tree (Cargo.lock)" ];
+      expect = [
+        "crates/a is a flight crate, but casadi is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
     };
     casadi-in-a-host-crate = fixture {
       crates.h = host [ ];
@@ -384,6 +450,144 @@ let
         (registry "casadi" "0.1.0" [ ])
       ];
       expect = [ ];
+    };
+    # vulcan's own case: mercury, and CasADi through it, in the tests only.
+    host-crate-as-a-listed-dev-dependency = fixture {
+      crates = {
+        a = flight [ ];
+        m = host [ "a" ];
+        v = flightTestedWith [ "a" ] [ "m" ];
+      };
+      manifests = {
+        a = { };
+        m.dependencies = {
+          a.path = "../a";
+          casadi.git = "https://github.com/casadi/casadi";
+        };
+        v = {
+          dependencies.a.path = "../a";
+          dev-dependencies.m.path = "../m";
+        };
+      };
+      lock = [
+        (member "a" [ ])
+        (member "m" [
+          "a"
+          "casadi"
+        ])
+        (member "v" [
+          "a"
+          "m"
+        ])
+        (registry "casadi" "0.1.0" [ ])
+      ];
+      expect = [ ];
+    };
+    host-crate-as-a-normal-dependency = fixture {
+      crates = {
+        m = host [ ];
+        v = flightTestedWith [ ] [ "m" ];
+      };
+      manifests = {
+        m.dependencies.casadi = "0.1";
+        v.dependencies.m.path = "../m";
+      };
+      lock = [
+        (member "m" [ "casadi" ])
+        (member "v" [ "m" ])
+        (registry "casadi" "0.1.0" [ ])
+      ];
+      expect = [
+        "crates/v depends on m, which it does not build on in nix/crate-layers.nix"
+        "crates/v is a flight crate, but casadi is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
+    };
+    host-crate-as-a-build-dependency = fixture {
+      crates = {
+        m = host [ ];
+        v = flightTestedWith [ ] [ "m" ];
+      };
+      manifests = {
+        m.dependencies.casadi = "0.1";
+        v.target."cfg(unix)".build-dependencies.m.path = "../m";
+      };
+      lock = [
+        (member "m" [ "casadi" ])
+        (member "v" [ "m" ])
+        (registry "casadi" "0.1.0" [ ])
+      ];
+      expect = [
+        "crates/v depends on m, which it does not build on in nix/crate-layers.nix"
+        "crates/v is a flight crate, but casadi is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
+    };
+    casadi-as-a-build-dependency = fixture {
+      crates.a = flight [ ];
+      manifests.a.build-dependencies.casadi = "0.1";
+      lock = [
+        (member "a" [ "casadi" ])
+        (registry "casadi" "0.1.0" [ ])
+      ];
+      expect = [
+        "crates/a is a flight crate, but casadi is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
+    };
+    casadi-as-a-dev-dependency = fixture {
+      crates.a = flight [ ];
+      manifests.a.dev-dependencies.casadi = "0.1";
+      lock = [
+        (member "a" [ "casadi" ])
+        (registry "casadi" "0.1.0" [ ])
+      ];
+      expect = [ ];
+    };
+    # A flight crate built on another reaches that one's normal
+    # dependencies, never its dev-dependencies.
+    casadi-through-a-member = fixture {
+      crates = {
+        a = flight [ ];
+        b = flight [ "a" ];
+      };
+      manifests = {
+        a = {
+          dependencies.bridge = "1";
+          dev-dependencies.casadi = "0.1";
+        };
+        b.dependencies.a.path = "../a";
+      };
+      lock = [
+        (member "a" [
+          "bridge"
+          "casadi"
+        ])
+        (member "b" [ "a" ])
+        (registry "bridge" "1.0.0" [ "casadi-sys" ])
+        (registry "casadi" "0.1.0" [ ])
+        (registry "casadi-sys" "0.1.0" [ ])
+      ];
+      expect = [
+        "crates/a is a flight crate, but casadi-sys is in the tree of its normal and build dependencies (Cargo.lock)"
+        "crates/b is a flight crate, but casadi-sys is in the tree of its normal and build dependencies (Cargo.lock)"
+      ];
+    };
+    unlisted-host-dev-dependency = fixture {
+      crates = {
+        h = host [ ];
+        m = host [ ];
+        v = flightTestedWith [ ] [ "m" ];
+      };
+      manifests = {
+        h = { };
+        m = { };
+        v.dev-dependencies.h.path = "../h";
+      };
+      expect = [
+        "crates/v dev-depends on h, which it neither builds on nor tests with in nix/crate-layers.nix"
+      ];
+    };
+    unknown-tests-with = fixture {
+      crates.v = flightTestedWith [ ] [ "z" ];
+      expect = [ "nix/crate-layers.nix: v tests with z, which is not listed" ];
     };
   };
   fixtureProblems = lib.concatLists (

@@ -3,6 +3,7 @@
 [![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
 [![atlas](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
 [![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
+[![vulcan](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
 
@@ -58,7 +59,7 @@ An arrow points from a crate to a crate it builds on.
 | --- | --- | --- | --- | --- |
 | **[Atlas](atlas/index.md)** | flight | Plain `f64` math (through libm) generic over one `Float` trait, branch-free logic, fixed-size linear algebra, quaternions, rotations and spacing. | [Guide](atlas/index.md) | [`atlas`](api/atlas/index.html) |
 | **[Mercury](mercury/index.md)** | host | The symbolic layer: its `Sym` implements Atlas's `Float`, so the same model code traces on CasADi for exact derivatives, generated C, ODEs, optimization and optimal control. Counterpart of Metis. | [Guide](mercury/index.md) | [`mercury`](api/mercury/index.html) |
-| **Vulcan** | flight | Physics generic over Atlas's `Float`: gravity, magnetic field, ephemeris, atmosphere, equations of motion, frames. Port of the C++ Vulcan. | Not yet started | |
+| **[Vulcan](vulcan/index.md)** | flight | Physics generic over Atlas's `Float`: gravity, magnetic field, ephemeris, atmosphere, equations of motion, frames. Port of the C++ Vulcan. | [Guide](vulcan/index.md) | [`vulcan`](api/vulcan/index.html) |
 | **Icarus** | host | Plant components, rates and dispersions; standalone runs. Port of the C++ Icarus. | Not yet started | |
 
 The other crates of the graph (hermes, argus, athena, talos, helios,

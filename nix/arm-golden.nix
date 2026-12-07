@@ -13,7 +13,7 @@
 }:
 
 let
-  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib;
+  inherit (import ./flight-toolchain.nix { inherit pkgs crane src; }) target craneLib cargoBuild;
   binary = "crates/arm-golden";
   cleanSrc = craneLib.cleanCargoSource src;
 in
@@ -41,7 +41,7 @@ craneLib.mkCargoDerivation {
     export CARGO_TARGET_${
       pkgs.lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] target)
     }_RUSTFLAGS="-C link-arg=-T$PWD/${binary}/memory.x"
-    cargo build --offline --release --target ${target} -p arm-golden
+    ${cargoBuild "--offline --release --target ${target} -p arm-golden"}
     timeout 300 qemu-system-arm -M mps2-an386 -nographic \
       -semihosting-config enable=on,target=native \
       -kernel target/${target}/release/arm-golden
