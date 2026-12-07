@@ -5,9 +5,9 @@
 use std::f64::consts::FRAC_PI_4;
 
 use mercury::opti::{Constraint, Opti, SolveOptions, Var};
-use mercury::{Error, Function, Real, Sym};
+use mercury::{Error, Float, Function, Sym};
 
-fn rosenbrock<T: Real>(x: T, y: T) -> T {
+fn rosenbrock<T: Float>(x: T, y: T) -> T {
     let a = T::from(1.0) - x;
     let b = y - x * x;
     a * a + b * b * 100.0
@@ -450,7 +450,7 @@ fn traced_function_as_constraint() {
 fn objective_at_solution_matches_native_evaluation() {
     // The same generic code, evaluated natively at the solved point, gives
     // the value IPOPT reports.
-    fn objective<T: Real>(x: T, y: T) -> T {
+    fn objective<T: Float>(x: T, y: T) -> T {
         (x * x + y * y) + (x - y).sin()
     }
     let mut opti = Opti::new();

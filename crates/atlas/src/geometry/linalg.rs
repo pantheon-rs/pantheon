@@ -1,7 +1,7 @@
-//! Small fixed-size vectors and matrices, written once over [`Real`].
+//! Small fixed-size vectors and matrices, written once over [`Float`].
 //!
 //! Atlas uses nalgebra's statically sized types ([`SMatrix`], [`Vector3`],
-//! [`Matrix3`], ...) with `T: Real`. They live on the stack, so nothing here
+//! [`Matrix3`], ...) with `T: Float`. They live on the stack, so nothing here
 //! allocates, and every operation nalgebra builds from arithmetic works on
 //! every lane: `+`, `-`, scalar and matrix `*`,
 //! [`transpose`](SMatrix::transpose), [`dot`](SMatrix::dot),
@@ -12,17 +12,17 @@
 //! `RealField`, which needs value comparisons to pivot or branch. A symbolic
 //! scalar cannot implement that, because a pivot chosen while tracing would
 //! be baked into the graph and be silently wrong at other inputs. So for
-//! `T: Real` use the functions here instead: [`inner`], [`norm`] and
-//! [`normalize`], written once over `Real`, and [`solve`], [`inv`], [`det`],
+//! `T: Float` use the functions here instead: [`inner`], [`norm`] and
+//! [`normalize`], written once over `Float`, and [`solve`], [`inv`], [`det`],
 //! [`pinv`] and [`eig_symmetric`], which each lane implements its own way
-//! (see [`Real`'s linear algebra](Real#linear-algebra)):
+//! (see [`Float`'s linear algebra](Float#linear-algebra)):
 //!
 //! ```
-//! use atlas::Real;
+//! use atlas::Float;
 //! use atlas::linalg::{Vector3, normalize};
 //!
 //! /// Unit vector from `a` towards `b`.
-//! fn direction<T: Real>(a: &Vector3<T>, b: &Vector3<T>) -> Vector3<T> {
+//! fn direction<T: Float>(a: &Vector3<T>, b: &Vector3<T>) -> Vector3<T> {
 //!     normalize(&(b - a))
 //! }
 //!
@@ -36,7 +36,7 @@ use core::fmt;
 
 pub use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, SVector, Vector2, Vector3, Vector4};
 
-use crate::Real;
+use crate::Float;
 
 /// Why [`solve`], [`inv`], [`pinv`] or [`eig_symmetric`] failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +83,7 @@ impl core::error::Error for LinalgError {}
 
 /// Sum of the element-wise products, `Σ a_ij b_ij`: the dot product for
 /// vectors, the Frobenius inner product for matrices.
-pub fn inner<T: Real, const R: usize, const C: usize>(
+pub fn inner<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
     b: &SMatrix<T, R, C>,
 ) -> T {
@@ -101,7 +101,7 @@ pub fn inner<T: Real, const R: usize, const C: usize>(
 /// representable, and nonzero for a nonzero input. The scale cancels
 /// exactly, from derivatives too. The derivative at the zero vector is NaN,
 /// as for `sqrt` at zero.
-pub fn norm<T: Real, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T {
+pub fn norm<T: Float, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T {
     let (unit, m) = balanced(a);
     inner(&unit, &unit).sqrt() * m
 }
@@ -112,7 +112,7 @@ pub fn norm<T: Real, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T 
 /// finite input. The zero vector gives NaN elements: model code
 /// cannot branch on the norm, so guard the input (for example with
 /// [`if_else`](crate::if_else)) where it can vanish.
-pub fn normalize<T: Real, const R: usize, const C: usize>(
+pub fn normalize<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> SMatrix<T, R, C> {
     let (unit, _) = balanced(a);
@@ -124,7 +124,7 @@ pub fn normalize<T: Real, const R: usize, const C: usize>(
 /// are homogeneous in the elements, so `m` cancels from values and
 /// derivatives alike. `m` is floored to the smallest positive `f64`, so
 /// zero stays zero.
-fn balanced<T: Real, const R: usize, const C: usize>(
+fn balanced<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> (SMatrix<T, R, C>, T) {
     let m = a
@@ -133,8 +133,8 @@ fn balanced<T: Real, const R: usize, const C: usize>(
     (a.map(|x| x / m), m)
 }
 
-/// The value of every element, if all are known; see [`Real::constant`].
-fn known<T: Real, const R: usize, const C: usize>(
+/// The value of every element, if all are known; see [`Float::constant`].
+fn known<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> Option<SMatrix<f64, R, C>> {
     let mut out = SMatrix::<f64, R, C>::zeros();
@@ -145,7 +145,7 @@ fn known<T: Real, const R: usize, const C: usize>(
 }
 
 /// [`LinalgError::NotFinite`] if any element known now is NaN or infinite.
-fn check_finite<T: Real, const R: usize, const C: usize>(
+fn check_finite<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> Result<(), LinalgError> {
     if a.iter()
@@ -182,7 +182,7 @@ fn check_finite<T: Real, const R: usize, const C: usize>(
 /// finite. With `f64`, [`LinalgError::Singular`] if `A` is numerically
 /// singular (a pivot at most `N · ε · max|A|`), and
 /// [`LinalgError::Overflow`] if the solution is too large to represent.
-pub fn solve<T: Real, const N: usize, const M: usize>(
+pub fn solve<T: Float, const N: usize, const M: usize>(
     a: &SMatrix<T, N, N>,
     b: &SMatrix<T, N, M>,
 ) -> Result<SMatrix<T, N, M>, LinalgError> {
@@ -196,7 +196,9 @@ pub fn solve<T: Real, const N: usize, const M: usize>(
 ///
 /// # Errors
 /// As [`solve`].
-pub fn inv<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N, N>, LinalgError> {
+pub fn inv<T: Float, const N: usize>(
+    a: &SMatrix<T, N, N>,
+) -> Result<SMatrix<T, N, N>, LinalgError> {
     solve(a, &SMatrix::identity())
 }
 
@@ -207,7 +209,7 @@ pub fn inv<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> Result<SMatrix<T, N
 /// beyond the `f64` range comes out as `±inf` or `±0`, as the product of
 /// the pivots does; compare [`solve`]'s pivots, which are scaled first.
 /// Traced, it is CasADi's `det`.
-pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
+pub fn det<T: Float, const N: usize>(a: &SMatrix<T, N, N>) -> T {
     T::linalg_det(a)
 }
 
@@ -240,7 +242,7 @@ pub fn det<T: Real, const N: usize>(a: &SMatrix<T, N, N>) -> T {
 /// # Errors
 /// As [`solve`]: with `f64`, [`LinalgError::Singular`] if `A` is
 /// rank-deficient.
-pub fn pinv<T: Real, const R: usize, const C: usize>(
+pub fn pinv<T: Float, const R: usize, const C: usize>(
     a: &SMatrix<T, R, C>,
 ) -> Result<SMatrix<T, C, R>, LinalgError> {
     let (unit, m) = balanced(a);
@@ -258,7 +260,7 @@ pub fn pinv<T: Real, const R: usize, const C: usize>(
 ///
 /// An eigenvector's sign is not specified.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EigenDecomposition<T: Real, const N: usize> {
+pub struct EigenDecomposition<T: Float, const N: usize> {
     /// The eigenvalues, ascending.
     pub values: SVector<T, N>,
     /// The eigenvectors, one unit column per eigenvalue.
@@ -294,7 +296,7 @@ pub struct EigenDecomposition<T: Real, const N: usize> {
 /// element is not finite, and [`LinalgError::TooLarge`] past what the
 /// scalar type decomposes. With `f64`, [`LinalgError::Overflow`] for an
 /// eigenvalue beyond `f64::MAX`.
-pub fn eig_symmetric<T: Real, const N: usize>(
+pub fn eig_symmetric<T: Float, const N: usize>(
     a: &SMatrix<T, N, N>,
 ) -> Result<EigenDecomposition<T, N>, LinalgError> {
     check_finite(a)?;

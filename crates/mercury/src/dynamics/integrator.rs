@@ -24,7 +24,7 @@
 //! ```
 
 use crate::error::expect_len;
-use crate::{Real, Result};
+use crate::{Float, Result};
 
 /// Coordinates and velocities after a second-order step.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub struct Rk45Step<T> {
 /// differs from `x`.
 pub fn euler_step<T, F>(mut f: F, x: &[T], t: T, dt: T) -> Result<Vec<T>>
 where
-    T: Real,
+    T: Float,
     F: FnMut(T, &[T]) -> Vec<T>,
 {
     let k1 = stage(&mut f, t, x)?;
@@ -68,7 +68,7 @@ where
 /// differs from `x`.
 pub fn rk2_step<T, F>(mut f: F, x: &[T], t: T, dt: T) -> Result<Vec<T>>
 where
-    T: Real,
+    T: Float,
     F: FnMut(T, &[T]) -> Vec<T>,
 {
     let k1 = stage(&mut f, t, x)?;
@@ -83,7 +83,7 @@ where
 /// differs from `x`.
 pub fn rk4_step<T, F>(mut f: F, x: &[T], t: T, dt: T) -> Result<Vec<T>>
 where
-    T: Real,
+    T: Float,
     F: FnMut(T, &[T]) -> Vec<T>,
 {
     let t_half = t + dt * 0.5;
@@ -115,7 +115,7 @@ where
 /// differs from `x`.
 pub fn rk45_step<T, F>(mut f: F, x: &[T], t: T, dt: T) -> Result<Rk45Step<T>>
 where
-    T: Real,
+    T: Float,
     F: FnMut(T, &[T]) -> Vec<T>,
 {
     let k1 = stage(&mut f, t, x)?;
@@ -211,7 +211,7 @@ pub fn stormer_verlet_step<T, A>(
     dt: T,
 ) -> Result<SecondOrderStep<T>>
 where
-    T: Real,
+    T: Float,
     A: FnMut(T, &[T]) -> Vec<T>,
 {
     expect_len(|| "velocity v".to_owned(), q.len(), v.len())?;
@@ -244,7 +244,7 @@ where
 /// `a` returns a vector whose length differs from `q`.
 pub fn rkn4_step<T, A>(mut a: A, q: &[T], v: &[T], t: T, dt: T) -> Result<SecondOrderStep<T>>
 where
-    T: Real,
+    T: Float,
     A: FnMut(T, &[T]) -> Vec<T>,
 {
     expect_len(|| "velocity v".to_owned(), q.len(), v.len())?;
@@ -287,7 +287,7 @@ where
 /// Calls the dynamics and checks the length of what they return.
 fn stage<T, F>(f: &mut F, t: T, x: &[T]) -> Result<Vec<T>>
 where
-    T: Real,
+    T: Float,
     F: FnMut(T, &[T]) -> Vec<T>,
 {
     let k = f(t, x);
@@ -296,7 +296,7 @@ where
 }
 
 /// `x + dt * Σ c_j k_j`, element by element.
-fn combine<T: Real>(x: &[T], dt: T, terms: &[(f64, &[T])]) -> Vec<T> {
+fn combine<T: Float>(x: &[T], dt: T, terms: &[(f64, &[T])]) -> Vec<T> {
     (0..x.len())
         .map(|i| {
             let slope = terms

@@ -4,12 +4,12 @@
 #![allow(clippy::float_cmp)] // Both lanes run the same arithmetic: bit for bit.
 
 use mercury::linalg::{Matrix3, Vector3, norm};
-use mercury::{Function, Real};
+use mercury::{Float, Function};
 
 /// Rigid-body state: world position, body velocity, body-to-world rotation
 /// and body angular rate.
 #[derive(Clone, Copy)]
-struct Body<T: Real> {
+struct Body<T: Float> {
     position: Vector3<T>,
     velocity: Vector3<T>,
     rotation: Matrix3<T>,
@@ -17,14 +17,14 @@ struct Body<T: Real> {
 }
 
 /// The cross-product matrix: `skew(w) * v == w.cross(&v)`.
-fn skew<T: Real>(w: &Vector3<T>) -> Matrix3<T> {
+fn skew<T: Float>(w: &Vector3<T>) -> Matrix3<T> {
     let z = T::zero();
     Matrix3::new(z, -w.z, w.y, w.z, z, -w.x, -w.y, w.x, z)
 }
 
 /// One explicit Euler step under body-frame force and torque, with a
 /// diagonal inertia and world-frame gravity.
-fn step<T: Real>(
+fn step<T: Float>(
     b: &Body<T>,
     force: &Vector3<T>,
     torque: &Vector3<T>,
@@ -47,7 +47,7 @@ fn step<T: Real>(
 
 /// One second of flight from rest at the origin; returns the final
 /// position and rate.
-fn fly<T: Real>(thrust: T, torque_z: T, mass: T) -> [T; 6] {
+fn fly<T: Float>(thrust: T, torque_z: T, mass: T) -> [T; 6] {
     let z = T::zero();
     let mut body = Body {
         position: Vector3::zeros(),

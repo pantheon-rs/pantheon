@@ -4,14 +4,14 @@
 //! half of all runs.
 
 use mercury::testing::{Model, Options, assert_dual_mode};
-use mercury::{Function, Real, if_else, lt};
+use mercury::{Float, Function, if_else, lt};
 
 /// Many constants, comparisons and branches: each allocates sparsity
 /// patterns and touches shared SX nodes.
 struct Busy;
 
 impl Model for Busy {
-    fn eval<T: Real>(&self, x: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, x: &[T]) -> Vec<T> {
         let mut y = x[0];
         for i in 0..50 {
             y = if_else(lt(y, T::from(f64::from(i))), y * 0.5, y + 1.0);

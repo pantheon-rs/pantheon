@@ -6,9 +6,9 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use mercury::{Function, Real};
+use mercury::{Float, Function};
 
-fn flight<T: Real>(h0: T, v0: T, mass: T, thrust: T) -> [T; 2] {
+fn flight<T: Float>(h0: T, v0: T, mass: T, thrust: T) -> [T; 2] {
     let dt = 0.01;
     let (mut h, mut v) = (h0, v0);
     for _ in 0..100 {

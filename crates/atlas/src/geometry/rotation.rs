@@ -1,4 +1,4 @@
-//! Rotation matrices and Euler angles, written once over [`Real`].
+//! Rotation matrices and Euler angles, written once over [`Float`].
 //!
 //! Conventions, shared with [`Quaternion`](crate::quaternion::Quaternion):
 //! rotations are active and right-handed, so a positive angle turns a
@@ -18,7 +18,7 @@
 //! assert!((y - Vector3::y()).amax() < 1e-15);
 //! ```
 
-use crate::Real;
+use crate::Float;
 use crate::linalg::{Matrix2, Matrix3, SMatrix};
 
 /// A coordinate axis.
@@ -33,13 +33,13 @@ pub enum Axis {
 }
 
 /// The 2-D rotation by `angle`: `[[cos, -sin], [sin, cos]]`.
-pub fn rotation_matrix_2d<T: Real>(angle: T) -> Matrix2<T> {
+pub fn rotation_matrix_2d<T: Float>(angle: T) -> Matrix2<T> {
     let (s, c) = (angle.sin(), angle.cos());
     Matrix2::new(c, -s, s, c)
 }
 
 /// The 3-D rotation by `angle` about a coordinate axis.
-pub fn rotation_matrix_3d<T: Real>(axis: Axis, angle: T) -> Matrix3<T> {
+pub fn rotation_matrix_3d<T: Float>(axis: Axis, angle: T) -> Matrix3<T> {
     let (s, c) = (angle.sin(), angle.cos());
     let (o, z) = (T::one(), T::zero());
     match axis {
@@ -51,7 +51,7 @@ pub fn rotation_matrix_3d<T: Real>(axis: Axis, angle: T) -> Matrix3<T> {
 
 /// The body-to-reference rotation `Rz(yaw) Ry(pitch) Rx(roll)` for Z-Y-X
 /// Euler angles; see the [module](self) conventions.
-pub fn rotation_matrix_from_euler_angles<T: Real>(roll: T, pitch: T, yaw: T) -> Matrix3<T> {
+pub fn rotation_matrix_from_euler_angles<T: Float>(roll: T, pitch: T, yaw: T) -> Matrix3<T> {
     let (sr, cr) = (roll.sin(), roll.cos());
     let (sp, cp) = (pitch.sin(), pitch.cos());
     let (sy, cy) = (yaw.sin(), yaw.cos());

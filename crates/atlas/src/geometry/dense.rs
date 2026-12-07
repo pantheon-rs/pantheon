@@ -4,7 +4,7 @@
 //!
 //! These choose pivots and rotations by comparing values, which only a
 //! numeric scalar can do. A symbolic scalar supplies its own branch-free
-//! versions through the same [`Real`](crate::Real) hooks.
+//! versions through the same [`Float`](crate::Float) hooks.
 
 // A, B, X, U, S and the rotation's p, q, c, s are the textbook names.
 #![allow(clippy::many_single_char_names)]

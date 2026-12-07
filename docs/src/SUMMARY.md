@@ -7,7 +7,7 @@
 
 - [Atlas](atlas/index.md)
     - [Architecture](atlas/architecture.md)
-    - [The `Real` contract and branching](atlas/guide/scalar.md)
+    - [The `Float` trait and branching](atlas/guide/scalar.md)
     - [Vectors, rotations and quaternions](atlas/guide/rotations.md)
     - [Point spacing](atlas/guide/spacing.md)
     - [Examples](atlas/examples.md)

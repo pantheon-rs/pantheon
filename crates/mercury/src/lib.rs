@@ -3,14 +3,14 @@
 //! generation and optimization.
 //!
 //! This is the Rust counterpart of Metis. Model code is generic over
-//! [`Real`]; `f64` never touches CasADi, while [`Sym`] records CasADi SX
+//! [`Float`]; `f64` never touches CasADi, while [`Sym`] records CasADi SX
 //! nodes inside [`Function::trace`]. A [`Function`] evaluates through
 //! CasADi's virtual machine or, after [`Function::compile`], as native code.
 //!
 //! ```
-//! use mercury::{Function, Real};
+//! use mercury::{Float, Function};
 //!
-//! fn drop_height<T: Real>(h0: T, t: T) -> T {
+//! fn drop_height<T: Float>(h0: T, t: T) -> T {
 //!     h0 - t * t * (9.806_65 / 2.0)
 //! }
 //!
@@ -46,7 +46,7 @@ pub use solvers::{linalg, linsolve, root};
 use symbolic::{compiled, diagnostics, function, lock, matrix, scalar, sparsity, sym, transforms};
 
 /// The arithmetic half of the write-once contract, from [`atlas`].
-pub use atlas::Real;
+pub use atlas::Float;
 /// Quaternions for attitude, from [`atlas`].
 pub use atlas::quaternion;
 /// Rotation matrices and Euler angles, from [`atlas`].
@@ -81,7 +81,7 @@ pub use sparsity::{Coloring, SparseHessian, SparseJacobian, Sparsity, nan_sparsi
 pub use sym::Sym;
 pub use transforms::{Alias, AliasElimination, Block, Blt, StructuralAnalysis};
 
-/// Atlas, the flight-safe crate that [`Real`], [`quaternion`] and
+/// Atlas, the flight-safe crate that [`Float`], [`quaternion`] and
 /// [`rotation`] come from.
 pub use atlas;
 

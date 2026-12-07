@@ -3,23 +3,23 @@
 ## Fixed-size vectors and matrices
 
 [`linalg`](../../api/atlas/linalg/index.html) re-exports nalgebra's
-statically sized types. With `T: Real` everything nalgebra builds from
+statically sized types. With `T: Float` everything nalgebra builds from
 arithmetic works: `+`, `-`, scalar and matrix `*`, `transpose`, `dot`,
 `cross`, `component_mul`, `map` and outer products. They live on the
 stack, so nothing allocates.
 
 nalgebra's own `norm`, `normalize` and decompositions need comparisons to
 pivot or branch, which a traced scalar cannot do, so they do not compile
-for `T: Real`. Use Atlas's [`inner`](../../api/atlas/linalg/fn.inner.html),
+for `T: Float`. Use Atlas's [`inner`](../../api/atlas/linalg/fn.inner.html),
 [`norm`](../../api/atlas/linalg/fn.norm.html) and
 [`normalize`](../../api/atlas/linalg/fn.normalize.html):
 
 ```rust
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::{Vector3, norm, normalize};
 
 /// Unit line-of-sight vector and range from `a` to `b`.
-fn line_of_sight<T: Real>(a: &Vector3<T>, b: &Vector3<T>) -> (Vector3<T>, T) {
+fn line_of_sight<T: Float>(a: &Vector3<T>, b: &Vector3<T>) -> (Vector3<T>, T) {
     let d = b - a;
     (normalize(&d), norm(&d))
 }
@@ -36,7 +36,7 @@ assert_eq!(u, Vector3::new(0.0, 0.6, 0.8));
 [`det`](../../api/atlas/linalg/fn.det.html),
 [`pinv`](../../api/atlas/linalg/fn.pinv.html) and
 [`eig_symmetric`](../../api/atlas/linalg/fn.eig_symmetric.html) are written
-against `T: Real` too, but each lane implements them its own way, because
+against `T: Float` too, but each lane implements them its own way, because
 pivoting compares values. With `f64` they pivot or rotate natively on stack
 copies, allocation-free: Gaussian elimination with partial pivoting, and
 cyclic Jacobi rotations for symmetric eigenvalues. Traced through Mercury,
@@ -44,11 +44,11 @@ cyclic Jacobi rotations for symmetric eigenvalues. Traced through Mercury,
 branch-free closed form up to 3×3, so no pivot is baked into the graph.
 
 ```rust
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::{LinalgError, Matrix3, Vector3, eig_symmetric, solve};
 
 /// Angular acceleration `I⁻¹ τ` and the principal moments of inertia.
-fn rigid_body<T: Real>(
+fn rigid_body<T: Float>(
     inertia: &Matrix3<T>,
     torque: &Vector3<T>,
 ) -> Result<(Vector3<T>, Vector3<T>), LinalgError> {

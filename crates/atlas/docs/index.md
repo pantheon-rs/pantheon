@@ -5,7 +5,7 @@
 [![API](https://img.shields.io/badge/api-rustdoc-blue)](../api/atlas/index.html)
 
 The flight-safe math foundation of pantheon-rs. Physics, navigation and
-guidance code is written once against `Real`: it runs as `f64` on the host
+guidance code is written once against `Float`: it runs as `f64` on the host
 and on the flight target with the same bits, and
 [Mercury](../mercury/index.md) traces the same source into CasADi for
 derivatives, optimization and generated C. Atlas is `no_std`, never
@@ -14,10 +14,10 @@ allocates and never links CasADi.
 ```rust
 use atlas::linalg::Vector3;
 use atlas::quaternion::Quaternion;
-use atlas::{Real, if_else, lt};
+use atlas::{Float, if_else, lt};
 
 /// Thrust in the reference frame, cut below a minimum throttle.
-fn thrust<T: Real>(attitude: &Quaternion<T>, throttle: T) -> Vector3<T> {
+fn thrust<T: Float>(attitude: &Quaternion<T>, throttle: T) -> Vector3<T> {
     let force = if_else(lt(throttle, T::from(0.05)), T::zero(), throttle * 400.0);
     attitude.rotate(&Vector3::new(force, T::zero(), T::zero()))
 }
@@ -34,12 +34,12 @@ assert_eq!(thrust(&yawed, 0.01), Vector3::zeros());
 
 | Area | Highlights | Guide |
 | --- | --- | --- |
-| Scalars and branching | `Real` with libm-backed `f64`; `if_else`, `select`, comparisons, `clamp`, `sigmoid_blend` | [The `Real` contract and branching](guide/scalar.md) |
-| Vectors and attitude | nalgebra fixed-size types over `Real`, norms, `solve`, `det`, `eig_symmetric`, rotation matrices, Z-Y-X Euler angles, quaternions, `slerp` | [Vectors, rotations and quaternions](guide/rotations.md) |
+| Scalars and branching | `Float` with libm-backed `f64`; `if_else`, `select`, comparisons, `clamp`, `sigmoid_blend` | [The `Float` trait and branching](guide/scalar.md) |
+| Vectors and attitude | nalgebra fixed-size types over `Float`, norms, `solve`, `det`, `eig_symmetric`, rotation matrices, Z-Y-X Euler angles, quaternions, `slerp` | [Vectors, rotations and quaternions](guide/rotations.md) |
 | Sampling | `linspace`, cosine and sine spacing, `logspace`, `geomspace` into caller-owned slices | [Point spacing](guide/spacing.md) |
 
 Start with the [architecture](architecture.md): it states the flight-safe
-rules and the `Real` contract every guide builds on. The
+rules and the `Float` trait every guide builds on. The
 [examples](examples.md) are complete programs that CI builds and runs.
 
 ## Using Atlas

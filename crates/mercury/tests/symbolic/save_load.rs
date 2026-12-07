@@ -5,9 +5,9 @@
 
 use std::path::PathBuf;
 
-use mercury::{Error, Function, Parallelization, Real};
+use mercury::{Error, Float, Function, Parallelization};
 
-fn drag<T: Real>(v: &[T], rho: T) -> Vec<T> {
+fn drag<T: Float>(v: &[T], rho: T) -> Vec<T> {
     let speed = (v[0] * v[0] + v[1] * v[1]).sqrt();
     vec![-v[0] * speed * rho, -v[1] * speed * rho]
 }

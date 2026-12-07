@@ -5,7 +5,7 @@
 use atlas::linalg::{EigenDecomposition, LinalgError};
 use nalgebra::{DMatrix, SMatrix, SVector, Vector2, Vector3};
 
-use crate::{Error, Real, Result, ge, gt, if_else};
+use crate::{Error, Float, Result, ge, gt, if_else};
 
 /// Eigen-decomposition of a general square matrix with a real spectrum,
 /// eigenvalues ascending.
@@ -113,7 +113,7 @@ fn general_native(a: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>)> {
 }
 
 /// `v / |v|`, or `fallback` where `|v|` is zero.
-fn unit_or<T: Real, const N: usize>(v: &SVector<T, N>, fallback: &SVector<T, N>) -> SVector<T, N> {
+fn unit_or<T: Float, const N: usize>(v: &SVector<T, N>, fallback: &SVector<T, N>) -> SVector<T, N> {
     let n2 = crate::linalg::inner(v, v);
     let ok = gt(n2, T::zero());
     let n = if_else(ok, n2, T::one()).sqrt();
@@ -121,7 +121,7 @@ fn unit_or<T: Real, const N: usize>(v: &SVector<T, N>, fallback: &SVector<T, N>)
 }
 
 /// `if condition { a } else { b }` element-wise.
-fn pick<T: Real, const R: usize, const C: usize>(
+fn pick<T: Float, const R: usize, const C: usize>(
     condition: T,
     a: &SMatrix<T, R, C>,
     b: &SMatrix<T, R, C>,
@@ -131,14 +131,14 @@ fn pick<T: Real, const R: usize, const C: usize>(
 
 /// The closed forms behind traced
 /// [`eig_symmetric`](crate::linalg::eig_symmetric), written once over
-/// `Real` with no branches on values, as in Metis: the trigonometric cubic
+/// `Float` with no branches on values, as in Metis: the trigonometric cubic
 /// solution for the eigenvalues, cross products of the shifted rows for the
 /// eigenvectors. Repeated eigenvalues still give an orthonormal basis
 /// (where Metis divides zero by zero). They read only the upper triangle.
 /// Near a double eigenvalue of a 3×3 matrix the cubic's `acos` is
 /// ill-conditioned, so the pair is accurate to about `sqrt(ε) · max|A|`,
 /// not `ε · max|A|`.
-pub(crate) fn symmetric_closed_form<T: Real, const N: usize>(
+pub(crate) fn symmetric_closed_form<T: Float, const N: usize>(
     a: &SMatrix<T, N, N>,
 ) -> std::result::Result<(SVector<T, N>, SMatrix<T, N, N>), LinalgError> {
     match N {
@@ -161,7 +161,7 @@ pub(crate) fn symmetric_closed_form<T: Real, const N: usize>(
     }
 }
 
-fn closed_form_2<T: Real>(a: &[T]) -> ([T; 2], [T; 4]) {
+fn closed_form_2<T: Float>(a: &[T]) -> ([T; 2], [T; 4]) {
     let (a00, a01, a11) = (a[0], a[2], a[3]);
     let half = T::from(0.5);
     let mean = (a00 + a11) * half;
@@ -186,7 +186,7 @@ fn closed_form_2<T: Real>(a: &[T]) -> ([T; 2], [T; 4]) {
 
 #[allow(clippy::many_single_char_names)] // The names of the closed form.
 #[allow(clippy::suspicious_operation_groupings)] // A cofactor expansion of B.
-fn closed_form_3<T: Real>(a: &[T]) -> ([T; 3], [T; 9]) {
+fn closed_form_3<T: Float>(a: &[T]) -> ([T; 3], [T; 9]) {
     let m = |i: usize, j: usize| a[i.min(j) + 3 * i.max(j)];
     let (zero, one) = (T::zero(), T::one());
     let three = T::from(3.0);

@@ -5,7 +5,7 @@
 
 #![allow(clippy::float_cmp)] // Bit-for-bit agreement is the property under test.
 
-use mercury::{Error, Function, Parallelization, Real as _};
+use mercury::{Error, Float as _, Function, Parallelization};
 
 const MODES: [Parallelization; 3] = [
     Parallelization::Serial,

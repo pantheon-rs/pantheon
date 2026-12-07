@@ -7,7 +7,7 @@
 
 use mercury::root::{RootOptions, RootStrategy};
 use mercury::testing::{Model, Options, assert_differentiable, assert_dual_mode};
-use mercury::{Error, Function, ImplicitOptions, Real};
+use mercury::{Error, Float, Function, ImplicitOptions};
 
 fn close(a: f64, b: f64, tol: f64) -> bool {
     (a - b).abs() <= tol * b.abs().max(1.0)
@@ -172,7 +172,7 @@ fn matrix_parameters_keep_their_shape() {
 struct Composed(Function);
 
 impl Model for Composed {
-    fn eval<T: Real>(&self, v: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, v: &[T]) -> Vec<T> {
         let p = [v[0] * v[0] + 4.0, v[1].sin() * 0.5 + 1.0];
         let x = self.0.call(&[&p]).unwrap().remove(0);
         vec![x[0] * x[1], x[0] - v[0] * x[1]]

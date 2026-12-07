@@ -11,10 +11,10 @@ optimization. Mercury is the Rust counterpart of
 bindings.
 
 ```rust
-use mercury::{Function, Real};
+use mercury::{Float, Function};
 
 /// 100 explicit steps (1 s) of vertical flight with quadratic drag.
-fn flight<T: Real>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
+fn flight<T: Float>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
     let (mut h, mut v) = (h, v);
     for _ in 0..100 {
         let a = (thrust - v * (v * v + 1e-6).sqrt() * 0.05) / mass - 9.806_65;
@@ -46,9 +46,9 @@ assert!((j[0][(0, 0)] - 1.0).abs() < 1e-12);
 
 | Area | Highlights | Guide |
 | --- | --- | --- |
-| Tracing | `Real`, `Sym`, `Function`: Jacobians, Hessians, JVP/VJP, `map`, save/load, compile to native C | [Tracing and `Function`](guide/tracing.md) |
+| Tracing | `Float`, `Sym`, `Function`: Jacobians, Hessians, JVP/VJP, `map`, save/load, compile to native C | [Tracing and `Function`](guide/tracing.md) |
 | Branching | `if_else`, `select`, comparisons, smooth max/min/abs, softplus, KS aggregation | [Branching and smooth surrogates](guide/branching.md) |
-| Linear algebra | nalgebra fixed-size types over `Real`, `solve`/`inv`/`det`, eigen, rotations, quaternions, large sparse solves on faer | [Linear algebra and rotations](guide/linear-algebra.md) |
+| Linear algebra | nalgebra fixed-size types over `Float`, `solve`/`inv`/`det`, eigen, rotations, quaternions, large sparse solves on faer | [Linear algebra and rotations](guide/linear-algebra.md) |
 | Calculus | `trapz`, gradients, finite-difference stencils, point spacings, spectral nodes and matrices, adaptive `quad` | [Calculus and sampled data](guide/calculus.md) |
 | Interpolation | N-D gridded tables (linear, Hermite, B-spline), radial basis functions, CSV tables | [Interpolation](guide/interpolation.md) |
 | ODEs | fixed-step steps for model code, adaptive `solve_ivp`, differentiable CVODES/IDAS integrators, sensitivity regimes | [ODEs and integrators](guide/odes.md) |

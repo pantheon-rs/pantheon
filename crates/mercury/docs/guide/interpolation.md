@@ -17,7 +17,7 @@ with exact derivatives inside optimization.
 takes one strictly increasing grid per dimension and the table values with
 the first dimension running fastest.
 [`eval`](../../api/mercury/interp/struct.Interpolator.html#method.eval) is
-generic over `Real`:
+generic over `Float`:
 
 - **`f64`** finds the cell (by binary search for `Linear`, `Hermite` and
   `BSpline`; `Nearest` scans the grid midpoints) and touches only the table
@@ -70,7 +70,7 @@ choose one within them.
 
 [`Interpolator::parametric`](../../api/mercury/interp/struct.Interpolator.html#method.parametric)
 fixes only the grids; [`eval_with_values`](../../api/mercury/interp/struct.Interpolator.html#method.eval_with_values)
-then takes the table values as `Real`s, so the values themselves can be
+then takes the table values as `Float`s, so the values themselves can be
 decision variables, for example when fitting a table to data with
 [`Opti`](optimization.md). [`interpn`](../../api/mercury/interp/fn.interpn.html)
 is a one-call convenience for fixed `f64` values.

@@ -1,21 +1,21 @@
 //! Attitude propagation under a constant body rate, two ways: the exact
 //! step `q ← q ⊗ exp(ω dt / 2)` and a first-order Euler step of
 //! `q̇ = ½ q ⊗ (0, ω)` with renormalization. Both are written once over
-//! `Real`, and both are checked against the closed form `exp(ω t / 2)`.
+//! `Float`, and both are checked against the closed form `exp(ω t / 2)`.
 
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::Vector3;
 use atlas::quaternion::Quaternion;
 
 /// One exact step: for a constant body rate the rotation over `dt` is the
 /// rotation vector `ω dt`, composed on the right (body frame).
-fn exact_step<T: Real>(q: &Quaternion<T>, omega: &Vector3<T>, dt: T) -> Quaternion<T> {
+fn exact_step<T: Float>(q: &Quaternion<T>, omega: &Vector3<T>, dt: T) -> Quaternion<T> {
     *q * Quaternion::from_rotation_vector(&(omega * dt))
 }
 
 /// One Euler step of `q̇ = ½ q ⊗ (0, ω)`, renormalized so the drift stays
 /// in the angle rather than the norm.
-fn euler_step<T: Real>(q: &Quaternion<T>, omega: &Vector3<T>, dt: T) -> Quaternion<T> {
+fn euler_step<T: Float>(q: &Quaternion<T>, omega: &Vector3<T>, dt: T) -> Quaternion<T> {
     let rate = Quaternion::new(T::zero(), omega.x, omega.y, omega.z);
     let q_dot = (*q * rate).scale(T::from(0.5));
     (*q + q_dot.scale(dt)).normalized()

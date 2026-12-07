@@ -6,7 +6,7 @@
 //!
 //! Like [`spectral`](crate::spectral) this is `f64` setup code: the nodes
 //! and weights are constants that generic model code evaluates a
-//! [`Real`](crate::Real) integrand at and sums. Every rule integrates
+//! [`Float`](crate::Float) integrand at and sums. Every rule integrates
 //! against a probability measure, so its weights sum to 1 and
 //! `Σ wᵢ f(xᵢ)` approximates `E[f(X)]`.
 //!

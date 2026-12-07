@@ -2,7 +2,7 @@
 //! fallback stack and its report.
 
 use mercury::root::{RootMethod, RootOptions, RootReport, RootSolver, RootStrategy, solve_root};
-use mercury::{Error, Function, Real};
+use mercury::{Error, Float, Function};
 
 fn system(name: &str, n: usize, f: impl Fn(&[mercury::Sym]) -> Vec<mercury::Sym>) -> Function {
     Function::trace(name, &[("x", n)], &["f"], |a| vec![f(&a[0])]).unwrap()
@@ -27,7 +27,7 @@ fn powell() -> Function {
 /// Steady state of Robertson's stiff kinetics in a stirred tank with feed
 /// of pure species 1 at dilution rate 0.01: rate constants span 0.04 to
 /// 3e7.
-fn robertson<T: Real>(y: &[T]) -> Vec<T> {
+fn robertson<T: Float>(y: &[T]) -> Vec<T> {
     let k = 0.01;
     let r1 = y[0] * 0.04;
     let r2 = y[1] * y[1] * 3e7;

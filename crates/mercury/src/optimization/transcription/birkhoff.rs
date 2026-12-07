@@ -129,7 +129,7 @@ impl Birkhoff {
     }
 
     /// Constrains the states to follow `xdot = dynamics(x, u, t)`, model
-    /// code written once over [`Real`](crate::Real). Every constraint
+    /// code written once over [`Float`](crate::Float). Every constraint
     /// is built before any is added, so a failure adds nothing.
     ///
     /// # Errors

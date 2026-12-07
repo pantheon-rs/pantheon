@@ -6,18 +6,18 @@ use mercury::integrator::{
     SecondOrderStep, euler_step, rk2_step, rk4_step, rk45_step, rkn4_step, stormer_verlet_step,
 };
 use mercury::testing::{Model, Options, assert_differentiable};
-use mercury::{Error, Function, Real};
+use mercury::{Error, Float, Function};
 
-fn decay<T: Real>(_t: T, y: &[T]) -> Vec<T> {
+fn decay<T: Float>(_t: T, y: &[T]) -> Vec<T> {
     vec![-y[0]]
 }
 
 /// `[y, v]' = [v, -ω² y]` with `ω = 2`.
-fn oscillator<T: Real>(_t: T, s: &[T]) -> Vec<T> {
+fn oscillator<T: Float>(_t: T, s: &[T]) -> Vec<T> {
     vec![s[1], -s[0] * 4.0]
 }
 
-fn spring<T: Real>(_t: T, q: &[T]) -> Vec<T> {
+fn spring<T: Float>(_t: T, q: &[T]) -> Vec<T> {
     q.iter().map(|&qi| -qi).collect()
 }
 
@@ -29,7 +29,13 @@ enum Method {
     Rk45,
 }
 
-fn step<T: Real>(method: Method, f: impl FnMut(T, &[T]) -> Vec<T>, x: &[T], t: T, dt: T) -> Vec<T> {
+fn step<T: Float>(
+    method: Method,
+    f: impl FnMut(T, &[T]) -> Vec<T>,
+    x: &[T],
+    t: T,
+    dt: T,
+) -> Vec<T> {
     match method {
         Method::Euler => euler_step(f, x, t, dt),
         Method::Rk2 => rk2_step(f, x, t, dt),
@@ -232,7 +238,7 @@ fn verlet_energy_stays_bounded_over_ten_thousand_steps() {
 struct Pendulum;
 
 impl Model for Pendulum {
-    fn eval<T: Real>(&self, input: &[T]) -> Vec<T> {
+    fn eval<T: Float>(&self, input: &[T]) -> Vec<T> {
         let (t0, dt) = (input[2], input[3]);
         let time = |i: u8| t0 + dt * f64::from(i);
         let rhs = |t: T, s: &[T]| vec![s[1], -s[0].sin() - s[1] * 0.1 + t.cos() * 0.3];

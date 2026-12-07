@@ -1,4 +1,4 @@
-//! Point distributions on an interval, generic over [`Real`] so endpoints
+//! Point distributions on an interval, generic over [`Float`] so endpoints
 //! may be symbolic.
 //!
 //! Every function returns exactly `n` points, takes `n >= 2`, and places the
@@ -9,13 +9,13 @@
 
 use atlas::spacing::{self as atlas_spacing, SpacingError};
 
-use crate::{Error, Real, Result};
+use crate::{Error, Float, Result};
 
 /// `n` points written by `fill`, which reports a bad `n` or bad endpoints.
 ///
 /// `fill` first runs on an empty slice, where Atlas checks only the
 /// endpoints, so bad endpoints are reported before anything is allocated.
-fn points<T: Real>(
+fn points<T: Float>(
     what: &str,
     start: T,
     end: T,
@@ -45,7 +45,7 @@ fn points<T: Real>(
 ///
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`.
-pub fn linspace<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
+pub fn linspace<T: Float>(start: T, end: T, n: usize) -> Result<Vec<T>> {
     points("linspace", start, end, n, |out| {
         atlas_spacing::linspace(start, end, out)
     })
@@ -56,7 +56,7 @@ pub fn linspace<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
 ///
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`.
-pub fn cosine_spacing<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
+pub fn cosine_spacing<T: Float>(start: T, end: T, n: usize) -> Result<Vec<T>> {
     points("cosine_spacing", start, end, n, |out| {
         atlas_spacing::cosine_spacing(start, end, out)
     })
@@ -67,7 +67,7 @@ pub fn cosine_spacing<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
 ///
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`.
-pub fn sinspace<T: Real>(start: T, end: T, n: usize, reverse: bool) -> Result<Vec<T>> {
+pub fn sinspace<T: Float>(start: T, end: T, n: usize, reverse: bool) -> Result<Vec<T>> {
     points("sinspace", start, end, n, |out| {
         atlas_spacing::sinspace(start, end, reverse, out)
     })
@@ -78,7 +78,7 @@ pub fn sinspace<T: Real>(start: T, end: T, n: usize, reverse: bool) -> Result<Ve
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`, or an exponent known while tracing is not
 /// finite.
-pub fn logspace<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
+pub fn logspace<T: Float>(start: T, end: T, n: usize) -> Result<Vec<T>> {
     points("logspace", start, end, n, |out| {
         atlas_spacing::logspace(start, end, out)
     })
@@ -94,7 +94,7 @@ pub fn logspace<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
 /// # Errors
 /// [`Error::Invalid`] if `n < 2`, or an endpoint known while tracing is zero
 /// or not finite, or the two have opposite signs.
-pub fn geomspace<T: Real>(start: T, end: T, n: usize) -> Result<Vec<T>> {
+pub fn geomspace<T: Float>(start: T, end: T, n: usize) -> Result<Vec<T>> {
     points("geomspace", start, end, n, |out| {
         atlas_spacing::geomspace(start, end, out)
     })

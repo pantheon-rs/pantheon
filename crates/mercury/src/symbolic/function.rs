@@ -6,7 +6,7 @@ use casadi::Matrix as _;
 use crate::error::expect_len;
 use crate::lock::casadi_lock;
 use crate::scalar::{Lane, recast_all};
-use crate::{CompiledFunction, Error, Matrix, Real, Result, Sym, sym};
+use crate::{CompiledFunction, Error, Float, Matrix, Result, Sym, sym};
 
 /// A model traced once into a CasADi SX graph.
 ///
@@ -72,13 +72,13 @@ impl Function {
     ///
     /// `inputs` names each input and gives its length; `body` receives one
     /// `Vec<Sym>` per input and returns one `Vec<Sym>` per name in `outputs`.
-    /// Write `body` by calling model code that is generic over [`Real`], so
+    /// Write `body` by calling model code that is generic over [`Float`], so
     /// the same code also runs on `f64`.
     ///
     /// ```
-    /// use mercury::{Function, Real};
+    /// use mercury::{Float, Function};
     ///
-    /// fn energy<T: Real>(m: T, v: T) -> T {
+    /// fn energy<T: Float>(m: T, v: T) -> T {
     ///     m * v * v * 0.5
     /// }
     ///
@@ -113,7 +113,7 @@ impl Function {
     /// the column-vector case with output lengths taken from `body`.
     ///
     /// ```
-    /// use mercury::{Function, Real};
+    /// use mercury::{Float, Function};
     ///
     /// // Trace of a 2x2 matrix and its transpose.
     /// let f = Function::trace_shaped(
@@ -311,7 +311,7 @@ impl Function {
         out.iter().map(dm_to_matrix).collect()
     }
 
-    /// Evaluates on any [`Real`]: numerically for `f64`, or as a call node
+    /// Evaluates on any [`Float`]: numerically for `f64`, or as a call node
     /// in the current trace for [`Sym`], so models can be built from
     /// functions without duplicating code. Arguments and outputs are
     /// flattened column-major.
@@ -319,7 +319,7 @@ impl Function {
     /// # Errors
     /// As [`eval`](Self::eval); [`Error::Invalid`] for a `T` other than
     /// `f64` and `Sym`.
-    pub fn call<T: Real>(&self, args: &[&[T]]) -> Result<Vec<Vec<T>>> {
+    pub fn call<T: Float>(&self, args: &[&[T]]) -> Result<Vec<Vec<T>>> {
         match Lane::of::<T>("Function::call")? {
             Lane::Native => {
                 let args: Vec<Vec<f64>> = args.iter().map(|a| recast_all(a)).collect();

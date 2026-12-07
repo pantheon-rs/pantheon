@@ -24,7 +24,7 @@ Attitude propagation under a constant body rate, two ways: the exact step `q ←
 
 ## drag_table
 
-A transonic drag-coefficient model written once over `Real`, with `select` for a hard switch and `sigmoid_blend` for a smooth one, tabulated on a cosine-spaced Mach grid in a fixed-size array.
+A transonic drag-coefficient model written once over `Float`, with `select` for a hard switch and `sigmoid_blend` for a smooth one, tabulated on a cosine-spaced Mach grid in a fixed-size array.
 
 ```rust,ignore
 {{#include ../examples/drag_table.rs}}

@@ -3,10 +3,10 @@
 
 #![allow(clippy::float_cmp)] // Bit-for-bit agreement is the property under test.
 
-use mercury::{Error, Function, Real, Sym};
+use mercury::{Error, Float, Function, Sym};
 
 /// Determinant of a 3x3 matrix stored column-major.
-fn det3<T: Real>(a: &[T]) -> T {
+fn det3<T: Float>(a: &[T]) -> T {
     let m = |r: usize, c: usize| a[c * 3 + r];
     m(0, 0) * (m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1))
         - m(0, 1) * (m(1, 0) * m(2, 2) - m(1, 2) * m(2, 0))
@@ -14,7 +14,7 @@ fn det3<T: Real>(a: &[T]) -> T {
 }
 
 /// `[det(A), A x, sin(A)ᵀ]` for a 3x3 `A` and a 3-vector `x`, column-major.
-fn model<T: Real>(a: &[T], x: &[T]) -> [Vec<T>; 3] {
+fn model<T: Float>(a: &[T], x: &[T]) -> [Vec<T>; 3] {
     let ax = (0..3)
         .map(|r| (0..3).fold(T::from(0.0), |acc, c| acc + a[c * 3 + r] * x[c]))
         .collect();
@@ -124,7 +124,7 @@ fn compiled_matches_virtual_machine() {
 }
 
 /// det(B) for B = A with its first row scaled by `s`, built by calling `f`.
-fn scaled_det<T: Real>(f: &Function, a: &[T], x: &[T], s: T) -> T {
+fn scaled_det<T: Float>(f: &Function, a: &[T], x: &[T], s: T) -> T {
     let scaled: Vec<T> = (0..9)
         .map(|k| if k % 3 == 0 { a[k] * s } else { a[k] })
         .collect();

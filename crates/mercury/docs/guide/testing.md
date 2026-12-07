@@ -14,7 +14,7 @@ mercury = { path = "../mercury", features = ["testing"] }
 ## Models under test
 
 A [`Model`](../../api/mercury/testing/trait.Model.html) maps a slice of
-scalars to a vector of scalars, written once over `Real`.
+scalars to a vector of scalars, written once over `Float`.
 [`model!`](../../api/mercury/macro.model.html) writes one from a
 closure-like body; implement the trait on a struct for a model with
 parameters.

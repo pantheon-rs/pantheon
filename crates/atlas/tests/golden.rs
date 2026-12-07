@@ -7,7 +7,7 @@
 //! QEMU, where `f64` is software floating point. Outside the test below it
 //! uses only `core`, so the flight binary can include it.
 
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::{SMatrix, det, eig_symmetric, solve};
 use atlas::quaternion::{Quaternion, slerp};
 
@@ -49,28 +49,28 @@ const fn pivoting_system() -> (SMatrix<f64, 4, 4>, SMatrix<f64, 4, 2>) {
 #[allow(clippy::too_many_lines)]
 pub fn cases() -> [Case; 30] {
     [
-        case!(Real::sin(0.5), 0x3fde_aee8_744b_05f0),
-        case!(Real::cos(0.5), 0x3fec_1528_065b_7d50),
-        case!(Real::tan(1.2), 0x4004_93c4_3acb_164d),
-        case!(Real::asin(0.3), 0x3fd3_8015_9e14_f6ff),
-        case!(Real::acos(0.3), 0x3ff4_41f5_ecbe_ef59),
-        case!(Real::atan(2.5), 0x3ff3_0b6d_796a_4da8),
-        case!(Real::atan2(1.0, 3.0), 0x3fd4_978f_a326_9ee1),
-        case!(Real::atan2(-2.0, -0.5), 0xbffd_0d6a_1369_bd34),
-        case!(Real::sinh(0.8), 0x3fec_6b5d_3c9c_16ef),
-        case!(Real::cosh(0.8), 0x3ff5_6622_2fae_825a),
-        case!(Real::tanh(0.7), 0x3fe3_56fb_17af_2e90),
-        case!(Real::exp(1.5), 0x4011_ed3f_e64f_c541),
-        case!(Real::exp_m1(1e-5), 0x3ee4_f8bc_681c_dfb6),
-        case!(Real::ln(3.0), 0x3ff1_93ea_7aad_030a),
-        case!(Real::ln_1p(1e-5), 0x3ee4_f8ae_a9ae_7317),
-        case!(Real::log2(10.0), 0x400a_934f_0979_a371),
-        case!(Real::log10(7.0), 0x3feb_0b0b_0b78_cc3f),
-        case!(Real::sqrt(2.0), 0x3ff6_a09e_667f_3bcd),
-        case!(Real::cbrt(10.0), 0x4001_3c48_4138_704f),
-        case!(Real::powf(2.5, 3.7), 0x403d_ac93_f32d_18dd),
-        case!(Real::powi(1.1, 13), 0x400b_9e40_5ed5_ecb8),
-        case!(Real::hypot(3e200, 4e200), 0x699a_20df_0dcd_3af0),
+        case!(Float::sin(0.5), 0x3fde_aee8_744b_05f0),
+        case!(Float::cos(0.5), 0x3fec_1528_065b_7d50),
+        case!(Float::tan(1.2), 0x4004_93c4_3acb_164d),
+        case!(Float::asin(0.3), 0x3fd3_8015_9e14_f6ff),
+        case!(Float::acos(0.3), 0x3ff4_41f5_ecbe_ef59),
+        case!(Float::atan(2.5), 0x3ff3_0b6d_796a_4da8),
+        case!(Float::atan2(1.0, 3.0), 0x3fd4_978f_a326_9ee1),
+        case!(Float::atan2(-2.0, -0.5), 0xbffd_0d6a_1369_bd34),
+        case!(Float::sinh(0.8), 0x3fec_6b5d_3c9c_16ef),
+        case!(Float::cosh(0.8), 0x3ff5_6622_2fae_825a),
+        case!(Float::tanh(0.7), 0x3fe3_56fb_17af_2e90),
+        case!(Float::exp(1.5), 0x4011_ed3f_e64f_c541),
+        case!(Float::exp_m1(1e-5), 0x3ee4_f8bc_681c_dfb6),
+        case!(Float::ln(3.0), 0x3ff1_93ea_7aad_030a),
+        case!(Float::ln_1p(1e-5), 0x3ee4_f8ae_a9ae_7317),
+        case!(Float::log2(10.0), 0x400a_934f_0979_a371),
+        case!(Float::log10(7.0), 0x3feb_0b0b_0b78_cc3f),
+        case!(Float::sqrt(2.0), 0x3ff6_a09e_667f_3bcd),
+        case!(Float::cbrt(10.0), 0x4001_3c48_4138_704f),
+        case!(Float::powf(2.5, 3.7), 0x403d_ac93_f32d_18dd),
+        case!(Float::powi(1.1, 13), 0x400b_9e40_5ed5_ecb8),
+        case!(Float::hypot(3e200, 4e200), 0x699a_20df_0dcd_3af0),
         case!(det(&pivoting_system().0), 0x4035_ccdd_2f1a_9fc0),
         case!(
             solve(&pivoting_system().0, &pivoting_system().1).map_or(f64::NAN, |x| x[(0, 0)]),

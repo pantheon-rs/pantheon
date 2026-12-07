@@ -1,10 +1,10 @@
 //! Calculus on sampled data: differences, trapezoidal integrals and
-//! gradients, over slices of any [`Real`].
+//! gradients, over slices of any [`Float`].
 
 use crate::error::expect_len;
 use crate::finite_difference::fornberg;
 use crate::scalar::count;
-use crate::{Error, Real, Result};
+use crate::{Error, Float, Result};
 
 /// Where samples sit along their axis.
 #[derive(Clone, Copy, Debug)]
@@ -15,7 +15,7 @@ pub enum Grid<'a, T> {
     Points(&'a [T]),
 }
 
-impl<T: Real> Grid<'_, T> {
+impl<T: Float> Grid<'_, T> {
     /// Coordinates of `n` samples, starting at zero for a uniform grid.
     pub(crate) fn points(self, what: &str, n: usize) -> Result<Vec<T>> {
         match self {
@@ -58,7 +58,7 @@ impl Order {
 }
 
 /// Adjacent differences `v[i+1] - v[i]`; empty for fewer than 2 elements.
-pub fn diff<T: Real>(v: &[T]) -> Vec<T> {
+pub fn diff<T: Float>(v: &[T]) -> Vec<T> {
     v.windows(2).map(|w| w[1] - w[0]).collect()
 }
 
@@ -67,7 +67,7 @@ pub fn diff<T: Real>(v: &[T]) -> Vec<T> {
 ///
 /// # Errors
 /// [`Error::Shape`] if a point grid's length differs from `y`'s.
-pub fn trapz<T: Real>(y: &[T], grid: Grid<'_, T>) -> Result<T> {
+pub fn trapz<T: Float>(y: &[T], grid: Grid<'_, T>) -> Result<T> {
     let steps = grid.steps("trapz", y.len())?;
     Ok(steps.iter().enumerate().fold(T::from(0.0), |acc, (i, &h)| {
         acc + (y[i] + y[i + 1]) * h * 0.5
@@ -80,7 +80,7 @@ pub fn trapz<T: Real>(y: &[T], grid: Grid<'_, T>) -> Result<T> {
 ///
 /// # Errors
 /// [`Error::Shape`] if a point grid's length differs from `y`'s.
-pub fn cumtrapz<T: Real>(y: &[T], grid: Grid<'_, T>) -> Result<Vec<T>> {
+pub fn cumtrapz<T: Float>(y: &[T], grid: Grid<'_, T>) -> Result<Vec<T>> {
     let steps = grid.steps("cumtrapz", y.len())?;
     let mut out = Vec::with_capacity(y.len());
     if !y.is_empty() {
@@ -104,7 +104,7 @@ pub fn cumtrapz<T: Real>(y: &[T], grid: Grid<'_, T>) -> Result<Vec<T>> {
 /// [`Error::Shape`] if a point grid's length differs from `f`'s;
 /// [`Error::Invalid`] for fewer samples than the edge stencil,
 /// `derivative + edge_order`.
-pub fn gradient<T: Real>(
+pub fn gradient<T: Float>(
     f: &[T],
     grid: Grid<'_, T>,
     edge_order: Order,
@@ -147,7 +147,7 @@ pub fn gradient<T: Real>(
 /// [`Error::Invalid`] for fewer than 2 samples, or if the wrap step is known
 /// while tracing and not positive (the period does not exceed the span, as
 /// when the first sample is repeated at the end).
-pub fn gradient_periodic<T: Real>(
+pub fn gradient_periodic<T: Float>(
     f: &[T],
     grid: Grid<'_, T>,
     period: T,

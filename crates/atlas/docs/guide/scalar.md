@@ -1,25 +1,26 @@
-# The `Real` contract and branching
+# The `Float` trait and branching
 
-Model code in pantheon-rs is generic over [`Real`](../../api/atlas/trait.Real.html)
-and written once. This page is how to write it so it runs on the flight
+Model code in pantheon-rs is generic over the [`Float`](../../api/atlas/trait.Float.html)
+trait and written once. Numbers are plain `f64`; Mercury's `Sym`
+implements the same trait to trace the code. This page is how to write it so it runs on the flight
 target and still traces in Mercury.
 
 ## Writing generic code
 
-Take `T: Real`, build constants with `T::from`, and use the arithmetic and
+Take `T: Float`, build constants with `T::from`, and use the arithmetic and
 math functions as for `f64`. Arithmetic with an `f64` on the right needs no
 conversion:
 
 ```rust
-use atlas::Real;
+use atlas::Float;
 
 /// Speed of sound in an ideal gas, m/s.
-fn speed_of_sound<T: Real>(temperature: T) -> T {
+fn speed_of_sound<T: Float>(temperature: T) -> T {
     (temperature * (1.4 * 287.052_87)).sqrt()
 }
 
 /// Mach number from true airspeed and temperature.
-fn mach<T: Real>(airspeed: T, temperature: T) -> T {
+fn mach<T: Float>(airspeed: T, temperature: T) -> T {
     airspeed / speed_of_sound(temperature)
 }
 
@@ -27,11 +28,11 @@ let m = mach(340.0, 288.15);
 assert!((m - 0.999).abs() < 1e-3);
 ```
 
-`T::zero()` and `T::one()` come from `num_traits`, which `Real` implies.
+`T::zero()` and `T::one()` come from `num_traits`, which `Float` implies.
 
 On a concrete `f64`, `x.sin()` is `std`'s inherent method, not
-`Real::sin`; inside `T: Real` code it is always `Real`'s. Write
-`Real::sin(x)` when a concrete `f64` must take Atlas's libm path, as
+`Float::sin`; inside `T: Float` code it is always `Float`'s. Write
+`Float::sin(x)` when a concrete `f64` must take Atlas's libm path, as
 Atlas's own tests do.
 
 ## Branching on values
@@ -42,15 +43,15 @@ picks between two values, [`select`](../../api/atlas/logic/fn.select.html)
 takes the first value whose condition holds:
 
 ```rust
-use atlas::{Real, ge, if_else, lt, select};
+use atlas::{Float, ge, if_else, lt, select};
 
 /// Ground reaction: zero in the air, a spring below the surface.
-fn ground_force<T: Real>(altitude: T) -> T {
+fn ground_force<T: Float>(altitude: T) -> T {
     if_else(ge(altitude, T::zero()), T::zero(), altitude * -5.0e4)
 }
 
 /// A three-regime drag coefficient.
-fn cd<T: Real>(mach: T) -> T {
+fn cd<T: Float>(mach: T) -> T {
     select(
         [lt(mach, T::from(0.8)), lt(mach, T::from(1.2))],
         [T::from(0.025), T::from(0.05)],
@@ -79,7 +80,7 @@ and [`any`](../../api/atlas/logic/fn.any.html) complete the set.
 
 Anything known without values: sizes, loop counts, configuration flags,
 `f64` constants. A scalar that is a known constant can be read with
-[`Real::constant`](../../api/atlas/trait.Real.html#tymethod.constant),
+[`Float::constant`](../../api/atlas/trait.Float.html#tymethod.constant),
 always `Some` for `f64` and for a traced constant. Argument checks use it,
 so they behave the same on both lanes:
 
@@ -95,7 +96,7 @@ assert_eq!(
 
 ## Do not compare with `==`
 
-nalgebra's bounds make `Real` imply `PartialEq`, but `==` on a traced
+nalgebra's bounds make `Float` imply `PartialEq`, but `==` on a traced
 value panics: a trace has nothing to compare. Use
 [`eq`](../../api/atlas/logic/fn.eq.html) and `if_else` instead. No lint can
 catch this in generic code; Mercury's tests trace every primitive, so the

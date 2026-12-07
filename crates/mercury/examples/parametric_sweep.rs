@@ -13,7 +13,7 @@ pub const CD0: f64 = 0.02;
 pub const POWER: f64 = 150_000.0;
 
 /// Power to fly at speed `v` in air of density `rho`: drag times speed.
-pub fn power_required<T: mercury::Real>(rho: T, v: T) -> T {
+pub fn power_required<T: mercury::Float>(rho: T, v: T) -> T {
     rho * v * v * v * (0.5 * S * CD0)
 }
 

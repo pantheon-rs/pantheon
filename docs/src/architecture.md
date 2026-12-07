@@ -9,9 +9,12 @@ same pull request.
 - The crate graph and the flight/host line are `nix/crate-layers.nix`
   (`crate-layers`); the [overview](index.md) draws them.
 - A crate's own contracts live in its `crates/<name>/docs/`.
-- Status, plans and open questions are
-  [GitHub issues](https://github.com/pantheon-rs/pantheon/issues); the
-  tracking issue is [#106](https://github.com/pantheon-rs/pantheon/issues/106).
+- This page is the one source of truth for the design and the order of
+  work. Status, plans and open questions are
+  [GitHub issues](https://github.com/pantheon-rs/pantheon/issues):
+  [#106](https://github.com/pantheon-rs/pantheon/issues/106) tracks progress
+  through one sub-issue per piece of work and links here instead of
+  restating it.
 - Change this page when the architecture changes, not to record progress.
   When a point here gains a check or lands in a crate's docs, delete it here.
 
@@ -21,10 +24,13 @@ same pull request.
   control are written once and run unchanged in model-in-the-loop, on a
   host in software-in-the-loop, and on the flight computer. A sim level
   changes where code runs and how bytes move, never the model code.
-- **Numeric, derivative or symbolic from one source.** Model code is generic
-  over `atlas::Real`. The flight build compiles it to plain floats; on the
-  host, mercury traces the same source for derivatives, trim, linearization
-  and optimization.
+- **Numeric, derivative or symbolic from one source.** Numbers are plain
+  `f64`. Model code is generic over one trait, `atlas::Float`, which `f64`
+  implements, so the flight build compiles it to plain floating point. On
+  the host, mercury's symbolic `Sym` implements the same trait and traces
+  the same source for derivatives, trim, linearization and optimization.
+  atlas holds the fundamental math and knows nothing of symbols; mercury
+  holds the symbolic layer.
 - **Two worlds.** Flight crates run on the flight computer; host crates
   may use `std` and CasADi. The checks under [Flight code](#flight-code)
   hold the line.
@@ -70,7 +76,7 @@ flowchart LR
 
 Within MIL the crate graph sets the order:
 
-1. vulcan: physics models over `Real`, checked against outside references.
+1. vulcan: physics models over `Float`, checked against outside references.
 2. hermes: messages, ports and schemas, and the `no_std` log writer.
 3. icarus: plant components and lifecycle; an open-loop run of a plant
    alone, written to a log.
@@ -86,8 +92,8 @@ issue; #106 tracks which are done.
 
 | Crate | World | Stage | Role |
 | --- | --- | --- | --- |
-| atlas | flight | 0 | `Real`, branch-free logic, fixed-size math, time, the frame builder |
-| mercury | host | 0 | CasADi: tracing, derivatives, optimization, generated C |
+| atlas | flight | 0 | Fundamental math on plain floats: the `Float` trait, branch-free logic, fixed-size linear algebra, rotations, time, the frame builder |
+| mercury | host | 0 | The symbolic layer on CasADi: `Sym` implements `Float`; tracing, derivatives, optimization, generated C |
 | vulcan | flight | 1 | Physics models at several fidelities; the state estimate type |
 | icarus | host | 1 | The plant: components, lifecycle, integration, dispersions |
 | hermes | flight | 1 | Messages, ports, ICD codecs, schemas, the log writer |
@@ -98,11 +104,11 @@ issue; #106 tracks which are done.
 | talos | flight | 2 | Flight executive: tasks, partitions, ports, health, logging |
 | daedalus | host | 2 | Viewer and editor for every level |
 
-Flight crates are differentiable too: they are generic over `atlas::Real`,
-and mercury implements `Real` for its symbolic type, so a host crate traces
+Flight crates are differentiable too: they are generic over `atlas::Float`,
+and mercury implements `Float` for its symbolic type, so a host crate traces
 the same source that the flight build compiles.
 
-Types stay plain `Real`. Units and frames are metadata on signals and
+Values stay plain floats (`T: Float`). Units and frames are metadata on signals and
 messages, checked when signals are wired at load time on the host, and
 carried in names (`v_ecef_mps`, `q_body_from_ned`). Unit- or frame-typed
 values are not used: they fight both the symbolic trace and the flight build.
@@ -290,9 +296,9 @@ and standalone icarus write it on the host.
   build both ways. mercury's generated C is for optimization-based GNC.
 - The ground link is MAVLink, defined as messages in the vehicle's ICD, so
   existing ground stations work.
-- Flight code is generic over `Real`. By design `Real` gets an `f32` lane
-  next to `f64`, so the lane a vehicle flies in follows its processor. No
-  check builds the `f32` lane yet; once one does, name it below.
+- Flight code is generic over `Float` and flies in `f64`. An `f32` lane is
+  added only when a vehicle's processor needs it; the first board, the Cube
+  Orange, has a double-precision FPU.
 - Checks that hold flight crates to these rules: `crate-layers` (no host
   crate or CasADi in the tree), `flight-build` (builds for a bare-metal
   Cortex-M target), `no-panic` (no panic path survives linking a probe

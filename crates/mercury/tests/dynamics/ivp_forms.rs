@@ -282,7 +282,7 @@ fn traced_mass_matrix_matches_the_explicit_ode_and_differentiates() {
         let (t, y, p) = (a[0][0], &a[1], &a[2]);
         vec![vec![
             -y[0] + y[1],
-            -y[1] * 2.0 + p[1] * mercury::Real::sin(t),
+            -y[1] * 2.0 + p[1] * mercury::Float::sin(t),
         ]]
     })
     .unwrap();

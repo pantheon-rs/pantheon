@@ -6,7 +6,7 @@
 use mercury::opti::{
     Constraint, Opti, ScalingKind, ScalingLevel, ScalingOptions, ScalingReport, SolveOptions, Var,
 };
-use mercury::{Error, Real, Sym};
+use mercury::{Error, Float, Sym};
 
 fn analyze(opti: &Opti) -> ScalingReport {
     opti.analyze_scaling(&ScalingOptions::default()).unwrap()

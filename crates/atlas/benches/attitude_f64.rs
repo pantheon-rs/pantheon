@@ -14,7 +14,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::time::Instant;
 
-use atlas::Real;
+use atlas::Float;
 use atlas::linalg::{Matrix3, SMatrix, Vector3, eig_symmetric, solve};
 use atlas::quaternion::{Quaternion, slerp};
 use atlas::spacing::linspace;
@@ -50,7 +50,7 @@ static GLOBAL: Counting = Counting;
 /// One attitude step and the conversions a navigation or guidance loop
 /// makes: compose, rotate, to and from a rotation matrix, Euler angles,
 /// rotation vector and slerp.
-fn attitude_step<T: Real>(q: &Quaternion<T>, omega: &Vector3<T>, v: &Vector3<T>) -> Quaternion<T> {
+fn attitude_step<T: Float>(q: &Quaternion<T>, omega: &Vector3<T>, v: &Vector3<T>) -> Quaternion<T> {
     let dt = T::from(0.01);
     let next = *q * Quaternion::from_rotation_vector(&(omega * dt));
     let m = next.to_rotation_matrix();
@@ -118,7 +118,7 @@ fn main() {
     );
     let covariance = SMatrix::<f64, 9, 9>::from_fn(|i, j| {
         let d = f64::from(u8::try_from(i.abs_diff(j)).unwrap_or(u8::MAX));
-        Real::exp(-d)
+        Float::exp(-d)
     });
     let calls = 10_000;
     report(
