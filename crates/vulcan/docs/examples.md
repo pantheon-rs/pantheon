@@ -17,6 +17,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
 | [`fin_actuator`](#fin_actuator) | A rate-limited second-order fin servo with backlash, and its state-space model discretized four ways |
+| [`orbit_transfer`](#orbit_transfer) | A parking orbit to GEO by Hohmann with the plane change at apogee, the transfer sampled through Kepler's equation, and GEO in classical and equinoctial elements |
 | [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 
@@ -107,6 +108,19 @@ Euler methods, against the exact coefficients.
 
 ```rust,ignore
 {{#include ../examples/fin_actuator.rs}}
+```
+
+## orbit_transfer
+
+A satellite in a 300 km parking orbit at 28.5° goes to geostationary
+orbit: the period and speed of both orbits, the Hohmann burns coplanar
+and with the plane change folded into the apogee burn, the transfer
+orbit hour by hour from Kepler's equation, and the final orbit in
+classical elements, where circular and equatorial leave only the true
+longitude, beside the equinoctial elements, which stay plain.
+
+```rust,ignore
+{{#include ../examples/orbit_transfer.rs}}
 ```
 
 ## propulsion_budget
