@@ -465,7 +465,7 @@ fn generic_code_solves_and_decomposes() {
 
 // --- Matrix exponential ---
 
-use atlas::linalg::{expm, expm_squarings, expm_with_squarings};
+use atlas::linalg::{MAX_EXPM_SQUARINGS, expm, expm_squarings, expm_with_squarings};
 use atlas::rotation::{dcm_from_axis_angle, skew};
 
 use super::scipy_reference::{EXPM_A, EXPM_B, EXPM_EXP_A, EXPM_EXP_B};
@@ -512,7 +512,8 @@ fn expm_squarings_and_errors() {
     assert_eq!(expm_squarings(6.0), 1);
     assert_eq!(expm_squarings(5.37 * 1024.0), 10);
     assert_eq!(expm_squarings(f64::NAN), 0);
-    assert!(expm_squarings(f64::MAX) < 1100);
+    assert!(expm_squarings(f64::MAX) < MAX_EXPM_SQUARINGS);
+    assert_eq!(expm_squarings(f64::INFINITY), MAX_EXPM_SQUARINGS);
     // The explicit count is the same computation.
     let b = Matrix3::from_row_slice(&EXPM_B);
     let s = expm_squarings(21.0);
@@ -524,4 +525,21 @@ fn expm_squarings_and_errors() {
         expm(&(Matrix3::<f64>::identity() * 800.0)),
         Err(LinalgError::Overflow)
     );
+    // Past the cap the scale would underflow to zero and give the identity.
+    assert_eq!(
+        expm_with_squarings(&b, MAX_EXPM_SQUARINGS + 1),
+        Err(LinalgError::TooManySquarings {
+            max: MAX_EXPM_SQUARINGS
+        })
+    );
+    assert!(expm_with_squarings(&Matrix3::<f64>::zeros(), MAX_EXPM_SQUARINGS).is_ok());
+}
+
+#[test]
+fn expm_of_a_huge_nilpotent_matrix_is_exact() {
+    // A² = 0, so exp(A) = I + A, though A's column sum overflows f64.
+    let a = Matrix3::new(0.0, 0.0, 1e308, 0.0, 0.0, 1e308, 0.0, 0.0, 0.0);
+    let e = expm(&a).unwrap();
+    let want = Matrix3::identity() + a;
+    assert!((e - want).amax() <= 1e-15 * 1e308, "{e}");
 }

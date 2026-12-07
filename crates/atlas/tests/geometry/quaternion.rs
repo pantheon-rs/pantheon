@@ -350,6 +350,34 @@ fn squad_hits_its_waypoints_and_is_slerp_on_a_great_circle() {
 }
 
 #[test]
+fn squad_stays_on_one_arc_through_large_steps() {
+    // Waypoints alternating between identity and 120° about z: the
+    // control points sit far from the chord, and choosing the shorter arc
+    // at each t switched arcs mid-segment, a 180° jump.
+    let z = |a: f64| Quaternion::from_axis_angle(&Vector3::z(), a);
+    let third = 2.0 * core::f64::consts::FRAC_PI_3;
+    let qs = [
+        z(third),
+        Quaternion::identity(),
+        z(third),
+        Quaternion::identity(),
+    ];
+    let s1 = squad_control_point(&qs[0], &qs[1], &qs[2]);
+    let s2 = squad_control_point(&qs[1], &qs[2], &qs[3]);
+    let steps = 2000;
+    let mut previous = squad(&qs[1], &qs[2], &s1, &s2, 0.0);
+    for i in 1..=steps {
+        let t = f64::from(i) / f64::from(steps);
+        let q = squad(&qs[1], &qs[2], &s1, &s2, t);
+        // A smooth curve moves a small angle per step.
+        let step_angle = attitude_error(&previous, &q).norm();
+        assert!(step_angle < 0.01, "jump of {step_angle} rad at t = {t}");
+        previous = q;
+    }
+    same_rotation(&previous, &qs[2], 1e-15);
+}
+
+#[test]
 fn squad_has_continuous_angular_velocity_at_a_waypoint() {
     let qs = [
         Quaternion::from_euler(0.0, 0.0, 0.0),

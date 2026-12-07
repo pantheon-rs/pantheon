@@ -383,6 +383,12 @@ pub fn squad_control_point<T: Float>(
 /// With control points `s0` and `s1` from [`squad_control_point`] it is
 /// `slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1 - t))`. Through a chain
 /// of waypoints it gives a curve with continuous angular velocity.
+///
+/// Signs are chosen once for the segment, not at each `t`: `q1` goes to
+/// `q0`'s hemisphere and each control point to its waypoint's, and the
+/// three interpolations then follow those arcs as given. A shortest-arc
+/// choice inside the outer interpolation could switch arcs partway
+/// through a segment and jump the attitude.
 pub fn squad<T: Float>(
     q0: &Quaternion<T>,
     q1: &Quaternion<T>,
@@ -390,8 +396,10 @@ pub fn squad<T: Float>(
     s1: &Quaternion<T>,
     t: T,
 ) -> Quaternion<T> {
+    let q1 = same_hemisphere(q0, q1);
+    let (s0, s1) = (same_hemisphere(q0, s0), same_hemisphere(&q1, s1));
     let h = t * (T::one() - t) * 2.0;
-    slerp(&slerp(q0, q1, t), &slerp(s0, s1, t), h)
+    slerp_on_arc(&slerp_on_arc(q0, &q1, t), &slerp_on_arc(&s0, &s1, t), h)
 }
 
 impl<T: Float> Default for Quaternion<T> {
@@ -443,8 +451,23 @@ impl<T: Float> Neg for Quaternion<T> {
 /// so the value and its derivatives stay exact as the endpoints meet. The
 /// result is normalized.
 pub fn slerp<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
+    slerp_on_arc(q0, &same_hemisphere(q0, q1), t)
+}
+
+/// `q`, or `-q` (the same rotation) where that is nearer `reference`.
+fn same_hemisphere<T: Float>(reference: &Quaternion<T>, q: &Quaternion<T>) -> Quaternion<T> {
+    let sign = if_else(
+        lt(inner(&reference.coeffs(), &q.coeffs()), T::zero()),
+        -T::one(),
+        T::one(),
+    );
+    q.scale(sign)
+}
+
+/// Interpolation along the great arc from `q0` to `q1` as given, without
+/// choosing the shorter of the two rotations.
+fn slerp_on_arc<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaternion<T> {
     let (a, b) = (q0.coeffs(), q1.coeffs());
-    let b = b * if_else(lt(inner(&a, &b), T::zero()), -T::one(), T::one());
     // For unit a and b at angle φ, |b - a|² = 4 sin²(φ/2) = φ² (1 - φ²/12 +
     // ...), so below the series threshold it stands in for φ².
     let gap = inner(&(b - a), &(b - a));
@@ -456,7 +479,6 @@ pub fn slerp<T: Float>(q0: &Quaternion<T>, q1: &Quaternion<T>, t: T) -> Quaterni
         let series = s * (T::one() + (T::one() - s * s) * gap / 6.0);
         if_else(small, series, (s * angle).sin() / angle.sin())
     };
-    let q1 = Quaternion::from_coeffs(&b);
     (q0.scale(weight(T::one() - t)) + q1.scale(weight(t))).normalized()
 }
 

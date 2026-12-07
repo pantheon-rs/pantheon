@@ -64,6 +64,12 @@ pub enum LinalgError {
     /// [`expm`] needs the matrix's values to choose its squaring count,
     /// and a traced matrix has none: call [`expm_with_squarings`].
     UnknownValues,
+    /// [`expm_with_squarings`] was given more squarings than `max`, past
+    /// which the scale `2^-s` underflows to zero.
+    TooManySquarings {
+        /// The largest count accepted, [`MAX_EXPM_SQUARINGS`].
+        max: u32,
+    },
 }
 
 impl fmt::Display for LinalgError {
@@ -80,6 +86,9 @@ impl fmt::Display for LinalgError {
             ),
             Self::UnknownValues => {
                 f.write_str("the matrix's values are not known; give the squaring count")
+            }
+            Self::TooManySquarings { max } => {
+                write!(f, "a matrix exponential takes at most {max} squarings")
             }
         }
     }
@@ -346,21 +355,36 @@ const PADE13: [f64; 14] = [
 /// approximant of `exp(A)` is accurate to `f64` rounding.
 const THETA13: f64 = 5.371_920_351_148_152;
 
+/// The most squarings [`expm_with_squarings`] accepts: `2^-1074` is the
+/// smallest positive `f64`, so the scale `2^-s` is never zero. A matrix of
+/// order below 2048 with finite elements needs at most 1035.
+pub const MAX_EXPM_SQUARINGS: u32 = 1074;
+
 /// The number of squarings [`expm`] uses for a matrix with 1-norm `norm_1`.
 ///
 /// The 1-norm is the largest absolute column sum; the count is the least `s >= 0` with
-/// `norm_1 / 2^s <= θ₁₃ ≈ 5.37`. Traced code passes it, from a bound on
-/// the norm, to [`expm_with_squarings`]. NaN gives 0.
+/// `norm_1 / 2^s <= θ₁₃ ≈ 5.37`, at most [`MAX_EXPM_SQUARINGS`]. Traced
+/// code passes it, from a bound on the norm, to [`expm_with_squarings`].
+/// NaN gives 0.
 pub fn expm_squarings(norm_1: f64) -> u32 {
+    halvings_to(norm_1, THETA13)
+}
+
+/// The least `s` with `x / 2^s <= limit`, at most [`MAX_EXPM_SQUARINGS`].
+fn halvings_to(x: f64, limit: f64) -> u32 {
     let mut s = 0;
-    let mut scaled = norm_1;
-    // At most 1025 halvings bring f64::MAX below θ₁₃.
-    while scaled > THETA13 && s < 1100 {
+    let mut scaled = x;
+    while scaled > limit && s < MAX_EXPM_SQUARINGS {
         scaled *= 0.5;
         s += 1;
     }
     s
 }
+
+/// `2^-11`: column sums are taken of scaled elements, so a sum of up to
+/// 2048 finite elements cannot overflow. Scaling by a power of two is
+/// exact.
+const COLUMN_SUM_SCALE: f64 = 1.0 / 2048.0;
 
 /// The matrix exponential `exp(A) = Σ Aⁿ / n!`.
 ///
@@ -391,11 +415,13 @@ pub fn expm<T: Float, const N: usize>(
 ) -> Result<SMatrix<T, N, N>, LinalgError> {
     check_finite(a)?;
     let values = known(a).ok_or(LinalgError::UnknownValues)?;
-    let norm_1 = values
+    // The 1-norm times 2^-11, which stays finite where the norm itself
+    // would overflow (two elements near f64::MAX in one column).
+    let scaled_norm = values
         .column_iter()
-        .map(|c| c.iter().fold(0.0, |s, x| s + x.abs()))
+        .map(|c| c.iter().fold(0.0, |s, x| s + x.abs() * COLUMN_SUM_SCALE))
         .fold(0.0, f64::max);
-    expm_with_squarings(a, expm_squarings(norm_1))
+    expm_with_squarings(a, halvings_to(scaled_norm, THETA13 * COLUMN_SUM_SCALE))
 }
 
 /// The matrix exponential with a squaring count chosen by the caller.
@@ -407,14 +433,20 @@ pub fn expm<T: Float, const N: usize>(
 /// and a little rounding.
 ///
 /// # Errors
-/// [`LinalgError::NotFinite`] if an element known now is not finite; with
-/// `f64`, [`LinalgError::Overflow`] if the result is beyond the `f64`
-/// range, and [`LinalgError::Singular`] if the Padé denominator is, which
-/// happens only with far too few squarings.
+/// [`LinalgError::TooManySquarings`] for more than
+/// [`MAX_EXPM_SQUARINGS`]; [`LinalgError::NotFinite`] if an element known
+/// now is not finite; with `f64`, [`LinalgError::Overflow`] if the result
+/// is beyond the `f64` range, and [`LinalgError::Singular`] if the Padé
+/// denominator is, which happens only with far too few squarings.
 pub fn expm_with_squarings<T: Float, const N: usize>(
     a: &SMatrix<T, N, N>,
     squarings: u32,
 ) -> Result<SMatrix<T, N, N>, LinalgError> {
+    if squarings > MAX_EXPM_SQUARINGS {
+        return Err(LinalgError::TooManySquarings {
+            max: MAX_EXPM_SQUARINGS,
+        });
+    }
     check_finite(a)?;
     let scale = libm::exp2(-f64::from(squarings));
     let a1 = a.map(|x| x * scale);
