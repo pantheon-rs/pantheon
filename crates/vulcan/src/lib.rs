@@ -34,6 +34,7 @@
 //! | [`vehicle_frames`] | Body axes from Euler angles, flight-path axes and angles from velocity, stability and wind axes |
 //! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
+//! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
 #![no_std]
@@ -53,6 +54,7 @@
 )]
 
 pub mod atmosphere;
+pub mod gravity;
 
 mod aero;
 mod base;
