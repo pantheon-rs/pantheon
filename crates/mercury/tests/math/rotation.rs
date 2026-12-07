@@ -297,6 +297,34 @@ fn euler_sequences_are_dual_mode_and_differentiable() {
     }
 }
 
+/// At gimbal lock the recovered angles have a kink, but the traced
+/// derivatives taken through `euler_from_dcm` must be numbers, not NaN:
+/// the unselected arms of its `if_else`s stay finite.
+#[test]
+fn euler_from_dcm_has_finite_derivatives_at_lock() {
+    use mercury::atlas::euler::{EulerSequence, dcm_from_euler, euler_from_dcm};
+    for s in EulerSequence::ALL {
+        let f = Function::trace("euler", &[("r", 9)], &["angles"], |x| {
+            let r = SMatrix::<Sym, 3, 3>::from_column_slice(&x[0]);
+            vec![euler_from_dcm(s, &r).as_slice().to_vec()]
+        })
+        .unwrap();
+        let jacobian = f.jacobian(0, 0).unwrap();
+        // Identity locks the proper sequences; a quarter turn of the middle
+        // axis locks the Tait-Bryan ones.
+        let middle = if s.is_proper() { 0.0 } else { FRAC_PI_2 };
+        for angles in [[0.0, middle, 0.0], [0.4, middle, 0.0]] {
+            let r = dcm_from_euler(s, &Vector3::from(angles));
+            let j = jacobian.eval(&[r.as_slice()]).unwrap()[0].clone();
+            assert!(
+                j.as_slice().iter().all(|v| v.is_finite()),
+                "{s:?} at {angles:?}: {:?}",
+                j.as_slice()
+            );
+        }
+    }
+}
+
 #[test]
 fn dcm_utilities_are_dual_mode_and_differentiable() {
     use mercury::rotation::{

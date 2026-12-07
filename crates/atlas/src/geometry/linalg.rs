@@ -382,8 +382,8 @@ fn halvings_to(x: f64, limit: f64) -> u32 {
 }
 
 /// `2^-11`: column sums are taken of scaled elements, so a sum of up to
-/// 2048 finite elements cannot overflow. Scaling by a power of two is
-/// exact.
+/// 2048 finite elements cannot overflow; [`expm`] refuses larger orders
+/// at compile time. Scaling by a power of two is exact.
 const COLUMN_SUM_SCALE: f64 = 1.0 / 2048.0;
 
 /// The matrix exponential `exp(A) = Σ Aⁿ / n!`.
@@ -413,6 +413,8 @@ const COLUMN_SUM_SCALE: f64 = 1.0 / 2048.0;
 pub fn expm<T: Float, const N: usize>(
     a: &SMatrix<T, N, N>,
 ) -> Result<SMatrix<T, N, N>, LinalgError> {
+    // The scaled column sums below cannot overflow for orders up to 2048.
+    const { assert!(N <= 2048, "expm supports matrices up to 2048x2048") };
     check_finite(a)?;
     let values = known(a).ok_or(LinalgError::UnknownValues)?;
     // The 1-norm times 2^-11, which stays finite where the norm itself

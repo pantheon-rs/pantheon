@@ -186,26 +186,56 @@ pub fn euler_from_dcm<T: Float>(sequence: EulerSequence, r: &Matrix3<T>) -> Vect
     if sequence.is_proper() {
         // R_ii = cos e₂; row i and column i hold sin e₂ times the cosine
         // and sine of e₃ and e₁.
-        let sin_second = e(i, j).hypot(e(i, k));
+        let sin_second = finite_hypot(e(i, j), e(i, k));
         let second = sin_second.atan2(e(i, i));
         let locked = lt(sin_second, T::from(GIMBAL_LOCK));
         Vector3::new(
-            if_else(locked, locked_first, e(j, i).atan2(-(e(k, i) * sign))),
+            if_else(
+                locked,
+                locked_first,
+                unlocked_atan2(locked, e(j, i), -(e(k, i) * sign)),
+            ),
             second,
-            if_else(locked, T::zero(), e(i, j).atan2(e(i, k) * sign)),
+            if_else(
+                locked,
+                T::zero(),
+                unlocked_atan2(locked, e(i, j), e(i, k) * sign),
+            ),
         )
     } else {
         // R_ik = sign · sin e₂; row i holds cos e₂ times the cosine and
         // sine of e₃, column k those of e₁.
-        let cos_second = e(i, i).hypot(e(i, j));
+        let cos_second = finite_hypot(e(i, i), e(i, j));
         let second = (e(i, k) * sign).atan2(cos_second);
         let locked = lt(cos_second, T::from(GIMBAL_LOCK));
         Vector3::new(
-            if_else(locked, locked_first, (-(e(j, k) * sign)).atan2(e(k, k))),
+            if_else(
+                locked,
+                locked_first,
+                unlocked_atan2(locked, -(e(j, k) * sign), e(k, k)),
+            ),
             second,
-            if_else(locked, T::zero(), (-(e(i, j) * sign)).atan2(e(i, i))),
+            if_else(
+                locked,
+                T::zero(),
+                unlocked_atan2(locked, -(e(i, j) * sign), e(i, i)),
+            ),
         )
     }
+}
+
+/// `sqrt(a² + b²)`, floored at `1e-150` so its derivative is finite (0)
+/// where both are 0, which is exactly gimbal lock. The floor is far below
+/// [`GIMBAL_LOCK`], so it changes no angle.
+fn finite_hypot<T: Float>(a: T, b: T) -> T {
+    (a * a + b * b).max(T::from(1e-300)).sqrt()
+}
+
+/// `atan2(y, x)` away from lock; at lock, where `y` and `x` are both 0
+/// and the result is not used, a stand-in `atan2(0, 1)` keeps the arm's
+/// derivative finite, as [`if_else`] requires.
+fn unlocked_atan2<T: Float>(locked: T, y: T, x: T) -> T {
+    if_else(locked, T::zero(), y).atan2(if_else(locked, T::one(), x))
 }
 
 /// The angles `(e₁, e₂, e₃)` of unit quaternion `q` in `sequence`, through
