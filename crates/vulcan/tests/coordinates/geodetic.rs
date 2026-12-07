@@ -113,6 +113,29 @@ fn deep_points_match_the_closed_form_to_its_rounding() {
     assert!((got.alt_m - -6_196_558.892_954_338).abs() < 1e-8);
 }
 
+/// The closed form needs `x² + y² + (1 - e²) z² > e⁴ a²`. Just inside,
+/// even farther than `e² a` from the center, it is NaN rather than wrong;
+/// just outside, it round-trips.
+#[test]
+fn near_the_center_is_nan_not_wrong() {
+    for r in [
+        Vector3::new(100.0, 0.0, 42_800.0),
+        Vector3::new(30_200.0, 0.0, 30_200.0),
+        Vector3::new(1_000.0, -2_000.0, 500.0),
+    ] {
+        let got = lla_from_ecef(&r, &WGS84);
+        assert!(got.lat_rad.is_nan() && got.alt_m.is_nan(), "{r:?}: {got:?}");
+    }
+    for r in [
+        Vector3::new(100.0, 0.0, 42_900.0),
+        Vector3::new(30_400.0, 0.0, 30_400.0),
+        Vector3::new(42_800.0, 0.0, 0.0),
+    ] {
+        let back = ecef_from_lla(&lla_from_ecef(&r, &WGS84), &WGS84);
+        assert!((back - r).norm() < 1e-6, "{r:?}: {back:?}");
+    }
+}
+
 #[test]
 fn matches_published_benchmarks() {
     // EPSG Guidance Note 7-2 (IOGP 373-7-2), §2.2.1 example, to its 1 cm.
