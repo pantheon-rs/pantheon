@@ -19,7 +19,7 @@ atlas = { version = "0.1", path = "../atlas" }
 # Native-against-traced and derivative checks of every model. A
 # dev-dependency only: flight builds compile normal dependencies, so CasADi
 # never reaches them (crate-layers, `testsWith`).
-mercury = { path = "../mercury", features = ["testing"] }
+mercury = { version = "0.5", path = "../mercury", features = ["testing"] }
 
 [lints]
 workspace = true
