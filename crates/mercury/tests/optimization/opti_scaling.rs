@@ -56,6 +56,15 @@ fn explicit_objective_and_constraint_scaling() {
     assert!((sol.value(x).unwrap() - 1e6).abs() < 1e-3);
 }
 
+/// Bounds of -0.0 and 0.0 are one bound, so the row is an equality.
+#[test]
+fn signed_zero_bounds_are_an_equality() {
+    let mut opti = Opti::new();
+    let y = opti.variable(Var::new(0.0)).unwrap();
+    opti.subject_to(Constraint::between(-0.0, y, 0.0)).unwrap();
+    assert!(analyze(&opti).constraints[0].is_equality());
+}
+
 #[test]
 fn large_unscaled_objective_and_constraint_are_flagged() {
     let mut opti = Opti::new();
