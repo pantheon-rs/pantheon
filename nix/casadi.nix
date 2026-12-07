@@ -17,7 +17,7 @@ pkgs.stdenv.mkDerivation {
 
   src = pkgs.fetchzip {
     url = "https://github.com/casadi/casadi/releases/download/nightly-main/casadi-main-linux64-rust.zip";
-    hash = "sha256-4QD5mP+KdZUB1O4LgAFEnqP6vXJrzgOadvK64TkAPaM=";
+    hash = "sha256-F+xF8FLxeUdVKE4Hw+Carzm46c60uUdZT1I+n0/Uil0=";
     stripRoot = false;
   };
 
