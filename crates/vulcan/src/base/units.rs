@@ -1,6 +1,7 @@
 //! Unit conversions, written once over [`Float`].
 //!
-//! Every factor is exact, from the definitions of the units: the
+//! Every factor comes exactly from the definitions of the units (products
+//! of defined values, such as `lbm · g₀`, are exact to one rounding): the
 //! international foot and pound (1959), the nautical mile (1929), the
 //! standard acceleration of gravity, which ties pound-force and slug to the
 //! pound, and the standard atmosphere. Conversions into SI multiply by the
@@ -34,7 +35,7 @@ pub const M_PER_KM: f64 = 1000.0;
 pub const MPS_PER_KT: f64 = M_PER_NMI / 3600.0;
 /// Kilograms per pound (mass): exact (1959).
 pub const KG_PER_LBM: f64 = 0.453_592_37;
-/// Newtons per pound-force, `lbm · g₀`: exact.
+/// Newtons per pound-force, `lbm · g₀`: exact to one rounding.
 pub const N_PER_LBF: f64 = KG_PER_LBM * G0_MPS2;
 /// Kilograms per slug, `lbf · s² / ft`: about 14.5939.
 pub const KG_PER_SLUG: f64 = N_PER_LBF / M_PER_FT;
@@ -225,14 +226,14 @@ pub fn kelvin_to_celsius<T: Float>(k: T) -> T {
     k - KELVIN_AT_ZERO_CELSIUS
 }
 
-/// Degrees Rankine to kelvin, `R · 5/9`.
+/// Degrees Rankine to kelvin, `R / 1.8`.
 pub fn rankine_to_kelvin<T: Float>(r: T) -> T {
-    r * 5.0 / 9.0
+    r / 1.8
 }
 
-/// Kelvin to degrees Rankine, `K · 9/5`.
+/// Kelvin to degrees Rankine, `K · 1.8`.
 pub fn kelvin_to_rankine<T: Float>(k: T) -> T {
-    k * 9.0 / 5.0
+    k * 1.8
 }
 
 /// Degrees Fahrenheit to kelvin, through Rankine: `(F + 459.67) · 5/9`.

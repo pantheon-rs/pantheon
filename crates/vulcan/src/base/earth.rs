@@ -19,6 +19,10 @@
 //! ```
 
 /// A reference ellipsoid: its defining parameters and derived quantities.
+///
+/// Build one with [`EarthModel::new`], which computes the derived fields
+/// from the defining ones; the fields are public for reading, and a struct
+/// literal can make them disagree. The flattening must be in `[0, 1)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EarthModel {
     /// Semi-major axis (equatorial radius) `a`, in m.

@@ -9,7 +9,6 @@
 //! is exact as well (Sterbenz); for `[0, 2π)` and `[0, 360)` adding a turn
 //! to a negative remainder rounds once. The derivative is 1 everywhere
 //! except at the jumps.
-
 //!
 //! ```
 //! use core::f64::consts::PI;
