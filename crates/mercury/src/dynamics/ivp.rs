@@ -172,7 +172,8 @@ const ERROR_EXPONENT: f64 = -0.2;
 /// without it the output is every accepted step.
 ///
 /// # Errors
-/// - [`Error::Invalid`] for an empty state, equal or non-finite endpoints,
+/// - [`Error::Invalid`] for an empty or non-finite state, equal or
+///   non-finite endpoints,
 ///   tolerances that are not positive (`atol` may be zero), a non-positive
 ///   step limit or first step, or `t_eval` outside `t_span` or not strictly
 ///   monotone in the direction of integration.
@@ -478,8 +479,8 @@ fn validate(
     opts: &IvpOptions,
 ) -> Result<()> {
     let invalid = |what: &str| Err(Error::Invalid(format!("solve_ivp: {what}")));
-    if y0.is_empty() {
-        return invalid("y0 must be non-empty");
+    if y0.is_empty() || !y0.iter().all(|y| y.is_finite()) {
+        return invalid("y0 must be non-empty and finite");
     }
     if !(t0.is_finite() && tf.is_finite()) || (tf - t0).abs() == 0.0 {
         return invalid("t_span endpoints must be finite and differ");
@@ -583,7 +584,8 @@ pub struct SecondOrderSolution {
 ///
 /// # Errors
 /// - [`Error::Invalid`] for fewer than 2 samples, zero substeps, equal or
-///   non-finite endpoints, or empty or mismatched `q0` and `v0`.
+///   non-finite endpoints, or empty, non-finite or mismatched `q0` and
+///   `v0`.
 /// - [`Error::Shape`] if `a` returns a vector of another length.
 /// - [`Error::Integration`] with the time reached if the state turns
 ///   non-finite.
@@ -600,9 +602,9 @@ where
 {
     let what = "solve_second_order_ivp";
     validate_fixed(what, (t0, tf), q0, n_eval, opts.substeps)?;
-    if q0.len() != v0.len() {
+    if q0.len() != v0.len() || !v0.iter().all(|v| v.is_finite()) {
         return Err(Error::Invalid(format!(
-            "{what}: q0 and v0 must have the same length"
+            "{what}: v0 must be finite and as long as q0"
         )));
     }
     let times = sample_times((t0, tf), n_eval);
@@ -693,8 +695,9 @@ impl Default for MassMatrixOptions {
 ///
 /// # Errors
 /// - [`Error::Invalid`] for fewer than 2 samples, zero substeps or Newton
-///   iterations, non-positive difference step or Newton tolerance, equal or
-///   non-finite endpoints, or an empty `y0`.
+///   iterations, a difference step or Newton tolerance that is not positive
+///   and finite, equal or non-finite endpoints, or an empty or non-finite
+///   `y0`.
 /// - [`Error::Shape`] if `f` or `M` has the wrong size.
 /// - [`Error::Integration`] with the time reached for a singular iteration
 ///   matrix, a BDF1 Newton iteration that does not converge, or a state
@@ -714,9 +717,13 @@ where
 {
     let what = "solve_ivp_mass_matrix";
     validate_fixed(what, (t0, tf), y0, n_eval, opts.substeps)?;
-    if !(opts.fd_epsilon > 0.0 && opts.newton_tolerance > 0.0) || opts.max_newton_iterations == 0 {
+    let positive = |x: f64| x > 0.0 && x.is_finite();
+    if !(positive(opts.fd_epsilon) && positive(opts.newton_tolerance))
+        || opts.max_newton_iterations == 0
+    {
         return Err(Error::Invalid(format!(
-            "{what}: fd_epsilon, newton_tolerance and max_newton_iterations must be positive"
+            "{what}: fd_epsilon and newton_tolerance must be positive and finite, and \
+             max_newton_iterations nonzero"
         )));
     }
     let n = y0.len();
@@ -817,8 +824,8 @@ fn validate_fixed(
     if !(t0.is_finite() && tf.is_finite()) || (tf - t0).abs() == 0.0 {
         return invalid("t_span endpoints must be finite and differ");
     }
-    if y0.is_empty() {
-        return invalid("the initial state must be non-empty");
+    if y0.is_empty() || !y0.iter().all(|y| y.is_finite()) {
+        return invalid("the initial state must be non-empty and finite");
     }
     Ok(())
 }

@@ -229,6 +229,75 @@ fn factorization_failures_are_errors() {
     ));
 }
 
+#[test]
+fn non_finite_inputs_and_bad_options_are_named() {
+    let a = grid(3, 1.0);
+    let mut b = rhs(9);
+    b[4] = f64::NAN;
+    let policies = [
+        vec![LinearSolvePolicy::Dense(DenseSolver::Lu)],
+        general_policies(),
+    ]
+    .concat();
+    for policy in &policies {
+        for result in [
+            solve_sparse(&a, &b, policy),
+            solve_dense(&dense_of(&a), &b, policy),
+        ] {
+            match result {
+                Err(Error::Invalid(m)) => assert!(m.contains("element 4"), "{policy:?}: {m}"),
+                other => panic!("{policy:?}: {other:?}"),
+            }
+        }
+    }
+    let mut values = dense_of(&a).as_slice().to_vec();
+    values[10] = f64::INFINITY;
+    let infinite = Matrix::from_column_major(9, 9, values).unwrap();
+    match solve_dense(&infinite, &rhs(9), &LinearSolvePolicy::default()) {
+        Err(Error::Invalid(m)) => assert!(m.contains("matrix"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+    let zero_restart = LinearSolvePolicy::Iterative(IterativeOptions {
+        solver: IterativeSolver::Gmres,
+        restart: 0,
+        ..IterativeOptions::default()
+    });
+    assert!(matches!(
+        solve_sparse(&a, &rhs(9), &zero_restart),
+        Err(Error::Invalid(m)) if m.contains("restart")
+    ));
+}
+
+/// GMRES ends with an error, not a panic or a spent iteration budget, when
+/// a breakdown or an overflow makes its iterate non-finite.
+#[test]
+fn gmres_stops_when_its_iterate_turns_non_finite() {
+    // A = [[0, 1], [0, 0]], b = (1, 0): A b = 0, so Arnoldi stops at once
+    // with a zero Hessenberg pivot, and the solution (c, 1) is not in the
+    // Krylov space span{b}.
+    let a = SparseMatrix::from_triplets(2, 2, &[(0, 1, 1.0)]).unwrap();
+    let policy = LinearSolvePolicy::Iterative(IterativeOptions {
+        solver: IterativeSolver::Gmres,
+        preconditioner: Preconditioner::None,
+        max_iterations: 1000,
+        ..IterativeOptions::default()
+    });
+    match solve_sparse(&a, &[1.0, 0.0], &policy) {
+        Err(Error::NotConverged { iterations, .. }) => assert_eq!(iterations, 1),
+        other => panic!("{other:?}"),
+    }
+    // Arnoldi overflows on a finite matrix this large: A v is infinite and
+    // Gram-Schmidt turns it into NaN, which ends the solve as an error.
+    let big = 1.7e308;
+    let a =
+        SparseMatrix::from_triplets(2, 2, &[(0, 0, big), (0, 1, big), (1, 0, big), (1, 1, -big)])
+            .unwrap();
+    assert!(matches!(
+        solve_sparse(&a, &[1.0, 1.0], &policy),
+        Err(Error::NotConverged { .. })
+    ));
+}
+
 /// A Newton step on a sparse traced residual: the Jacobian's CCS values
 /// go to the sparse solvers without densifying.
 #[test]

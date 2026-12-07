@@ -238,6 +238,11 @@ fn bad_problems_and_options_are_errors() {
             trust_region_damping_increase: 1.0,
             ..RootOptions::default()
         },
+        RootOptions {
+            pseudo_transient_dt0: 2.0,
+            pseudo_transient_dt_max: 1.0,
+            ..RootOptions::default()
+        },
     ] {
         assert!(matches!(
             RootSolver::new(&rosenbrock(), bad),

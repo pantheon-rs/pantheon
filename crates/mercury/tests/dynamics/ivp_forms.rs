@@ -193,6 +193,14 @@ fn native_failures_are_errors() {
             fd_epsilon: 0.0,
             ..MassMatrixOptions::default()
         },
+        MassMatrixOptions {
+            fd_epsilon: f64::INFINITY,
+            ..MassMatrixOptions::default()
+        },
+        MassMatrixOptions {
+            newton_tolerance: f64::INFINITY,
+            ..MassMatrixOptions::default()
+        },
     ];
     for opts in bad_options {
         assert!(matches!(
@@ -417,4 +425,36 @@ fn traced_singular_mass_matrix_is_a_dae() {
         Function::mass_matrix_integrator("dae", &f, &none, 0.0, &[1.0], &opts),
         Err(Error::Invalid(_))
     ));
+}
+
+/// A non-finite initial state is a bad request, not a failed integration.
+#[test]
+fn non_finite_initial_states_are_rejected() {
+    let grow = |_t: f64, y: &[f64]| vec![y[0]];
+    let identity = |_t: f64, _y: &[f64]| Matrix::from_column_major(1, 1, vec![1.0]).unwrap();
+    assert!(matches!(
+        solve_ivp_mass_matrix(
+            grow,
+            identity,
+            (0.0, 1.0),
+            &[f64::INFINITY],
+            3,
+            &MassMatrixOptions::default()
+        ),
+        Err(Error::Invalid(_))
+    ));
+    let a = |_t: f64, q: &[f64]| vec![-q[0]];
+    for (q0, v0) in [(f64::NAN, 0.0), (1.0, f64::INFINITY)] {
+        assert!(matches!(
+            solve_second_order_ivp(
+                a,
+                (0.0, 1.0),
+                &[q0],
+                &[v0],
+                10,
+                &SecondOrderOptions::default()
+            ),
+            Err(Error::Invalid(_))
+        ));
+    }
 }

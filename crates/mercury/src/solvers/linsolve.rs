@@ -103,7 +103,7 @@ pub struct IterativeOptions {
     pub tolerance: f64,
     /// Iteration limit. Default 1000.
     pub max_iterations: usize,
-    /// GMRES restart length. Default 30.
+    /// GMRES restart length, nonzero; capped at the system size. Default 30.
     pub restart: usize,
 }
 
@@ -254,7 +254,8 @@ impl SparseMatrix {
 ///
 /// # Errors
 /// [`Error::Shape`] if `b` does not have one entry per row of `A`;
-/// [`Error::Invalid`] if the backend needs a square (or, for QR, square or
+/// [`Error::Invalid`] if `A` or `b` has an infinite or NaN element, the
+/// backend needs a square (or, for QR, square or
 /// tall) matrix and `A` is not, the factorization fails (not positive
 /// definite, singular), or the result is not finite;
 /// [`Error::NotConverged`] if an iterative solve does not reach its
@@ -265,6 +266,7 @@ pub fn solve_dense(a: &Matrix, b: &[f64], policy: &LinearSolvePolicy) -> Result<
         a.rows(),
         b.len(),
     )?;
+    finite_inputs(a.as_slice(), b)?;
     let x = match policy {
         LinearSolvePolicy::Dense(solver) => dense(a, b, *solver)?,
         LinearSolvePolicy::SparseDirect(solver) => {
@@ -289,6 +291,7 @@ pub fn solve_sparse(a: &SparseMatrix, b: &[f64], policy: &LinearSolvePolicy) -> 
         a.sparsity.rows(),
         b.len(),
     )?;
+    finite_inputs(&a.values, b)?;
     let x = match policy {
         LinearSolvePolicy::Dense(solver) => dense(&a.to_dense(), b, *solver)?,
         LinearSolvePolicy::SparseDirect(solver) => sparse_direct(a, b, *solver)?,
@@ -304,6 +307,22 @@ pub fn solve_sparse(a: &SparseMatrix, b: &[f64], policy: &LinearSolvePolicy) -> 
         }
     };
     finite(x)
+}
+
+/// Rejects a non-finite `A` or `b` up front, so that the singular-matrix
+/// message of [`finite`] only ever means a singular matrix.
+fn finite_inputs(a: &[f64], b: &[f64]) -> Result<()> {
+    if !a.iter().all(|v| v.is_finite()) {
+        return Err(Error::Invalid(
+            "linear solve: the matrix has an infinite or NaN element".to_owned(),
+        ));
+    }
+    if let Some(i) = b.iter().position(|v| !v.is_finite()) {
+        return Err(Error::Invalid(format!(
+            "linear solve: right-hand side element {i} is not finite"
+        )));
+    }
+    Ok(())
 }
 
 fn finite(x: Vec<f64>) -> Result<Vec<f64>> {
@@ -466,9 +485,14 @@ fn iterative(
 ) -> Result<Vec<f64>> {
     let n = a.nrows();
     square(n, a.ncols(), "an iterative solve")?;
-    if !(options.tolerance > 0.0 && options.tolerance.is_finite()) || options.max_iterations == 0 {
+    if !(options.tolerance > 0.0 && options.tolerance.is_finite())
+        || options.max_iterations == 0
+        || options.restart == 0
+    {
         return Err(Error::Invalid(
-            "IterativeOptions: tolerance must be positive and max_iterations nonzero".to_owned(),
+            "IterativeOptions: tolerance must be positive and finite, and max_iterations and \
+             restart nonzero"
+                .to_owned(),
         ));
     }
     let precond = Diagonal {
@@ -546,7 +570,7 @@ fn gmres(
     options: &IterativeOptions,
 ) -> Result<Vec<f64>> {
     let n = b.len();
-    let m = options.restart.clamp(1, n.max(1));
+    let m = options.restart.min(n.max(1));
     let mut buffer = MemBuffer::new(a.apply_scratch(1, Par::Seq));
     let mut x = vec![0.0; n];
     let mut iterations = 0;
@@ -555,6 +579,11 @@ fn gmres(
         let beta = norm(&residual);
         if beta / b_norm <= options.tolerance {
             return Ok(x);
+        }
+        if !beta.is_finite() {
+            // A zero pivot in the back substitution (a singular matrix) or
+            // an overflow made x non-finite; no later cycle can recover.
+            break;
         }
         let mut basis: Vec<Vec<f64>> = vec![residual.iter().map(|r| r / beta).collect()];
         // Hessenberg columns after rotation, the rotations, and the
@@ -598,8 +627,10 @@ fn gmres(
             if w_norm > 0.0 {
                 basis.push(w.iter().map(|w| w / w_norm).collect());
             }
+            // Without a next basis vector (an exact breakdown, or a NaN
+            // norm) the cycle ends here.
             if relative <= options.tolerance
-                || w_norm == 0.0
+                || basis.len() == k + 1
                 || iterations >= options.max_iterations
             {
                 break;
