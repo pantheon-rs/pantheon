@@ -226,13 +226,19 @@ fn rejects_bad_requests() {
             &OdeOptions { solver, ..o },
         ));
     }
-    invalid(Function::integrator(
-        "s",
-        &f,
-        0.0,
-        &[1.0],
-        &OdeOptions { reltol: 0.0, ..o },
-    ));
+    for (abstol, reltol) in [(1e-10, 0.0), (f64::INFINITY, 1e-10), (1e-10, f64::NAN)] {
+        invalid(Function::integrator(
+            "s",
+            &f,
+            0.0,
+            &[1.0],
+            &OdeOptions {
+                abstol,
+                reltol,
+                ..o
+            },
+        ));
+    }
     // Wrong signatures: a vector t, and ẋ shorter than x.
     let vector_t = Function::trace("d", &[("t", 2), ("x", 2)], &["xdot"], |a| {
         vec![a[1].clone()]

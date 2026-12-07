@@ -56,18 +56,22 @@ pub enum Distribution {
     },
 }
 
+fn above_minus_one(v: f64) -> bool {
+    v > -1.0 && v.is_finite()
+}
+
 impl Distribution {
     pub(crate) fn validate(self, what: &str) -> Result<()> {
         let ok = match self {
             Self::Normal | Self::Uniform => true,
-            Self::Beta { alpha, beta } => alpha > -1.0 && beta > -1.0,
-            Self::Gamma { alpha } => alpha > -1.0,
+            Self::Beta { alpha, beta } => above_minus_one(alpha) && above_minus_one(beta),
+            Self::Gamma { alpha } => above_minus_one(alpha),
         };
         if ok {
             Ok(())
         } else {
             Err(Error::Invalid(format!(
-                "{what}: distribution parameters must exceed -1, got {self:?}"
+                "{what}: distribution parameters must be finite and exceed -1, got {self:?}"
             )))
         }
     }
@@ -79,7 +83,7 @@ impl Distribution {
     /// The raw moment `E[X^degree]`.
     ///
     /// # Errors
-    /// [`Error::Invalid`] for parameters at or below -1.
+    /// [`Error::Invalid`] for parameters at or below -1 or not finite.
     pub fn moment(self, degree: usize) -> Result<f64> {
         self.validate("moment")?;
         Ok(match self {
@@ -473,8 +477,8 @@ fn gauss_kronrod_rule(dist: Distribution, order: usize, level: usize) -> Result<
 /// its `level` is `order`.
 ///
 /// # Errors
-/// [`Error::Invalid`] for a zero order, distribution parameters at or
-/// below -1, Clenshaw-Curtis on an unbounded distribution, or
+/// [`Error::Invalid`] for a zero order, distribution parameters at or below
+/// -1 or not finite, Clenshaw-Curtis on an unbounded distribution, or
 /// Gauss-Kronrod other than uniform with order 7 or 15.
 pub fn stochastic_quadrature_rule(
     dist: Distribution,
@@ -621,9 +625,9 @@ impl Default for SmolyakOptions {
 /// dropped unless [`SmolyakOptions::zero_weight_tolerance`] is `None`.
 ///
 /// # Errors
-/// [`Error::Invalid`] for no dimensions, level 0, a non-positive merge
-/// tolerance, a negative zero-weight tolerance, every point cancelling, or
-/// as [`stochastic_quadrature_level`].
+/// [`Error::Invalid`] for no dimensions, level 0, a merge tolerance that is
+/// not positive and finite, a negative zero-weight tolerance, every point
+/// cancelling, or as [`stochastic_quadrature_level`].
 pub fn smolyak_sparse_grid(
     dims: &[Distribution],
     level: usize,
@@ -636,8 +640,8 @@ pub fn smolyak_sparse_grid(
     if level == 0 {
         return invalid("level must be positive");
     }
-    if opts.merge_tolerance.is_nan() || opts.merge_tolerance <= 0.0 {
-        return invalid("merge_tolerance must be positive");
+    if !(opts.merge_tolerance > 0.0 && opts.merge_tolerance.is_finite()) {
+        return invalid("merge_tolerance must be positive and finite");
     }
     if opts
         .zero_weight_tolerance

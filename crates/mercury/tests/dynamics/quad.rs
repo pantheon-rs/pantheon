@@ -110,6 +110,16 @@ fn failures_report_where() {
                 ..opts
             },
         ),
+        // An infinite abstol would accept the first estimate, however wrong.
+        quad(
+            |x| x,
+            0.0,
+            1.0,
+            &QuadOptions {
+                abstol: f64::INFINITY,
+                ..opts
+            },
+        ),
     ] {
         assert!(matches!(bad, Err(Error::Invalid(_))));
     }

@@ -291,6 +291,7 @@ fn invalid_inputs_are_errors() {
     for nodes in [
         &[0.0][..],
         &[0.0, 0.5, 0.0],
+        &[-0.0, 0.5, 0.0],
         &[0.0, f64::NAN],
         &[0.0, f64::INFINITY],
     ] {

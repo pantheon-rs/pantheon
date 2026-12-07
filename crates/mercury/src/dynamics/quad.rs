@@ -67,8 +67,8 @@ struct Piece {
 /// ```
 ///
 /// # Errors
-/// - [`Error::Invalid`] for non-finite limits or tolerances that are not
-///   positive (`abstol` may be zero) or a zero interval limit.
+/// - [`Error::Invalid`] for non-finite limits, tolerances that are not
+///   positive and finite (`abstol` may be zero), or a zero `max_intervals`.
 /// - [`Error::Integration`] with `t` the abscissa concerned when the
 ///   integrand is non-finite there, or when the tolerance is not met within
 ///   `max_intervals` subintervals or before the worst one is too narrow to
@@ -81,8 +81,9 @@ where
     if !(a.is_finite() && b.is_finite()) {
         return invalid("limits must be finite");
     }
-    if !(opts.reltol > 0.0 && opts.reltol.is_finite() && opts.abstol >= 0.0) {
-        return invalid("reltol must be positive and abstol non-negative");
+    let finite_tolerances = opts.reltol.is_finite() && opts.abstol.is_finite();
+    if !(finite_tolerances && opts.reltol > 0.0 && opts.abstol >= 0.0) {
+        return invalid("reltol must be positive and abstol non-negative, both finite");
     }
     if opts.max_intervals == 0 {
         return invalid("max_intervals must be positive");
