@@ -226,7 +226,12 @@ fn rejects_bad_requests() {
             &OdeOptions { solver, ..o },
         ));
     }
-    for (abstol, reltol) in [(1e-10, 0.0), (f64::INFINITY, 1e-10), (1e-10, f64::NAN)] {
+    for (abstol, reltol) in [
+        (1e-10, 0.0),
+        (f64::INFINITY, 1e-10),
+        (1e-10, f64::INFINITY),
+        (1e-10, f64::NAN),
+    ] {
         invalid(Function::integrator(
             "s",
             &f,
