@@ -252,6 +252,10 @@ fn integers_cover_their_range() {
     // The whole i64 range, and a single value.
     let _ = uniform_int(&k, 1, i64::MIN, i64::MAX);
     assert_eq!(uniform_int(&k, 2, 5, 5), 5);
+    // Swapped bounds draw from the same range as ordered ones.
+    for i in 0..1_000 {
+        assert_eq!(uniform_int(&k, i, 3, -3), uniform_int(&k, i, -3, 3));
+    }
 }
 
 /// The sample covariance of correlated draws approaches `L Lᵀ`.

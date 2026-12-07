@@ -11,7 +11,9 @@
 //!
 //! Floating-point draws use only `libm` operations (`ln`, `sqrt`, `sin`,
 //! `cos`), so host and flight target give the same bits; the `arm-golden`
-//! check holds them on a Cortex-M4F.
+//! check holds them on a Cortex-M4F. That bit-exactness is why the draws
+//! are `f64` rather than generic over [`Float`]: a dispersion is a number
+//! chosen before a run, never a traced expression.
 //!
 //! ```
 //! use atlas::random::{Key, normal, uniform};
@@ -124,21 +126,29 @@ pub fn uniform(key: &Key, index: u64) -> f64 {
     unit(random_u64(key, index))
 }
 
-/// Draw `index` of stream `key`, uniform on `[low, high)`.
+/// Draw `index` of stream `key`, uniform between `low` and `high`:
+/// `low + (high - low) · u` for `u` from [`uniform`].
+///
+/// For `low < high` the exact value lies in `[low, high)`, but the rounded
+/// one can equal `high` when the interval is narrow next to the size of its
+/// bounds. Swapped bounds draw from `(high, low]`, and a NaN bound gives
+/// NaN, as the formula does.
 pub fn uniform_in(key: &Key, index: u64, low: f64, high: f64) -> f64 {
     low + (high - low) * uniform(key, index)
 }
 
-/// Draw `index` of stream `key`, an integer uniform on `[low, high]`
-/// (`low <= high`).
+/// Draw `index` of stream `key`, an integer uniform on the closed range
+/// between `low` and `high`; the order of the bounds does not matter.
 ///
-/// It is the high word of `random_u64 · (high - low + 1)`, Lemire's
-/// multiply-shift without the rejection step, so it stays one draw per
-/// index; its bias is below `(high - low + 1) / 2⁶⁴`.
+/// It is the smaller bound plus the high word of
+/// `random_u64 · (|high - low| + 1)`, Lemire's multiply-shift without the
+/// rejection step, so it stays one draw per index; its bias is below
+/// `(|high - low| + 1) / 2⁶⁴`.
 pub fn uniform_int(key: &Key, index: u64, low: i64, high: i64) -> i64 {
+    let start = low.min(high);
     let span = u128::from(high.abs_diff(low)) + 1;
     let offset = (u128::from(random_u64(key, index)) * span) >> 64;
-    low.wrapping_add(offset as i64)
+    start.wrapping_add(offset as i64)
 }
 
 /// Draw `index` of stream `key`, standard normal.
@@ -169,6 +179,9 @@ pub fn normal_with(key: &Key, index: u64, mean: f64, std_dev: f64) -> f64 {
 
 /// Draw `index` of stream `key`, a vector of `N` independent standard
 /// normals: element `j` is [`normal`] at `N · index + j`.
+///
+/// The normal index wraps modulo `2⁶⁴`, so indices up to `2⁶⁴ / N` give
+/// disjoint draws; past that, vectors reuse earlier normals.
 pub fn gaussian<const N: usize>(key: &Key, index: u64) -> SVector<f64, N> {
     let base = index.wrapping_mul(N as u64);
     SVector::<f64, N>::from_fn(|j, _| normal(key, base.wrapping_add(j as u64)))
