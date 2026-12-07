@@ -47,7 +47,7 @@ const fn pivoting_system() -> (SMatrix<f64, 4, 4>, SMatrix<f64, 4, 2>) {
 
 /// Every case, computed now.
 #[allow(clippy::too_many_lines)]
-pub fn cases() -> [Case; 30] {
+pub fn cases() -> [Case; 34] {
     [
         case!(Float::sin(0.5), 0x3fde_aee8_744b_05f0),
         case!(Float::cos(0.5), 0x3fec_1528_065b_7d50),
@@ -60,6 +60,10 @@ pub fn cases() -> [Case; 30] {
         case!(Float::sinh(0.8), 0x3fec_6b5d_3c9c_16ef),
         case!(Float::cosh(0.8), 0x3ff5_6622_2fae_825a),
         case!(Float::tanh(0.7), 0x3fe3_56fb_17af_2e90),
+        case!(Float::asinh(0.6), 0x3fe2_33d0_4626_9394),
+        case!(Float::acosh(1.7), 0x3ff1_f8c1_0d01_0fe6),
+        case!(Float::atanh(0.45), 0x3fdf_0554_513b_1b4c),
+        case!(Float::exp2(3.3), 0x4023_b2c4_7bff_8328),
         case!(Float::exp(1.5), 0x4011_ed3f_e64f_c541),
         case!(Float::exp_m1(1e-5), 0x3ee4_f8bc_681c_dfb6),
         case!(Float::ln(3.0), 0x3ff1_93ea_7aad_030a),

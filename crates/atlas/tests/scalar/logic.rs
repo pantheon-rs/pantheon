@@ -80,6 +80,7 @@ fn clamp_limits_and_skips_nan() {
     assert_eq!(clamp(0.25, 0.0, 1.0), 0.25);
     // NaN-skipping max and min: a NaN input lands on the lower bound.
     assert_eq!(clamp(f64::NAN, 0.0, 1.0), 0.0);
+    assert_eq!(clamp(0.5, 1.0, 0.0), 0.0, "inverted bounds give upper");
 }
 
 #[test]

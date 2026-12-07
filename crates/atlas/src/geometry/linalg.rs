@@ -100,7 +100,8 @@ pub fn inner<T: Float, const R: usize, const C: usize>(
 /// the largest square is 1: the result is finite whenever the true norm is
 /// representable, and nonzero for a nonzero input. The scale cancels
 /// exactly, from derivatives too. The derivative at the zero vector is NaN,
-/// as for `sqrt` at zero.
+/// as for `sqrt` at zero. An infinite element gives NaN, not infinity,
+/// since it is divided by itself; so does a NaN element.
 pub fn norm<T: Float, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T {
     let (unit, m) = balanced(a);
     inner(&unit, &unit).sqrt() * m
@@ -109,7 +110,8 @@ pub fn norm<T: Float, const R: usize, const C: usize>(a: &SMatrix<T, R, C>) -> T
 /// `a / norm(a)`.
 ///
 /// Computed from the scaled elements, so it stays finite for any nonzero
-/// finite input. The zero vector gives NaN elements: model code
+/// finite input. The zero vector, or any non-finite element, gives NaN
+/// elements: model code
 /// cannot branch on the norm, so guard the input (for example with
 /// [`if_else`](crate::if_else)) where it can vanish.
 pub fn normalize<T: Float, const R: usize, const C: usize>(
