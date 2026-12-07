@@ -83,8 +83,9 @@ impl OdeOptions {
         }
         let plugin = match self.solver {
             OdeSolver::Cvodes | OdeSolver::Idas => {
-                if !(self.abstol > 0.0 && self.reltol > 0.0) {
-                    return invalid("tolerances must be positive");
+                let positive = |v: f64| v > 0.0 && v.is_finite();
+                if !(positive(self.abstol) && positive(self.reltol)) {
+                    return invalid("tolerances must be positive and finite");
                 }
                 if self.max_steps == 0 {
                     return invalid("max_steps must be positive");
@@ -342,7 +343,8 @@ impl Function {
             || mass.output_shape(0) != (n, n)
         {
             return invalid(format!(
-                "rhs '{}' and mass '{}' must take (t, y) or (t, y, p) with scalar t and                  column vectors y and p, and return f (n) and M (n x n)",
+                "rhs '{}' and mass '{}' must take (t, y) or (t, y, p) with scalar t and \
+                 column vectors y and p, and return f (n) and M (n x n)",
                 rhs.name(),
                 mass.name()
             ));

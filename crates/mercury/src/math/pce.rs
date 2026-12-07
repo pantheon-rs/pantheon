@@ -87,7 +87,7 @@ pub struct PceTerm {
 /// to unit variance if `normalized`.
 ///
 /// # Errors
-/// [`Error::Invalid`] for distribution parameters at or below -1.
+/// [`Error::Invalid`] for distribution parameters at or below -1 or not finite.
 pub fn polynomial<T: Float>(
     dist: Distribution,
     degree: usize,
@@ -108,7 +108,7 @@ pub fn polynomial<T: Float>(
 /// Laguerre norms divided by their weight's total mass.
 ///
 /// # Errors
-/// [`Error::Invalid`] for distribution parameters at or below -1.
+/// [`Error::Invalid`] for distribution parameters at or below -1 or not finite.
 pub fn polynomial_squared_norm(dist: Distribution, degree: usize) -> Result<f64> {
     dist.validate("pce polynomial_squared_norm")?;
     Ok(squared_norm(dist, degree))
@@ -193,7 +193,7 @@ impl PceBasis {
     ///
     /// # Errors
     /// [`Error::Invalid`] for no dimensions, distribution parameters at or
-    /// below -1, or a basis whose size overflows `usize`.
+    /// below -1 or not finite, or a basis whose size overflows `usize`.
     pub fn new(dimensions: &[Distribution], order: usize, options: PceOptions) -> Result<Self> {
         if dimensions.is_empty() {
             return Err(Error::Invalid(

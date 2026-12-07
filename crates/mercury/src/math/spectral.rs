@@ -370,10 +370,9 @@ fn validate_nodes(what: &str, nodes: &[f64]) -> Result<()> {
     }
     let mut sorted = nodes.to_vec();
     sorted.sort_by(f64::total_cmp);
-    if let Some(&[x, _]) = sorted
-        .windows(2)
-        .find(|pair| pair[0].total_cmp(&pair[1]).is_eq())
-    {
+    // `==`, not `total_cmp`: -0.0 and 0.0 are the same node.
+    #[allow(clippy::float_cmp)]
+    if let Some(&[x, _]) = sorted.windows(2).find(|pair| pair[0] == pair[1]) {
         return Err(Error::Invalid(format!(
             "{what}: node {x} appears more than once"
         )));

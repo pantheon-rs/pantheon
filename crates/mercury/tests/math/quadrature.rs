@@ -302,6 +302,15 @@ fn bad_requests_are_rejected() {
                 ..opts
             },
         ),
+        // An infinite merge tolerance would merge every point into one.
+        smolyak_sparse_grid(
+            &[Distribution::Uniform],
+            2,
+            &SmolyakOptions {
+                merge_tolerance: f64::INFINITY,
+                ..opts
+            },
+        ),
         smolyak_sparse_grid(
             &[Distribution::Normal],
             2,
@@ -329,4 +338,15 @@ fn bad_requests_are_rejected() {
         .moment(1),
         Err(Error::Invalid(_))
     ));
+    for bad in [
+        Distribution::Gamma {
+            alpha: f64::INFINITY,
+        },
+        Distribution::Beta {
+            alpha: 0.0,
+            beta: f64::INFINITY,
+        },
+    ] {
+        assert!(matches!(bad.moment(1), Err(Error::Invalid(_))), "{bad:?}");
+    }
 }

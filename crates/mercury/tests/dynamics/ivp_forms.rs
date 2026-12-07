@@ -425,6 +425,20 @@ fn traced_singular_mass_matrix_is_a_dae() {
         Function::mass_matrix_integrator("dae", &f, &none, 0.0, &[1.0], &opts),
         Err(Error::Invalid(_))
     ));
+    // A mass matrix of the wrong size: the signature error names both.
+    let small = Function::trace_shaped(
+        "m1",
+        &[("t", (1, 1)), ("y", (2, 1))],
+        &[("m", (1, 1))],
+        |_| vec![vec![1.0.into()]],
+    )
+    .unwrap();
+    match Function::mass_matrix_integrator("dae", &f, &small, 0.0, &[1.0], &opts) {
+        Err(Error::Invalid(m)) => {
+            assert!(m.contains("'m1'") && !m.contains("  "), "{m}");
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 /// A non-finite initial state is a bad request, not a failed integration.

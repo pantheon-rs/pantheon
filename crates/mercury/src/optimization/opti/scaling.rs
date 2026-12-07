@@ -174,9 +174,11 @@ pub struct ConstraintScaling {
 }
 
 impl ConstraintScaling {
-    /// Whether the row is an equality.
+    /// Whether the row is an equality: finite bounds that are equal, with
+    /// `-0.0` and `0.0` the same bound.
+    #[allow(clippy::float_cmp)] // Equal bounds, not close ones.
     pub fn is_equality(&self) -> bool {
-        matches!((self.lower_bound, self.upper_bound), (Some(l), Some(u)) if l.total_cmp(&u).is_eq())
+        matches!((self.lower_bound, self.upper_bound), (Some(l), Some(u)) if l == u)
     }
 }
 
