@@ -3,7 +3,7 @@
 independent implementation of the standard (https://github.com/aerobench/ambiance).
 
 Run with `python ambiance_reference.py > ambiance_reference.rs`
-(ambiance 1.3.1, numpy).
+(ambiance 1.3.1, numpy), then `cargo fmt`.
 """
 
 from ambiance import Atmosphere

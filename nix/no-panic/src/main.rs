@@ -23,7 +23,8 @@ use atlas::rotation::{
 use atlas::{logic, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
-use vulcan::{air_data, angle, earth, units};
+use vulcan::geodetic::{self, Lla, Spherical};
+use vulcan::{air_data, angle, earth, local_frames, units};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -229,6 +230,43 @@ fn vulcan_atmosphere() {
     keep(air_data::air_data(&atmosphere, &v_air, opaque(3.0)));
 }
 
+fn vulcan_coordinates() {
+    let earth = opaque(earth::WGS84);
+    let lla = Lla {
+        lat_rad: opaque(0.5),
+        lon_rad: 0.2,
+        alt_m: 100.0,
+    };
+    let r = geodetic::ecef_from_lla(&lla, &earth);
+    keep(geodetic::lla_from_ecef(&r, &earth));
+    keep(geodetic::spherical_from_ecef(&r));
+    keep(geodetic::ecef_from_spherical(&Spherical {
+        lat_gc_rad: opaque(0.5),
+        lon_rad: 0.2,
+        radius_m: 7e6,
+    }));
+    keep(geodetic::geocentric_latitude_rad(lla.lat_rad, &earth));
+    keep(geodetic::geodetic_latitude_rad(lla.lat_rad, &earth));
+    keep(geodetic::prime_vertical_radius_m(lla.lat_rad, &earth));
+    keep(geodetic::meridian_radius_m(lla.lat_rad, &earth));
+    let angle = opaque(0.3);
+    keep(local_frames::dcm_ned_from_ecef(lla.lat_rad, angle));
+    keep(local_frames::dcm_enu_from_ecef(lla.lat_rad, angle));
+    let enu_from_ned: atlas::linalg::Matrix3<f64> = local_frames::dcm_enu_from_ned();
+    keep(enu_from_ned);
+    keep(local_frames::dcm_ned_from_ecef_at(&r, &earth));
+    keep(local_frames::dcm_enu_from_ecef_at(&r, &earth));
+    keep(local_frames::dcm_geocentric_ned_from_ecef_at(&r));
+    keep(local_frames::dcm_rail_from_ned(angle, angle));
+    keep(local_frames::dcm_cda_from_ned(angle));
+    let ned = local_frames::ned_from_ecef_m(&r, &lla, &earth);
+    keep(local_frames::ecef_from_ned_m(&ned, &lla, &earth));
+    let enu = local_frames::enu_from_ecef_m(&r, &lla, &earth);
+    keep(local_frames::ecef_from_enu_m(&enu, &lla, &earth));
+    let cda = local_frames::cda_from_ecef_m(&r, &lla, angle, &earth);
+    keep(local_frames::ecef_from_cda_m(&cda, &lla, angle, &earth));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -248,5 +286,6 @@ extern "C" fn _start() -> ! {
     sampling_and_logic();
     vulcan_base();
     vulcan_atmosphere();
+    vulcan_coordinates();
     loop {}
 }
