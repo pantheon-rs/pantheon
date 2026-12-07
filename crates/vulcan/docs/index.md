@@ -35,9 +35,12 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Earth model | `WGS84`, `GRS80` and `SPHERICAL` ellipsoids, derived `b`, `e²`, `e'²` and mean radius at compile time |
 | Units | Length, speed, mass, force, inertia, pressure and temperature conversions with exact factors |
 | Angles | Degrees, radians and arcseconds; branch-free wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)`, `[0, 360)` |
+| Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
+| Air data | Airspeed with wind, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip that stay finite at rest |
 
 The [architecture](architecture.md) states the rules every model follows
-and how models are tested.
+and how models are tested; the [examples](examples.md) are complete
+programs that CI builds and runs.
 
 ## Using Vulcan
 

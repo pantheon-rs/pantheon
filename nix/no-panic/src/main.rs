@@ -10,8 +10,8 @@ use atlas::euler::{
     EulerSequence, dcm_from_euler, euler_from_dcm, euler_from_quaternion, quaternion_from_euler,
 };
 use atlas::linalg::{
-    SMatrix, SVector, det, eig_symmetric, expm, expm_squarings, expm_with_squarings, inner, inv,
-    norm, normalize, pinv, solve,
+    SMatrix, SVector, Vector3, det, eig_symmetric, expm, expm_squarings, expm_with_squarings,
+    inner, inv, norm, normalize, pinv, solve,
 };
 use atlas::quaternion::{Quaternion, attitude_error, slerp, squad, squad_control_point};
 use atlas::rotation::{
@@ -22,7 +22,8 @@ use atlas::rotation::{
 };
 use atlas::{logic, spacing};
 use core::hint::black_box;
-use vulcan::{angle, earth, units};
+use vulcan::atmosphere::{self, exponential, ussa1976};
+use vulcan::{air_data, angle, earth, units};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -190,6 +191,44 @@ fn vulcan_base() {
     keep(angle::wrap_to_180(x));
 }
 
+fn vulcan_atmosphere() {
+    let z = opaque(12_000.0_f64);
+    keep(ussa1976::geopotential_altitude_m(z));
+    keep(ussa1976::geometric_altitude_m(z));
+    keep(ussa1976::gravity_mps2(z));
+    keep(ussa1976::temperature_k(z));
+    keep(ussa1976::pressure_pa(z));
+    keep(ussa1976::density_kgpm3(z));
+    keep(ussa1976::speed_of_sound_mps(z));
+    keep(ussa1976::dynamic_viscosity_pas(z));
+    keep(atmosphere::sutherland_viscosity_pas(z));
+    keep(exponential::isothermal_scale_height_m(z));
+    let model = opaque(exponential::STANDARD);
+    keep(model.density_kgpm3(z));
+    keep(model.pressure_pa(z));
+    keep(model.altitude_from_density_m(z));
+    keep(model.altitude_from_pressure_m(z));
+    keep(model.speed_of_sound_mps());
+    keep(model.state(z));
+    let atmosphere = ussa1976::state(z);
+    let v_ground = Vector3::new(opaque(200.0), 3.0, 5.0);
+    let v_air = air_data::air_velocity_mps(&v_ground, &Vector3::new(1.0, opaque(2.0), 0.0));
+    let speed = air_data::airspeed_mps(&v_air);
+    keep(air_data::dynamic_pressure_pa(
+        atmosphere.density_kgpm3,
+        speed,
+    ));
+    keep(air_data::mach(speed, atmosphere.speed_of_sound_mps));
+    keep(air_data::reynolds(
+        atmosphere.density_kgpm3,
+        speed,
+        z,
+        atmosphere.dynamic_viscosity_pas,
+    ));
+    keep(air_data::alpha_beta_rad(&v_air));
+    keep(air_data::air_data(&atmosphere, &v_air, opaque(3.0)));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -208,5 +247,6 @@ extern "C" fn _start() -> ! {
     attitude();
     sampling_and_logic();
     vulcan_base();
+    vulcan_atmosphere();
     loop {}
 }

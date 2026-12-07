@@ -29,6 +29,8 @@
 //! | [`earth`] | Reference ellipsoids: [`WGS84`](earth::WGS84), [`GRS80`](earth::GRS80), [`SPHERICAL`](earth::SPHERICAL) |
 //! | [`units`] | Unit conversions with exact factors: length, speed, mass, force, inertia, pressure, temperature |
 //! | [`angle`] | Degrees and radians, and wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)` and `[0, 360)` |
+//! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
+//! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -46,10 +48,14 @@
     )
 )]
 
+pub mod atmosphere;
+
+mod aero;
 mod base;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`vulcan::earth`, `vulcan::units`, ...).
+pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 
 /// The README and the site's guide pages, run as doctests so their examples

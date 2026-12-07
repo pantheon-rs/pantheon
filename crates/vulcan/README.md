@@ -24,6 +24,7 @@ assert!((wrap_to_pi(deg_to_rad(350.0)) - deg_to_rad(-10.0)).abs() < 1e-15);
 ```
 
 What is here: physical constants with their sources, the WGS 84, GRS 80
-and spherical Earth models, unit conversions with exact factors, and angle
-wrapping. The [guide](docs/index.md) has the contracts and the API is in
-rustdoc.
+and spherical Earth models, unit conversions with exact factors, angle
+wrapping, the U.S. Standard Atmosphere 1976 to 1000 km and an exponential
+atmosphere, and air data. The [guide](docs/index.md) has the contracts, the
+[examples](examples/) run in CI, and the API is in rustdoc.

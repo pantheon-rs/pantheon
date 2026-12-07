@@ -1,0 +1,35 @@
+# Examples
+
+Complete programs in [`crates/vulcan/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/vulcan/examples).
+CI builds and runs every one of them, so they stay in step with the API.
+Run one from the repository root:
+
+```bash
+cargo run -p vulcan --release --example atmosphere_profile
+```
+
+| Example | What it shows |
+| --- | --- |
+| [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
+| [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+
+## atmosphere_profile
+
+Temperature, pressure, density, speed of sound and viscosity of the U.S.
+Standard Atmosphere 1976 at its layer boundaries and above, with the ratio
+of the exponential model's density to the standard's.
+
+```rust,ignore
+{{#include ../examples/atmosphere_profile.rs}}
+```
+
+## air_data
+
+An aircraft climbing north through an easterly wind: the wind comes out of
+the ground velocity, the air velocity is rotated into body axes, and
+dynamic pressure, Mach, Reynolds number, angle of attack and sideslip
+follow from the standard atmosphere.
+
+```rust,ignore
+{{#include ../examples/air_data.rs}}
+```
