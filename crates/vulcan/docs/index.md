@@ -42,6 +42,7 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
 | Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles |
 | Mass properties | Mass, CG and inertia; sphere, cylinder and box; joining and removing parts by the parallel axis theorem; frame changes; principal axes that trace; physical checks as `Result` |
+| Rigid-body dynamics | 6-DOF state and derivative with any inertia tensor, packed to a 13-vector for integrators; inertia-rate and jet-damping terms for variable mass; translational dynamics in ECEF |
 | Air data | Airspeed with wind, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip that stay finite at rest |
 
 The [architecture](architecture.md) states the rules every model follows
