@@ -114,7 +114,9 @@ pub struct RootOptions {
     /// Broyden takes an exact Jacobian every this many accepted steps; 0
     /// never does. Default 8.
     pub broyden_jacobian_refresh: usize,
-    /// Initial pseudo-time step. Default `1e-2`.
+    /// Initial pseudo-time step, at most
+    /// [`pseudo_transient_dt_max`](Self::pseudo_transient_dt_max). Default
+    /// `1e-2`.
     pub pseudo_transient_dt0: f64,
     /// Pseudo-time step growth after an accepted step. Default 2.
     pub pseudo_transient_dt_growth: f64,
@@ -188,6 +190,10 @@ impl RootOptions {
                     && self.line_search_sufficient_decrease < 1.0,
             ),
             ("max_backtracking_steps", self.max_backtracking_steps > 0),
+            (
+                "pseudo_transient_dt0 (above pseudo_transient_dt_max)",
+                self.pseudo_transient_dt0 <= self.pseudo_transient_dt_max,
+            ),
             (
                 "pseudo_transient_dt_growth",
                 self.pseudo_transient_dt_growth >= 1.0

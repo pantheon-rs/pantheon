@@ -232,6 +232,7 @@ fn bad_requests_are_rejected() {
     let opts = IvpOptions::default();
     let bad = [
         solve_ivp(f, (0.0, 1.0), &[], None, &opts),
+        solve_ivp(f, (0.0, 1.0), &[f64::NAN], None, &opts),
         solve_ivp(f, (1.0, 1.0), &[1.0], None, &opts),
         solve_ivp(f, (0.0, f64::INFINITY), &[1.0], None, &opts),
         solve_ivp(
