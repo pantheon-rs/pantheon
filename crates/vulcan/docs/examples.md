@@ -10,6 +10,7 @@ just example vulcan atmosphere_profile
 
 | Example | What it shows |
 | --- | --- |
+| [`getting_started`](#getting_started) | One generic density function evaluated as `f64`, then traced and differentiated exactly by mercury |
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`geodesics`](#geodesics) | Great circles and ellipsoidal geodesics between airports, a waypoint out of the Cape, and a nearly antipodal pair |
@@ -30,6 +31,23 @@ just example vulcan atmosphere_profile
 | [`station_in_gcrs`](#station_in_gcrs) | A ground station carried into the GCRS with IERS parameters, and how far each lower Earth orientation fidelity puts it |
 | [`sunlit_orbit`](#sunlit_orbit) | Shadow entry and exit of a 400 km orbit by the conical model with the analytical Sun, and the Sun's and Moon's pulls beside the Earth's |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
+| [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
+| [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
+| [`slosh_stability`](#slosh_stability) | A pitch autopilot for a rocket with sloshing propellant, swept and then tuned by `Opti` through 500 RK4 steps of the step response |
+| [`hypersonic_reentry`](#hypersonic_reentry) | The constant bank that flies a glider furthest sideways from entry to 30 km, under heating and load limits, solved by `Opti` through 200 RK4 steps |
+| [`comprehensive_ascent`](#comprehensive_ascent) | A first stage's gravity turn with the pitch kick and a throttle bucket through max-Q chosen by `Opti` for the fastest burnout above 75 km |
+| [`lunar_transfer`](#lunar_transfer) | A porkchop of Lambert arcs from a 400 km parking orbit to the Moon in January 2027, refined by `Opti` through the propagator for the cheapest injection plus capture |
+
+## getting_started
+
+The write-once claim in one page: `air_density` is generic over `Float`, so
+it runs on `f64`, and `Function::trace` turns the same code into a CasADi
+graph whose exact gradient matches a central difference. Also shows a few
+unit conversions and constants.
+
+```rust,ignore
+{{#include ../examples/getting_started.rs}}
+```
 
 ## atmosphere_profile
 
@@ -262,4 +280,91 @@ range and endurance from the Breguet equations.
 
 ```rust,ignore
 {{#include ../examples/propulsion_budget.rs}}
+```
+
+## wind_climb
+
+The C++ demo's climb from 100 m to 2,000 m through a power-law shear,
+with a fuel rate that rises with the square of the airspeed needed
+against the headwind. The cost, the trapezoids between two waypoints, is
+written once over `Float`: the survey reads it in `f64`, and `Opti`
+traces it through Mercury to place the waypoints. The trapezoids make it
+nonconvex, so each corner of the feasible set is a local minimum; one
+solve from the uniform climb, as the C++ demo did, stops at one of them,
+so the example solves from four starts and keeps the best. Then the
+MIL-F-8785C moderate intensities at the chosen heights.
+
+```rust,ignore
+{{#include ../examples/wind_climb.rs}}
+```
+
+## orbital_optimization
+
+Three of the C++ demo's problems through `Opti`. A bi-elliptic transfer
+from 7,000 km to 105,000 km whose cost falls as its middle apoapsis
+rises, so the optimum is the bound. The lead angle for a Hohmann
+rendezvous, checked against its closed form, with `1 − cos` of the miss
+angle where the C++ squared its sine, which is also zero with the target
+opposite. And the split of a 28.5° plane change between the two burns
+of a transfer to GEO: about 8% at perigee.
+
+```rust,ignore
+{{#include ../examples/orbital_optimization.rs}}
+```
+
+## slosh_stability
+
+A rigid rocket with a gimbaled engine and a pendulum slosh analog of its
+propellant, coupled through the mass matrix of their kinetic energy, under
+a PD autopilot with a low-pass filter on the rate. A sweep of the gains
+picks a start, then `Opti` tunes both gains and the filter cutoff to
+minimize tracking error, slosh and gimbal use over the simulated step
+response, and the example checks the optimum is stationary by finite
+differences of the `f64` simulation.
+
+```rust,ignore
+{{#include ../examples/slosh_stability.rs}}
+```
+
+## hypersonic_reentry
+
+A lifting glider (L/D 1.5) enters at 120 km and 7.5 km/s and glides to
+30 km over a spherical Earth with the 1976 atmosphere. A sweep of constant
+bank angles shows the trade between turning and staying up; `Opti` then
+chooses the bank and the flight time for the most cross-range, with
+Sutton–Graves stagnation heating and load factor limited at every step.
+The heating limit binds.
+
+```rust,ignore
+{{#include ../examples/hypersonic_reentry.rs}}
+```
+
+## comprehensive_ascent
+
+A nine-engine first stage carrying its upper stage rises vertically,
+pitches over, and flies a gravity turn to burnout, through the 1976
+atmosphere with thrust falling with ambient pressure. The sweep shows that
+when the kick starts hardly matters once its size is matched, so `Opti`
+chooses the kick's size and how far to throttle back through max-Q, for
+the fastest burnout at 75 km or higher with dynamic pressure under 30 kPa.
+Both limits bind.
+
+```rust,ignore
+{{#include ../examples/comprehensive_ascent.rs}}
+```
+
+## lunar_transfer
+
+The Moon's position comes from the analytical ephemeris over January 2027.
+A porkchop grid of Lambert arcs from a 400 km parking orbit in the Moon's
+plane prices each departure day and time of flight as the injection burn
+plus the burn into a 100 km lunar orbit. `Opti` then refines the best cell.
+It chooses the day, the time of flight, the departure angle and the
+injection burn itself, flies that burn through the two-body propagator,
+and requires the arc to end at the Moon. The optimum is checked against a
+Lambert solve and against a Hohmann transfer to the Moon's distance on the
+arrival day.
+
+```rust,ignore
+{{#include ../examples/lunar_transfer.rs}}
 ```
