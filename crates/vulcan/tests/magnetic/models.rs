@@ -57,12 +57,13 @@ fn igrf14_matches_ppigrf() {
         let year = Date::new(y, mo, d).unwrap().decimal_year(0.0);
         let field = IGRF14.coefficients_at(year).unwrap();
         let b = field.field_ned_t(&site(lat, lon, alt), &WGS84) * 1e9;
-        // On the epochs the two agree to round-off; mid-2027 the two
-        // conventions for a fractional year differ by about 0.1 nT.
-        let tolerance = if mo == 1 { 1e-6 } else { 0.5 };
+        // Absolute bounds in nT. On the epochs the two agree to 3e-4 nT;
+        // mid-2027 the two conventions for a fractional year differ by up
+        // to 0.17 nT, while freezing the secular variation errs by ~300 nT.
+        let tolerance_nt = if mo == 1 { 1e-3 } else { 0.5 };
         for (got, want) in [(b.x, x), (b.y, east), (b.z, z)] {
             assert!(
-                (got - want).abs() < tolerance * want.abs().max(1.0),
+                (got - want).abs() < tolerance_nt,
                 "{y}-{mo}-{d} {lat} {lon} {alt} km: {got} vs {want}"
             );
         }
@@ -124,14 +125,14 @@ fn truncation_to_degree_one_is_the_dipole() {
     let gap = (truncated.field_ecef_t(&point) - dipole.field_ecef_t(&point)).norm();
     assert!(gap < 1e-15, "{gap}");
     // The 2025 north geomagnetic pole: about 80.8° N, 72.6° W.
-    let [x, y, z] = dipole.north_pole_ecef;
+    let [x, y, z] = dipole.north_pole_ecef();
     let lat = z.asin().to_degrees();
     let lon = y.atan2(x).to_degrees();
     assert!(
         (lat - 80.8).abs() < 0.1 && (lon + 72.6).abs() < 0.2,
         "{lat} {lon}"
     );
-    assert!((dipole.equatorial_field_t - 29.7e-6).abs() < 0.2e-6);
+    assert!((dipole.equatorial_field_t() - 29.7e-6).abs() < 0.2e-6);
 }
 
 #[test]

@@ -738,6 +738,11 @@ fn vulcan_magnetic() {
     keep(dipole.magnetic_latitude_rad(&r));
     keep(dipole.surface_intensity_t(opaque(0.3)));
     keep(dipole.inclination_rad(opaque(0.3)));
+    keep((
+        dipole.equatorial_field_t(),
+        dipole.radius_m(),
+        dipole.north_pole_ecef(),
+    ));
 }
 
 /// Vulcan's Earth orientation: the IAU 2006/2000A chain and its pieces.
@@ -749,6 +754,7 @@ fn vulcan_earth_orientation() {
         rows: opaque(&rows[..]),
     };
     keep(table.at(opaque(57_753.5)));
+    keep(eop.validated());
     let Ok(clock) = OrientationClock::new(opaque(Epoch::TAI_J2000), &eop) else {
         return;
     };

@@ -83,7 +83,7 @@ fn a_tilted_dipole_uses_its_axis_everywhere() {
         (90.0_f64 - 11.5).to_radians(),
         (-72.6_f64).to_radians(),
     );
-    let [x, y, z] = dipole.north_pole_ecef;
+    let [x, y, z] = dipole.north_pole_ecef();
     let axis = Vector3::new(x, y, z);
     let across = axis.cross(&Vector3::new(0.0, 0.0, 1.0)).normalize() * WGS84.a_m;
     assert!(dipole.magnetic_latitude_rad(&across).abs() < 1e-12);

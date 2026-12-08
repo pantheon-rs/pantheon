@@ -107,13 +107,52 @@ impl EarthOrientationParameters {
         dx_rad: 0.0,
         dy_rad: 0.0,
     };
+
+    /// The largest plausible `|UT1 − UTC|`: leap seconds keep it within
+    /// 0.9 s.
+    pub const MAX_UT1_MINUS_UTC_S: f64 = 1.0;
+
+    /// The largest plausible polar motion or pole offset, 2″. The pole
+    /// wanders within about 0.6″ and `dX`, `dY` stay under a
+    /// milliarcsecond, so this passes every IERS row and refuses
+    /// arcseconds or degrees given as radians.
+    pub const MAX_ANGLE_RAD: f64 = 2.0 * RAD_PER_ARCSEC;
+
+    /// These parameters, if every one is finite and within the bounds
+    /// above.
+    ///
+    /// # Errors
+    ///
+    /// [`EopError::Implausible`] otherwise.
+    pub fn validated(self) -> Result<Self, EopError> {
+        let angles = [self.x_p_rad, self.y_p_rad, self.dx_rad, self.dy_rad];
+        // Written so that NaN fails.
+        let plausible = Float::abs(self.ut1_minus_utc_s) <= Self::MAX_UT1_MINUS_UTC_S
+            && angles.iter().all(|&a| Float::abs(a) <= Self::MAX_ANGLE_RAD);
+        if plausible {
+            Ok(self)
+        } else {
+            Err(EopError::Implausible)
+        }
+    }
 }
 
-/// Why a table has no parameters for a date.
+/// Why there are no Earth orientation parameters, or no clock, for a date.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EopError {
     /// The date is outside the table, or not finite.
     OutsideTable,
+    /// A parameter is not finite or out of its plausible range; see
+    /// [`EarthOrientationParameters::validated`].
+    Implausible,
+    /// The epoch has no UTC: the leap-second table's error.
+    Time(TimeError),
+}
+
+impl From<TimeError> for EopError {
+    fn from(error: TimeError) -> Self {
+        Self::Time(error)
+    }
 }
 
 /// Daily Earth orientation parameters from the UTC day `first_mjd` on,
@@ -135,7 +174,8 @@ impl EopTable<'_> {
     /// # Errors
     ///
     /// [`EopError::OutsideTable`] before the first row, from the last on,
-    /// or for a date that is not finite.
+    /// or for a date that is not finite; [`EopError::Implausible`] if
+    /// either row around the date is.
     #[allow(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
@@ -152,6 +192,7 @@ impl EopTable<'_> {
         let (Some(a), Some(b)) = (self.rows.get(k), self.rows.get(k.saturating_add(1))) else {
             return Err(EopError::OutsideTable);
         };
+        let (a, b) = (a.validated()?, b.validated()?);
         let w = days - Float::floor(days);
         let lerp = |p: f64, q: f64| p + (q - p) * w;
         // A leap second makes UT1 − UTC jump by about +1 s.
@@ -181,8 +222,12 @@ impl OrientationClock {
     ///
     /// # Errors
     ///
-    /// The leap-second table's errors: UT1 is found through UTC.
-    pub fn new(epoch: Epoch, eop: &EarthOrientationParameters) -> Result<Self, TimeError> {
+    /// [`EopError::Implausible`] for parameters that
+    /// [`validated`](EarthOrientationParameters::validated) refuses, and
+    /// [`EopError::Time`] with the leap-second table's errors: UT1 is
+    /// found through UTC.
+    pub fn new(epoch: Epoch, eop: &EarthOrientationParameters) -> Result<Self, EopError> {
+        let eop = eop.validated()?;
         let tai_minus_utc_s = f64::from(epoch.tai_minus_utc_s()?);
         // UT1 = TT − (32.184 s + (TAI − UTC)) + (UT1 − UTC).
         let ut1_minus_tt_s = eop.ut1_minus_utc_s - tai_minus_utc_s - 32.184;
@@ -190,7 +235,7 @@ impl OrientationClock {
         Ok(Self {
             tt_at_zero: tt,
             ut1_at_zero: JulianDate::new(tt.day, tt.fraction + ut1_minus_tt_s / SECONDS_PER_DAY),
-            eop: *eop,
+            eop,
         })
     }
 

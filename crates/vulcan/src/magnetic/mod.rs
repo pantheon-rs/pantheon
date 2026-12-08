@@ -223,7 +223,9 @@ impl FieldCoefficients {
         dcm_ned_from_ecef(lla.lat_rad, lla.lon_rad) * self.field_ecef_t(&r_ecef_m)
     }
 
-    /// The centered dipole of the degree-1 terms.
+    /// The centered dipole of the degree-1 terms, whatever degree the
+    /// sum is truncated to. Every model's degree-1 terms are nonzero, so
+    /// the axis is a unit vector.
     pub fn dipole(&self) -> Dipole {
         // Back to Schmidt: g₁⁰, g₁¹, h₁¹ times √3.
         let scale = Float::sqrt(3.0_f64);
@@ -250,12 +252,11 @@ impl FieldCoefficients {
 /// north geomagnetic pole, as the Earth's does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dipole {
-    /// `B₀`, the field at the magnetic equator at `radius_m`, in T.
-    pub equatorial_field_t: f64,
-    /// The reference radius `R`, in m.
-    pub radius_m: f64,
-    /// Unit vector in ECEF toward the north geomagnetic pole.
-    pub north_pole_ecef: [f64; 3],
+    equatorial_field_t: f64,
+    radius_m: f64,
+    // Unit length, which `new` and `FieldCoefficients::dipole` guarantee
+    // and `field_ecef_t` relies on; hence private.
+    north_pole_ecef: [f64; 3],
 }
 
 impl Dipole {
@@ -279,7 +280,23 @@ impl Dipole {
         }
     }
 
-    /// The field at ECEF position `r_ecef_m`, in ECEF, in T.
+    /// `B₀`, the field at the magnetic equator at [`radius_m`](Self::radius_m), in T.
+    pub const fn equatorial_field_t(&self) -> f64 {
+        self.equatorial_field_t
+    }
+
+    /// The reference radius `R`, in m.
+    pub const fn radius_m(&self) -> f64 {
+        self.radius_m
+    }
+
+    /// Unit vector in ECEF toward the north geomagnetic pole.
+    pub const fn north_pole_ecef(&self) -> [f64; 3] {
+        self.north_pole_ecef
+    }
+
+    /// The field at ECEF position `r_ecef_m`, in ECEF, in T. Not finite
+    /// at the center, `r = 0`.
     pub fn field_ecef_t<T: Float>(&self, r_ecef_m: &Vector3<T>) -> Vector3<T> {
         let axis = self.axis();
         let r2 = r_ecef_m.dot(r_ecef_m);
