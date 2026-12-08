@@ -129,7 +129,7 @@ fn every_amplitude_has_a_period() {
     let small = simple_pendulum_period_s(l, g);
     for amplitude in [0.3, 2.0, 3.1] {
         let period = pendulum_period_s(l, g, amplitude);
-        assert_eq!(pendulum_period_s(l, g, -amplitude), period);
+        assert!((pendulum_period_s(l, g, -amplitude) - period).abs() <= 0.0);
         let other_way = pendulum_period_s(l, g, 2.0 * PI - amplitude);
         assert!((other_way / period - 1.0).abs() < 1e-14, "{amplitude}");
     }
