@@ -87,22 +87,25 @@ impl EarthRotation {
                 rate_radps,
                 angle_at_zero_rad,
             } => wrap_to_2pi(T::from(angle_at_zero_rad) + T::from(rate_radps) * secs_since_zero),
-            Self::Gmst82 { ut1_at_zero } => {
-                const A: f64 = 24_110.548_41 - SECONDS_PER_DAY / 2.0;
-                const B: f64 = 8_640_184.812_866;
-                const C: f64 = 0.093_104;
-                const D: f64 = -6.2e-6;
-                let centuries = T::from(ut1_at_zero.days_since_j2000() / DAYS_PER_JULIAN_CENTURY)
-                    + secs_since_zero / T::from(SECONDS_PER_JULIAN_CENTURY);
-                // Seconds since the start of the zero's Julian day (noon),
-                // kept apart from the century term as ERFA does.
-                let day_s =
-                    SECONDS_PER_DAY * ((ut1_at_zero.day % 1.0) + (ut1_at_zero.fraction % 1.0));
-                let gmst_s = (T::from(A)
-                    + (T::from(B) + (T::from(C) + T::from(D) * centuries) * centuries) * centuries)
-                    + (T::from(day_s) + secs_since_zero);
-                wrap_to_2pi(gmst_s * T::from(TAU / SECONDS_PER_DAY))
-            }
+            Self::Gmst82 { ut1_at_zero } => gmst82_rad(ut1_at_zero, secs_since_zero),
         }
     }
+}
+
+/// IAU 1982 GMST, in `[0, 2π)`, `secs` seconds of UT1 after
+/// `ut1_at_zero` (ERFA `eraGmst82`).
+pub(crate) fn gmst82_rad<T: Float>(ut1_at_zero: JulianDate, secs: T) -> T {
+    const A: f64 = 24_110.548_41 - SECONDS_PER_DAY / 2.0;
+    const B: f64 = 8_640_184.812_866;
+    const C: f64 = 0.093_104;
+    const D: f64 = -6.2e-6;
+    let centuries = T::from(ut1_at_zero.days_since_j2000() / DAYS_PER_JULIAN_CENTURY)
+        + secs / T::from(SECONDS_PER_JULIAN_CENTURY);
+    // Seconds since the start of the zero's Julian day (noon), kept apart
+    // from the century term as ERFA does.
+    let day_s = SECONDS_PER_DAY * ((ut1_at_zero.day % 1.0) + (ut1_at_zero.fraction % 1.0));
+    let gmst_s = (T::from(A)
+        + (T::from(B) + (T::from(C) + T::from(D) * centuries) * centuries) * centuries)
+        + (T::from(day_s) + secs);
+    wrap_to_2pi(gmst_s * T::from(TAU / SECONDS_PER_DAY))
 }

@@ -39,6 +39,7 @@
 //! | [`julian_date`] | Two-part Julian dates, as SOFA splits them, and Julian centuries |
 //! | [`leap_seconds`] | `TAI − UTC` from the IERS table, which refuses dates it does not cover |
 //! | [`epoch`] | Instants as integer TAI nanoseconds, read in TAI, TT, GPS, UTC and TDB, as Julian dates, UTC calendar times and GPS weeks |
+//! | [`earth_orientation`] | GCRS to ITRS by the IAU 2006/2000A CIO-based chain at four fidelities, with Earth orientation parameters from an IERS table |
 //! | [`earth_rotation`] | The Earth rotation angle, at a constant rate or by IAU 1982 GMST |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
@@ -96,8 +97,8 @@ mod wind;
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{
-    earth_rotation, frame_kinematics, geodesic, geodetic, line_of_sight, local_frames,
-    vehicle_frames,
+    earth_orientation, earth_rotation, frame_kinematics, geodesic, geodetic, line_of_sight,
+    local_frames, vehicle_frames,
 };
 pub use dynamics::{guided, mass, oscillators, point_mass, rail_launch, rigid_body, slosh};
 pub use sensors::{imu_noise, noise};
