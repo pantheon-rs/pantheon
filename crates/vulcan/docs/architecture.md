@@ -20,7 +20,7 @@ category of one module.
 | Folder | Contents |
 | --- | --- |
 | `base/` | `constants`, `earth` (reference ellipsoids), `units`, `angle` |
-| `coordinates/` | `geodetic`, `geodesic`, `line_of_sight`, `local_frames`, `vehicle_frames`, `frame_kinematics`, `earth_rotation` |
+| `coordinates/` | `geodetic`, `geodesic`, `line_of_sight`, `local_frames`, `vehicle_frames`, `frame_kinematics`, `earth_rotation`, `earth_orientation` |
 | `time/` | `calendar`, `julian_date`, `leap_seconds`, `epoch` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |

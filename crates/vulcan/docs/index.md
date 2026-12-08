@@ -42,6 +42,7 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Vehicle frames | Body axes from Euler angles; flight-path angles and axes from velocity, finite at rest and in vertical flight; stability and wind axes |
 | Time | Integer-nanosecond `Epoch`s read in TAI, TT, GPS, UTC (23:59:60 included) and TDB; two-part Julian dates that resolve nanoseconds; Gregorian dates and weekdays; the IERS leap-second table, which refuses dates it does not cover; GPS weeks with rollover resolution |
 | Earth rotation | The rotation angle from ECEF to inertial at a constant rate or by IAU 1982 GMST, generic in the elapsed time |
+| Earth orientation | GCRS to ITRS by the IAU 2006/2000A CIO-based chain, within 0.1 µas of ERFA, or by IAU 2000B, GMST or a constant rate; `UT1 − UTC`, polar motion and pole offsets interpolated from an IERS table |
 | Frame kinematics | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
 | Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles |

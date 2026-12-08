@@ -25,6 +25,9 @@ use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::calendar::{self, Date, Weekday};
+use vulcan::earth_orientation::{
+    self, EarthOrientation, EarthOrientationParameters, EopTable, OrientationClock,
+};
 use vulcan::earth_rotation::EarthRotation;
 use vulcan::epoch::{self, Epoch, GpsWeek, UtcTime};
 use vulcan::geodetic::{self, Lla, Spherical};
@@ -703,6 +706,42 @@ fn vulcan_time() {
     }
 }
 
+/// Vulcan's Earth orientation: the IAU 2006/2000A chain and its pieces.
+fn vulcan_earth_orientation() {
+    let eop = opaque(EarthOrientationParameters::ZERO);
+    let rows = [eop, eop, eop];
+    let table = EopTable {
+        first_mjd: opaque(57_753),
+        rows: opaque(&rows[..]),
+    };
+    keep(table.at(opaque(57_753.5)));
+    let Ok(clock) = OrientationClock::new(opaque(Epoch::TAI_J2000), &eop) else {
+        return;
+    };
+    keep((clock.tt_at_zero(), clock.ut1_at_zero()));
+    for model in [
+        EarthOrientation::ConstantRate,
+        EarthOrientation::Gmst82,
+        EarthOrientation::Iau2000B,
+        EarthOrientation::Iau2006A,
+    ] {
+        keep(clock.dcm_itrs_from_gcrs(opaque(model), opaque(100.0_f64)));
+    }
+    let t = opaque(0.1_f64);
+    let x = opaque(1e-4_f64);
+    keep(earth_orientation::fundamental_arguments_rad(t));
+    keep(earth_orientation::cip_xy_2006a_rad(t));
+    keep(earth_orientation::cip_xy_2000b_rad(t));
+    keep(earth_orientation::cio_locator_rad(t, x, x));
+    keep(earth_orientation::tio_locator_rad(t));
+    keep(earth_orientation::earth_rotation_angle_rad(
+        clock.ut1_at_zero(),
+        opaque(100.0_f64),
+    ));
+    keep(earth_orientation::dcm_cirs_from_gcrs(x, x, x));
+    keep(earth_orientation::dcm_itrs_from_tirs(x, x, x));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -736,5 +775,6 @@ extern "C" fn _start() -> ! {
     vulcan_systems();
     vulcan_propulsion();
     vulcan_time();
+    vulcan_earth_orientation();
     loop {}
 }
