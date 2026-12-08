@@ -98,6 +98,18 @@ fn turn_rates_are_the_rates_of_the_velocity_angles() {
         assert!((gamma_dot - (g1 - g0) / (2.0 * h)).abs() < 1e-7);
         assert!((chi_dot - (c1 - c0) / (2.0 * h)).abs() < 1e-7);
     }
+    // Over the top (γ = 100°) the velocity's angles are 80° and χ + π:
+    // the course still turns at χ̇, and that γ' = π - γ falls as γ rises.
+    let (gamma, chi, phi) = (100_f64.to_radians(), 0.5, 0.4);
+    let (speed, mass, lift) = (200.0, 500.0, 9_000.0);
+    let v = velocity_ned_mps(speed, gamma, chi);
+    let a = velocity_rate_btt_mps2(1_000.0, 1_000.0, lift, mass, G, gamma, chi, phi);
+    let h = 1e-6;
+    let (g1, c1) = flight_path_angles_rad(&(v + a * h));
+    let (g0, c0) = flight_path_angles_rad(&(v - a * h));
+    let (gamma_dot, chi_dot) = turn_rates_btt_radps(lift / mass, speed, gamma, phi, G);
+    assert!((gamma_dot + (g1 - g0) / (2.0 * h)).abs() < 1e-7);
+    assert!((chi_dot - (c1 - c0) / (2.0 * h)).abs() < 1e-7, "{chi_dot}");
     // Finite at rest and straight up.
     let (gd, cd) = turn_rates_btt_radps(10.0, 0.0, core::f64::consts::FRAC_PI_2, 0.5, G);
     assert!(gd.is_finite() && cd.is_finite());
