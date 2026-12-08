@@ -2,6 +2,8 @@
 //! rotations between the Earth-fixed, local and vehicle frames, the
 //! kinematics of those frames, and the Earth's rotation angle.
 
+mod cip_series;
+pub mod earth_orientation;
 pub mod earth_rotation;
 pub mod frame_kinematics;
 pub mod geodesic;

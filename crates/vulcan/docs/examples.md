@@ -27,6 +27,7 @@ just example vulcan atmosphere_profile
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 | [`magnetic_survey`](#magnetic_survey) | WMM2025, IGRF-14 and their dipole at five sites on the ground and in LEO, and a century of declination at London |
 | [`mission_clock`](#mission_clock) | A 1 kHz mission clock across the 2016 leap second, read in UTC, TT, GPS weeks and Earth rotation angles |
+| [`station_in_gcrs`](#station_in_gcrs) | A ground station carried into the GCRS with IERS parameters, and how far each lower Earth orientation fidelity puts it |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
@@ -149,6 +150,19 @@ and as the IAU 1982 sidereal angle beside a constant-rate Earth.
 
 ```rust,ignore
 {{#include ../examples/mission_clock.rs}}
+```
+
+## station_in_gcrs
+
+Cape Canaveral in the GCRS every six hours over the first two days of
+2024, with `UT1 − UTC`, polar motion and the pole offsets from IERS
+Bulletin B interpolated from a three-day table. The IAU 2006/2000A chain
+places the station; a constant rate and IAU 1982 GMST, which leave out
+precession and nutation, are 8 to 37 km off, and IAU 2000B a few
+millimetres.
+
+```rust,ignore
+{{#include ../examples/station_in_gcrs.rs}}
 ```
 
 ## turbulence
