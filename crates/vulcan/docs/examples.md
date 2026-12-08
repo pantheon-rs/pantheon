@@ -32,6 +32,7 @@ just example vulcan atmosphere_profile
 | [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
 | [`slosh_stability`](#slosh_stability) | A pitch autopilot for a rocket with sloshing propellant, swept and then tuned by `Opti` through 500 RK4 steps of the step response |
 | [`hypersonic_reentry`](#hypersonic_reentry) | The constant bank that flies a glider furthest sideways from entry to 30 km, under heating and load limits, solved by `Opti` through 200 RK4 steps |
+| [`comprehensive_ascent`](#comprehensive_ascent) | A first stage's gravity turn with the pitch kick and a throttle bucket through max-Q chosen by `Opti` for the fastest burnout above 75 km |
 
 ## getting_started
 
@@ -293,4 +294,18 @@ The heating limit binds.
 
 ```rust,ignore
 {{#include ../examples/hypersonic_reentry.rs}}
+```
+
+## comprehensive_ascent
+
+A nine-engine first stage carrying its upper stage rises vertically,
+pitches over, and flies a gravity turn to burnout, through the 1976
+atmosphere with thrust falling with ambient pressure. The sweep shows that
+when the kick starts hardly matters once its size is matched, so `Opti`
+chooses the kick's size and how far to throttle back through max-Q, for
+the fastest burnout at 75 km or higher with dynamic pressure under 30 kPa.
+Both limits bind.
+
+```rust,ignore
+{{#include ../examples/comprehensive_ascent.rs}}
 ```
