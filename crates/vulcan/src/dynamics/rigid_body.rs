@@ -183,8 +183,10 @@ pub fn velocity_body_rate_mps2<T: Float>(
 /// `ω̇ = I⁻¹ (M - ω × (I ω))`, in rad/s², for any inertia tensor.
 ///
 /// `I⁻¹` is the adjugate over the determinant, branch-free; a singular tensor
-/// gives infinities (check bodies with
-/// [`MassProperties::check_physical`]).
+/// gives infinities or NaN. The dynamics need a positive mass and a
+/// nonsingular inertia tensor, which [`MassProperties::check_physical`]
+/// does not ensure: it accepts a point mass, whose tensor is zero, because
+/// point masses are valid parts to join into a body.
 pub fn angular_acceleration_radps2<T: Float>(
     omega_body_radps: &Vector3<T>,
     moment_body_nm: &Vector3<T>,

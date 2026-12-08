@@ -35,7 +35,10 @@ fn kepler_residual_is_round_off_everywhere() {
         for j in 0..=2000 {
             let m = -PI + TAU * f64::from(j) / 2000.0;
             let ecc = mean_to_eccentric(m, e);
-            worst = worst.max((ecc - e * ecc.sin() - m).abs());
+            let residual = (ecc - e * ecc.sin() - m).abs();
+            // `f64::max` would skip a NaN.
+            assert!(residual.is_finite(), "e {e}, M {m}: residual {residual}");
+            worst = worst.max(residual);
         }
     }
     assert!(worst < 1e-15, "worst residual {worst}");
@@ -85,9 +88,47 @@ fn cpp_vulcan_cases() {
     }
 }
 
+/// The documented contract outside the ellipse: every conversion to or
+/// from the true anomaly is NaN for `e > 1`.
 #[test]
-fn ellipse_only() {
-    assert!(mean_to_true(1.0, 1.2).is_nan());
+fn true_anomaly_conversions_are_nan_past_the_ellipse() {
+    for e in [1.0 + 1e-12, 1.2, 1.5, 3.0] {
+        for x in [-2.0, 0.0, 0.3, 3.0] {
+            for (name, value) in [
+                ("eccentric_to_true", eccentric_to_true(x, e)),
+                ("true_to_eccentric", true_to_eccentric(x, e)),
+                ("true_to_mean", true_to_mean(x, e)),
+                ("mean_to_true", mean_to_true(x, e)),
+            ] {
+                assert!(value.is_nan(), "{name}({x}, {e}) = {value}");
+            }
+        }
+    }
+}
+
+/// The solve's derivative at and around periapsis, `1 / (1 - e)` at
+/// `M = 0`, where the sign symmetry of the solve meets.
+#[test]
+fn kepler_derivative_holds_through_periapsis() {
+    let m = model!(|x| vec![mean_to_eccentric(x[0], x[1])]);
+    let points: [&[f64]; 5] = [
+        &[0.0, 0.5],
+        &[1e-6, 0.5],
+        &[-1e-6, 0.5],
+        &[0.0, 0.9],
+        &[-0.01, 0.9],
+    ];
+    assert_differentiable(&m, &points, &Options::default());
+    // And exactly: E = 0 there, so dE/dM = 1 / (1 - e).
+    let f = mercury::Function::trace("kepler", &[("m", 1), ("e", 1)], &["E"], |x| {
+        vec![vec![mean_to_eccentric(x[0][0], x[1][0])]]
+    })
+    .unwrap();
+    let jacobian = f.jacobian(0, 0).unwrap();
+    for e in [0.0, 0.5, 0.9] {
+        let got = jacobian.eval(&[&[0.0], &[e]]).unwrap()[0][0];
+        assert!((got - 1.0 / (1.0 - e)).abs() < 1e-12, "e {e}: {got}");
+    }
 }
 
 #[test]

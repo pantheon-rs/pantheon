@@ -120,16 +120,23 @@ fn breguet_matches_integrated_cruise() {
     let steps = 10_000;
     let h = endurance / f64::from(steps);
     let rate = |m: f64| -fuel_flow_kgps(m * G0_MPS2 / ld, tsfc);
-    let mut m = m0;
+    // The state is (mass, distance flown); distance grows at v.
+    let (mut m, mut x) = (m0, 0.0);
     for _ in 0..steps {
         let k1 = rate(m);
         let k2 = rate(m + h * k1 / 2.0);
         let k3 = rate(m + h * k2 / 2.0);
         let k4 = rate(m + h * k3);
         m += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+        x += h * v;
     }
     assert_close(m, m1, 1e-12);
-    assert_close(breguet_range_m(v, tsfc, ld, m0, m1), v * endurance, 1e-15);
+    assert_close(breguet_range_m(v, tsfc, ld, m0, m1), x, 1e-12);
+    // By hand: V L/D / (TSFC g₀) ln(m₀/m₁) = 230 · 17 / (1.7e-5 · 9.80665)
+    // · ln(70/55) = 5.6561e6 m.
+    let by_hand = 230.0 * 17.0 / (1.7e-5 * 9.806_65) * (70.0_f64 / 55.0).ln();
+    assert!((by_hand - 5.6561e6).abs() < 100.0, "{by_hand}");
+    assert_close(breguet_range_m(v, tsfc, ld, m0, m1), by_hand, 1e-14);
 }
 
 #[test]

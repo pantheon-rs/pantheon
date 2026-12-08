@@ -9,6 +9,13 @@
 //! seconds against standard gravity `g₀`, and thrust-specific fuel
 //! consumption is mass-specific, in kg/(N s).
 //!
+//! The relations hold for physical inputs, which the caller checks where
+//! a vehicle is set up: masses positive with the final mass no more than
+//! the initial, exhaust velocities, flows, specific impulses and fuel
+//! consumptions positive, and power and efficiency not negative. They
+//! stay branch-free so they trace; outside that domain they return
+//! infinities or NaN rather than an error.
+//!
 //! ```
 //! use vulcan::propulsion::{delta_v_mps, exhaust_velocity_mps, propellant_mass_kg};
 //!

@@ -194,6 +194,59 @@ fn equinoctial_agrees_with_classical() {
     }
 }
 
+/// A state that spans no plane has no elements: `e = 1` with arbitrary
+/// angles classically, NaN equinoctially, as documented.
+#[test]
+fn rectilinear_states_have_no_elements() {
+    let radial = InertialState {
+        r_m: km(7_000.0, 0.0, 0.0),
+        v_mps: Vector3::new(3_000.0, 0.0, 0.0),
+    };
+    let oe = OrbitalElements::from_state(&radial, GM);
+    assert!((oe.eccentricity - 1.0).abs() < 1e-12, "{oe:?}");
+    let mee = ModifiedEquinoctial::from_state(&radial, GM);
+    assert!(mee.h.is_nan() && mee.k.is_nan(), "{mee:?}");
+}
+
+/// Both routes to the classical elements call an orbit equatorial at the
+/// same inclination, prograde or retrograde, so they pick the same node.
+#[test]
+fn equatorial_threshold_is_the_same_on_both_routes() {
+    for i in [0.6e-12, 1.5e-12, 3e-12, PI - 3e-12, PI - 1.5e-12] {
+        let state = elements(0.3, i).to_state(GM);
+        let direct = OrbitalElements::from_state(&state, GM);
+        let via = ModifiedEquinoctial::from_state(&state, GM).to_classical();
+        assert!(
+            angle_gap(direct.raan_rad, via.raan_rad) < 1e-6,
+            "i {i}: {} vs {}",
+            direct.raan_rad,
+            via.raan_rad
+        );
+    }
+}
+
+/// Near the retrograde pole `1 + cos i` cancels; the elements come from
+/// the other half-angle form there and still round-trip.
+#[test]
+fn equinoctial_holds_near_the_retrograde_pole() {
+    for i in [PI - 1e-6, PI - 1e-9] {
+        for e in [0.0, 0.3] {
+            let oe = elements(e, i);
+            let what = format!("e {e}, i π − {}", PI - i);
+            let state = oe.to_state(GM);
+            let mee = ModifiedEquinoctial::from_state(&state, GM);
+            let want = ModifiedEquinoctial::from_classical(&oe);
+            for (a, b) in [(mee.h, want.h), (mee.k, want.k)] {
+                assert!((a / b - 1.0).abs() < 1e-6, "{what}: {a} vs {b}");
+            }
+            assert_state_close(&mee.to_state(GM), &state, 1e-9, &what);
+        }
+    }
+    // And the prograde equatorial orbit is still exact.
+    let mee = ModifiedEquinoctial::from_state(&elements(0.1, 0.0).to_state(GM), GM);
+    assert_eq!((mee.h, mee.k), (0.0, 0.0));
+}
+
 /// A parabola, where the classical semi-major axis is infinite, is an
 /// ordinary orbit to the equinoctial elements.
 #[test]
@@ -296,6 +349,25 @@ fn equinoctial_elements_trace() {
         let mut out: Vec<_> = back.r_m.iter().map(|&c| c / 1e6).collect();
         out.extend(back.v_mps.iter().map(|&c| c / 1e3));
         out
+    });
+    assert_differentiable(&m, &ELEMENTS, &Options::default());
+    let m = model!(|x| {
+        let mee = ModifiedEquinoctial::from_classical(&OrbitalElements {
+            semi_major_axis_m: x[0] * 1e6,
+            eccentricity: x[1],
+            inclination_rad: x[2],
+            raan_rad: x[3],
+            arg_periapsis_rad: x[4],
+            true_anomaly_rad: x[5],
+        });
+        vec![
+            mee.semi_latus_rectum_m / 1e6,
+            mee.f,
+            mee.g,
+            mee.h,
+            mee.k,
+            mee.true_longitude_rad,
+        ]
     });
     assert_differentiable(&m, &ELEMENTS, &Options::default());
 }
