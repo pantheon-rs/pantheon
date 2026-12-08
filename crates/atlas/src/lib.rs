@@ -36,6 +36,7 @@
 //! | [`rotation`] | Rotation matrices, Z-Y-X Euler angles, skew matrices, axis-angle and rotation vectors, kinematics |
 //! | [`euler`] | Euler angles in all twelve sequences |
 //! | [`spacing`] | Point distributions written into caller-provided slices |
+//! | [`time`] | [`Time`](time::Time): signed integer nanoseconds, exact over ±292 years, with checked arithmetic and conversion to `f64` seconds |
 //! | [`random`] | Counter-based random numbers (Philox4x64-10): uniform, normal and correlated draws, keys from ids, identical on every target |
 
 #![no_std]
@@ -63,7 +64,7 @@ mod scalar;
 pub use geometry::{euler, linalg, quaternion, rotation};
 pub use sampling::{random, spacing};
 pub use scalar::float::Float;
-pub use scalar::logic;
+pub use scalar::{logic, time};
 
 pub use logic::{
     all, and, any, clamp, eq, ge, gt, if_else, le, lt, ne, not, or, select, sigmoid_blend,

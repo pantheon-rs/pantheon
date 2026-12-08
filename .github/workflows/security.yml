@@ -13,3 +13,10 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - name: RustSec advisories
         run: nix develop --command just advisories
+  leap-seconds:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Leap-second table expiry
+        run: nix develop --command just leap-seconds

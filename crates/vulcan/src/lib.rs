@@ -35,6 +35,11 @@
 //! | [`local_frames`] | Rotations from ECEF to NED, ENU, geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in them |
 //! | [`vehicle_frames`] | Body axes from Euler angles, flight-path axes and angles from velocity, stability and wind axes |
 //! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
+//! | [`calendar`] | Gregorian dates as whole numbers: validation, leap years, day of year, weekday, the modified Julian day |
+//! | [`julian_date`] | Two-part Julian dates, as SOFA splits them, and Julian centuries |
+//! | [`leap_seconds`] | `TAI − UTC` from the IERS table, which refuses dates it does not cover |
+//! | [`epoch`] | Instants as integer TAI nanoseconds, read in TAI, TT, GPS, UTC and TDB, as Julian dates, UTC calendar times and GPS weeks |
+//! | [`earth_rotation`] | The Earth rotation angle, at a constant rate or by IAU 1982 GMST |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
 //! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
@@ -83,6 +88,7 @@ mod coordinates;
 mod dynamics;
 mod sensors;
 mod systems;
+mod time;
 mod wind;
 
 // The source is grouped by category; every module keeps a flat public path
@@ -90,11 +96,13 @@ mod wind;
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{
-    frame_kinematics, geodesic, geodetic, line_of_sight, local_frames, vehicle_frames,
+    earth_rotation, frame_kinematics, geodesic, geodetic, line_of_sight, local_frames,
+    vehicle_frames,
 };
 pub use dynamics::{guided, mass, oscillators, point_mass, rail_launch, rigid_body, slosh};
 pub use sensors::{imu_noise, noise};
 pub use systems::{linear_systems, nonlinear_elements};
+pub use time::{calendar, epoch, julian_date, leap_seconds};
 pub use wind::{dryden, turbulence, von_karman, wind_profile};
 
 /// The README and the site's guide pages, run as doctests so their examples

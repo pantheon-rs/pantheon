@@ -25,6 +25,7 @@ just example vulcan atmosphere_profile
 | [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
+| [`mission_clock`](#mission_clock) | A 1 kHz mission clock across the 2016 leap second, read in UTC, TT, GPS weeks and Earth rotation angles |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
@@ -124,6 +125,17 @@ they hold.
 
 ```rust,ignore
 {{#include ../examples/tumbling_body.rs}}
+```
+
+## mission_clock
+
+A launch two seconds before the leap second at the end of 2016: a 1 kHz
+loop adds integer milliseconds, and each second the epoch is read as UTC,
+through 23:59:60, as a TT modified Julian date, as a GPS week and seconds,
+and as the IAU 1982 sidereal angle beside a constant-rate Earth.
+
+```rust,ignore
+{{#include ../examples/mission_clock.rs}}
 ```
 
 ## turbulence
