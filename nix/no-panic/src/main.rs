@@ -26,7 +26,9 @@ use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
-use vulcan::{air_data, angle, earth, frame_kinematics, local_frames, units, vehicle_frames};
+use vulcan::{
+    air_data, angle, earth, frame_kinematics, gravity, local_frames, units, vehicle_frames,
+};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -314,6 +316,33 @@ fn vulcan_frames() {
     keep(frame_kinematics::range_rate_mps(&r, &v, &v, &r));
 }
 
+fn vulcan_gravity() {
+    let r = Vector3::new(opaque(4.5e6), -2.1e6, 4.6e6);
+    keep(gravity::point_mass_acceleration_mps2(&r, 3.986e14));
+    keep(gravity::point_mass_potential_m2ps2(&r, 3.986e14));
+    let zonal = opaque(gravity::Zonal::EGM2008);
+    keep(zonal.acceleration_mps2(&r));
+    keep(zonal.potential_m2ps2(&r));
+    let degree = opaque(70);
+    for model in [
+        gravity::SphericalHarmonics::EGM2008,
+        gravity::SphericalHarmonics::EGM96,
+    ] {
+        let model = opaque(model).truncated(degree);
+        keep(model.acceleration_mps2(&r));
+        keep(model.potential_m2ps2(&r));
+        keep((model.gm_m3ps2(), model.radius_m(), model.degree()));
+    }
+    let c = opaque([1.0, 0.0, 0.0]);
+    keep(gravity::SphericalHarmonics::new(
+        3.986e14,
+        6.378e6,
+        opaque(1),
+        &c,
+        &c,
+    ));
+}
+
 fn vulcan_sensors() {
     let x = opaque(0.3);
     keep(noise::white_sigma(x, 0.01));
@@ -364,6 +393,7 @@ extern "C" fn _start() -> ! {
     vulcan_atmosphere();
     vulcan_coordinates();
     vulcan_frames();
+    vulcan_gravity();
     vulcan_sensors();
     loop {}
 }
