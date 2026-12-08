@@ -24,15 +24,19 @@ use atlas::time::Time;
 use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
+use vulcan::calendar::{self, Date, Weekday};
+use vulcan::earth_rotation::EarthRotation;
+use vulcan::epoch::{self, Epoch, GpsWeek, UtcTime};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
+use vulcan::julian_date::{self, JulianDate};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
-    air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, line_of_sight,
-    linear_systems, local_frames, mass, nonlinear_elements, point_mass, propulsion, rigid_body,
-    turbulence, units, vehicle_frames, von_karman, wind_profile,
+    air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, leap_seconds,
+    line_of_sight, linear_systems, local_frames, mass, nonlinear_elements, point_mass, propulsion,
+    rigid_body, turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -630,6 +634,75 @@ fn vulcan_propulsion() {
     keep(propulsion::breguet_endurance_s(c, b, a, b));
 }
 
+/// Vulcan's time: calendar, Julian dates, leap seconds, epochs, Earth
+/// rotation.
+fn vulcan_time() {
+    let (year, month, day) = (opaque(2016_i32), opaque(12_u8), opaque(31_u8));
+    let n = opaque(57_753_i64);
+    keep(calendar::is_leap_year(year));
+    keep(calendar::days_in_month(year, month));
+    keep(Weekday::from_days_after_sunday(n));
+    keep(opaque(Weekday::Monday).days_from_sunday());
+    let Some(date) = Date::new(year, month, day) else {
+        return;
+    };
+    keep((date.year(), date.month(), date.day(), date.mjd()));
+    keep(Date::from_mjd(n));
+    keep(date.day_of_year());
+    keep(Date::from_day_of_year(year, opaque(366_u16)));
+    keep(date.weekday());
+    keep(leap_seconds::tai_minus_utc_s(date));
+    keep(leap_seconds::ends_with_leap_second(date));
+    keep(leap_seconds::next_leap_second(date));
+
+    let jd = JulianDate::new(opaque(2_451_545.0), opaque(0.25));
+    keep(JulianDate::from_mjd(opaque(51_544.0), opaque(0.5)));
+    keep((
+        jd.jd(),
+        jd.mjd(),
+        jd.days_since_j2000(),
+        jd.centuries_since_j2000(),
+    ));
+    keep(julian_date::julian_centuries(opaque(1e8_f64)));
+    keep(epoch::tdb_minus_tt_s(opaque(1e8_f64)));
+
+    let t = Time::from_nanos(opaque(1_500_000_000_i64));
+    let utc = UtcTime::new(date, opaque(23), opaque(59), opaque(60), opaque(5));
+    let e = opaque(Epoch::TAI_J2000);
+    keep(Epoch::from_tai_since_j2000(t));
+    keep(Epoch::from_tt_since_j2000(t));
+    keep(Epoch::from_gps_since_gps_epoch(t));
+    keep((
+        e.tai_since_j2000(),
+        e.tt_since_j2000(),
+        e.gps_since_gps_epoch(),
+    ));
+    let gps = e.gps_week();
+    keep(Epoch::from_gps_week(gps));
+    keep(GpsWeek::resolve(n, opaque(1_024), t, e));
+    keep((gps.weekday(), gps.time_of_day()));
+    keep(Epoch::from_tai_jd(jd));
+    keep(Epoch::from_tt_jd(jd));
+    keep(Epoch::from_gps_jd(jd));
+    keep((e.tai_jd(), e.tt_jd(), e.gps_jd(), e.tdb_jd()));
+    keep(e.tt_centuries_since_j2000());
+    keep(Epoch::from_utc(utc));
+    keep(e.to_utc());
+    keep(e.tai_minus_utc_s());
+    keep(e.utc_jd());
+    keep(Epoch::from_utc_jd(jd));
+    keep(e.checked_add(t));
+    keep(e.since(opaque(Epoch::TAI_J2000)));
+    keep(e.secs_since(opaque(Epoch::TAI_J2000)));
+
+    for model in [
+        EarthRotation::constant_rate(&earth::WGS84, opaque(0.1)),
+        opaque(EarthRotation::Gmst82 { ut1_at_zero: jd }),
+    ] {
+        keep(model.angle_rad(opaque(100.0_f64)));
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -662,5 +735,6 @@ extern "C" fn _start() -> ! {
     vulcan_point_mass();
     vulcan_systems();
     vulcan_propulsion();
+    vulcan_time();
     loop {}
 }
