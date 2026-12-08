@@ -40,6 +40,13 @@ for d1, d2 in [(2451545.0, 0.0), (2400000.5, 54388.0), (2460370.5, 0.333), (2469
 print("];")
 print()
 
+print("/// TT date (two parts), then GCRS to mean ecliptic of date (`eraEcm06`) row by row.")
+print("pub const ECM06: &[[f64; 11]] = &[")
+for d1, d2 in dates:
+    m = erfa.ecm06(d1, d2)
+    print("    [" + ", ".join(repr(float(v)) for v in [d1, d2, *m.flatten()]) + "],")
+print("];")
+print()
 print("/// X, Y, s, then `eraC2ixys` row by row.")
 print("pub const C2IXYS: &[[f64; 12]] = &[")
 for x, y, s in [(2e-4, -3e-5, 1e-8), (-1e-3, 4e-4, -2e-8), (0.0, 0.0, 0.0)]:

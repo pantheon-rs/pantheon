@@ -29,6 +29,7 @@ just example vulcan atmosphere_profile
 | [`magnetic_survey`](#magnetic_survey) | WMM2025, IGRF-14 and their dipole at five sites on the ground and in LEO, and a century of declination at London |
 | [`mission_clock`](#mission_clock) | A 1 kHz mission clock across the 2016 leap second, read in UTC, TT, GPS weeks and Earth rotation angles |
 | [`station_in_gcrs`](#station_in_gcrs) | A ground station carried into the GCRS with IERS parameters, and how far each lower Earth orientation fidelity puts it |
+| [`sunlit_orbit`](#sunlit_orbit) | Shadow entry and exit of a 400 km orbit by the conical model with the analytical Sun, and the Sun's and Moon's pulls beside the Earth's |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 | [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
 | [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
@@ -180,6 +181,20 @@ millimetres.
 
 ```rust,ignore
 {{#include ../examples/station_in_gcrs.rs}}
+```
+
+## sunlit_orbit
+
+A circular 400 km orbit at 51.6° from the June 2024 solstice, with the Sun
+from the analytical ephemeris. Each second the conical shadow model gives
+the visible fraction of the solar disk; each orbit prints when the
+spacecraft enters the penumbra and the umbra, when it leaves, and how
+long the eclipse lasts, about 35 minutes with 9 s of penumbra. Then the
+Earth's pull every quarter hour beside the Sun's and Moon's, a millionth
+of it.
+
+```rust,ignore
+{{#include ../examples/sunlit_orbit.rs}}
 ```
 
 ## turbulence

@@ -2,6 +2,9 @@
 //! in closed form, and full spherical harmonics with the EGM2008 and EGM96
 //! coefficients to degree and order 70.
 //!
+//! The pull of a third body, such as the Sun or the Moon, is
+//! [`third_body_acceleration_mps2`], in any frame.
+//!
 //! Every model gives the gravitational acceleration and potential at an
 //! ECEF position. The potential follows the C++ Vulcan's sign: it is the
 //! potential energy per unit mass, negative, `-GM / r` for a point mass,
@@ -37,9 +40,11 @@ use atlas::linalg::Vector3;
 pub mod egm2008;
 pub mod egm96;
 mod spherical_harmonics;
+mod third_body;
 mod zonal;
 
 pub use spherical_harmonics::{HarmonicsError, SphericalHarmonics};
+pub use third_body::third_body_acceleration_mps2;
 pub use zonal::Zonal;
 
 /// Acceleration toward a point mass `gm_m3ps2` at the origin,
