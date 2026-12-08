@@ -126,16 +126,27 @@ pub fn ned_rate_inertial_radps<T: Float>(
 }
 
 /// Distance between two points, `|r_to - r_from|`, in m.
+///
+/// It is zero where the two coincide, with zero derivatives there: the
+/// norm has no derivative at the origin, so the traced square root would
+/// otherwise give `0/0`.
 pub fn range_m<T: Float>(r_from_m: &Vector3<T>, r_to_m: &Vector3<T>) -> T {
     let d = r_to_m - r_from_m;
-    d.dot(&d).sqrt()
+    let range2 = d.dot(&d);
+    let coincident = lt(range2, T::from(COINCIDENT_M * COINCIDENT_M));
+    if_else(
+        coincident,
+        T::zero(),
+        if_else(coincident, T::one(), range2).sqrt(),
+    )
 }
 
 /// Rate of change of the range from an observer to a target,
 /// `(Δr · Δv) / |Δr|`, in m/s; positive when opening.
 ///
 /// The observer is at `r_observer_m` moving at `v_observer_mps`, the
-/// target at `r_target_m` moving at `v_target_mps`. It is zero where the two coincide, with finite derivatives there.
+/// target at `r_target_m` moving at `v_target_mps`. It is zero where the
+/// two coincide, with finite derivatives there.
 pub fn range_rate_mps<T: Float>(
     r_target_m: &Vector3<T>,
     v_target_mps: &Vector3<T>,
