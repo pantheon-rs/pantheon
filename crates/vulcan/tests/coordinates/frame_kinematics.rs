@@ -6,8 +6,8 @@
 
 use atlas::linalg::Vector3;
 use atlas::rotation::{Axis, rotation_matrix_3d};
-use mercury::model;
 use mercury::testing::{Options, assert_differentiable};
+use mercury::{Function, model};
 use vulcan::earth::WGS84;
 use vulcan::frame_kinematics::{
     centrifugal_mps2, coriolis_mps2, earth_rate_ecef_radps, earth_rate_ned_radps,
@@ -158,4 +158,28 @@ fn traces_with_derivatives() {
         &[-6.0e6, 2.0e6, -1.0e6, -15.0, 250.0, 3.0, -1.1, 100.0],
     ];
     assert_differentiable(&m, &points, &Options::default());
+}
+
+#[test]
+fn ranges_have_finite_derivatives_where_the_points_coincide() {
+    let f = Function::trace("ranges", &[("x", 6)], &["range"], |x| {
+        let r = Vector3::new(x[0][0], x[0][1], x[0][2]);
+        let v = Vector3::new(x[0][3], x[0][4], x[0][5]);
+        let zero = Vector3::zeros();
+        vec![vec![
+            range_m(&zero, &r),
+            range_rate_mps(&r, &v, &zero, &zero),
+        ]]
+    })
+    .unwrap();
+    let jacobian = f.jacobian(0, 0).unwrap();
+    let x = [0.0, 0.0, 0.0, 1.0, 2.0, 3.0];
+    let value = f.eval(&[&x]).unwrap()[0].clone();
+    assert_eq!(value.as_slice(), &[0.0, 0.0]);
+    let j = jacobian.eval(&[&x]).unwrap()[0].clone();
+    assert!(
+        j.as_slice().iter().all(|d| d.is_finite()),
+        "{:?}",
+        j.as_slice()
+    );
 }

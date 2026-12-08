@@ -23,21 +23,100 @@ use super::{egm96, egm2008};
 /// near 1, so any degree is safe from overflow.
 ///
 /// The tables are `C̄ₙₘ` and `S̄ₙₘ` row by row, `C̄ₙₘ` at
-/// `n (n + 1) / 2 + m`, as in [`egm2008`] and [`egm96`]. A term past the
-/// end of a table counts as zero. The loops run over `degree`, a count
-/// rather than a value, so the model traces.
+/// `n (n + 1) / 2 + m`, as in [`egm2008`] and [`egm96`];
+/// [`new`](Self::new) checks that they reach the degree. The loops run
+/// over `degree`, a count rather than a value, so the model traces.
+///
+/// Like every gravity model here it is singular at the center: `r = 0`
+/// gives NaN, not a value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SphericalHarmonics<'a> {
+    gm_m3ps2: f64,
+    radius_m: f64,
+    degree: usize,
+    c: &'a [f64],
+    s: &'a [f64],
+}
+
+/// Why [`SphericalHarmonics::new`] refused its tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HarmonicsError {
+    /// `c` and `s` have different lengths.
+    MismatchedTables {
+        /// Length of `c`.
+        c: usize,
+        /// Length of `s`.
+        s: usize,
+    },
+    /// The tables end before the last term of the degree,
+    /// `degree (degree + 3) / 2`.
+    TablesTooShort {
+        /// Terms the degree needs, `(degree + 1)(degree + 2) / 2`.
+        needed: usize,
+        /// Terms the tables hold.
+        len: usize,
+    },
+}
+
+impl<'a> SphericalHarmonics<'a> {
+    /// The expansion of gravitational parameter `gm_m3ps2` (m³/s²) and
+    /// reference radius `radius_m` (m), summed to `degree` and order, from
+    /// the row-by-row tables `c` and `s`.
+    ///
+    /// # Errors
+    /// [`HarmonicsError::MismatchedTables`] if `c` and `s` differ in
+    /// length; [`HarmonicsError::TablesTooShort`] if they hold fewer than
+    /// the `(degree + 1)(degree + 2) / 2` terms the degree needs,
+    /// including a degree so large that count overflows.
+    pub const fn new(
+        gm_m3ps2: f64,
+        radius_m: f64,
+        degree: usize,
+        c: &'a [f64],
+        s: &'a [f64],
+    ) -> Result<Self, HarmonicsError> {
+        if c.len() != s.len() {
+            return Err(HarmonicsError::MismatchedTables {
+                c: c.len(),
+                s: s.len(),
+            });
+        }
+        let needed = match (degree.checked_add(1), degree.checked_add(2)) {
+            (Some(rows), Some(next)) => match rows.checked_mul(next) {
+                Some(twice) => twice / 2,
+                None => usize::MAX,
+            },
+            _ => usize::MAX,
+        };
+        if needed > c.len() {
+            return Err(HarmonicsError::TablesTooShort {
+                needed,
+                len: c.len(),
+            });
+        }
+        Ok(Self {
+            gm_m3ps2,
+            radius_m,
+            degree,
+            c,
+            s,
+        })
+    }
+
     /// Gravitational parameter `GM`, in m³/s².
-    pub gm_m3ps2: f64,
+    pub const fn gm_m3ps2(&self) -> f64 {
+        self.gm_m3ps2
+    }
+
     /// Reference radius `R` of the coefficients, in m.
-    pub radius_m: f64,
+    pub const fn radius_m(&self) -> f64 {
+        self.radius_m
+    }
+
     /// The highest degree (and order) summed.
-    pub degree: usize,
-    /// `C̄ₙₘ`, row by row.
-    pub c: &'a [f64],
-    /// `S̄ₙₘ`, row by row.
-    pub s: &'a [f64],
+    pub const fn degree(&self) -> usize {
+        self.degree
+    }
 }
 
 impl SphericalHarmonics<'static> {
@@ -158,7 +237,8 @@ impl SphericalHarmonics<'_> {
         sum * (-self.gm_m3ps2 / self.radius_m)
     }
 
-    /// `(C̄ₙₘ, S̄ₙₘ)`, zero past the end of the tables.
+    /// `(C̄ₙₘ, S̄ₙₘ)`. [`new`](Self::new) keeps the index inside the
+    /// tables; the fallback to zero only spares a panic path.
     fn coefficients(&self, n: usize, m: usize) -> (f64, f64) {
         let i = n * (n + 1) / 2 + m;
         (
