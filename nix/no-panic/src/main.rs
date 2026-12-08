@@ -30,7 +30,6 @@ use vulcan::{
     air_data, angle, earth, frame_kinematics, gravity, local_frames, units, vehicle_frames,
 };
 
-
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
 }
@@ -335,7 +334,15 @@ fn vulcan_gravity() {
         keep((model.gm_m3ps2(), model.radius_m(), model.degree()));
     }
     let c = opaque([1.0, 0.0, 0.0]);
-    keep(gravity::SphericalHarmonics::new(3.986e14, 6.378e6, opaque(1), &c, &c));
+    keep(gravity::SphericalHarmonics::new(
+        3.986e14,
+        6.378e6,
+        opaque(1),
+        &c,
+        &c,
+    ));
+}
+
 fn vulcan_sensors() {
     let x = opaque(0.3);
     keep(noise::white_sigma(x, 0.01));
