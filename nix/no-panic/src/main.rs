@@ -25,11 +25,15 @@ use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::calendar::{self, Date, Weekday};
+use vulcan::earth_orientation::{
+    self, EarthOrientation, EarthOrientationParameters, EopTable, OrientationClock,
+};
 use vulcan::earth_rotation::EarthRotation;
 use vulcan::epoch::{self, Epoch, GpsWeek, UtcTime};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::julian_date::{self, JulianDate};
+use vulcan::magnetic::{Dipole, FieldElements, IGRF14, WMM2025};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::orbital::elements::OrbitalElements;
@@ -708,6 +712,70 @@ fn vulcan_time() {
     }
 }
 
+/// Vulcan's geomagnetic field.
+fn vulcan_magnetic() {
+    let r = Vector3::new(opaque(4.0e6), opaque(-3.0e6), opaque(3.5e6));
+    let lla = Lla {
+        lat_rad: opaque(0.7),
+        lon_rad: opaque(-1.8),
+        alt_m: opaque(400.0),
+    };
+    keep(opaque(Date::new(2026, 12, 8)).map(|d| d.decimal_year(opaque(0.5))));
+    keep(IGRF14.degree());
+    for model in [opaque(WMM2025), opaque(IGRF14)] {
+        if let Ok(field) = model.coefficients_at(opaque(2026.5)) {
+            keep(field.degree());
+            keep(field.truncated(opaque(4)).field_ecef_t(&r));
+            let b_ned = field.field_ned_t(&lla, &earth::WGS84);
+            keep(FieldElements::from_ned(&b_ned));
+            keep(field.dipole());
+        }
+    }
+    let dipole = Dipole::new(opaque(3.0e-5), opaque(6.4e6), opaque(1.4), opaque(-1.2));
+    keep(dipole.field_ecef_t(&r));
+    keep(dipole.field_ned_t(&lla, &earth::WGS84));
+    keep(dipole.magnitude_t(&r));
+    keep(dipole.magnetic_latitude_rad(&r));
+    keep(dipole.surface_intensity_t(opaque(0.3)));
+    keep(dipole.inclination_rad(opaque(0.3)));
+}
+
+/// Vulcan's Earth orientation: the IAU 2006/2000A chain and its pieces.
+fn vulcan_earth_orientation() {
+    let eop = opaque(EarthOrientationParameters::ZERO);
+    let rows = [eop, eop, eop];
+    let table = EopTable {
+        first_mjd: opaque(57_753),
+        rows: opaque(&rows[..]),
+    };
+    keep(table.at(opaque(57_753.5)));
+    let Ok(clock) = OrientationClock::new(opaque(Epoch::TAI_J2000), &eop) else {
+        return;
+    };
+    keep((clock.tt_at_zero(), clock.ut1_at_zero()));
+    for model in [
+        EarthOrientation::ConstantRate,
+        EarthOrientation::Gmst82,
+        EarthOrientation::Iau2000B,
+        EarthOrientation::Iau2006A,
+    ] {
+        keep(clock.dcm_itrs_from_gcrs(opaque(model), opaque(100.0_f64)));
+    }
+    let t = opaque(0.1_f64);
+    let x = opaque(1e-4_f64);
+    keep(earth_orientation::fundamental_arguments_rad(t));
+    keep(earth_orientation::cip_xy_2006a_rad(t));
+    keep(earth_orientation::cip_xy_2000b_rad(t));
+    keep(earth_orientation::cio_locator_rad(t, x, x));
+    keep(earth_orientation::tio_locator_rad(t));
+    keep(earth_orientation::earth_rotation_angle_rad(
+        clock.ut1_at_zero(),
+        opaque(100.0_f64),
+    ));
+    keep(earth_orientation::dcm_cirs_from_gcrs(x, x, x));
+    keep(earth_orientation::dcm_itrs_from_tirs(x, x, x));
+}
+
 fn vulcan_orbital() {
     let (a, e, x) = (opaque(7.0e6), opaque(0.1), opaque(1.2));
     let gm = opaque(3.986e14);
@@ -832,6 +900,8 @@ extern "C" fn _start() -> ! {
     vulcan_systems();
     vulcan_propulsion();
     vulcan_time();
+    vulcan_magnetic();
+    vulcan_earth_orientation();
     vulcan_orbital();
     vulcan_oscillators_slosh_rail();
     loop {}
