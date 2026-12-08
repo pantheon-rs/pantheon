@@ -30,7 +30,7 @@
 use core::ops::{Add, Mul, Sub};
 
 use atlas::linalg::{EigenDecomposition, LinalgError, Matrix3, Vector3, eig_symmetric};
-use atlas::{Float, eq, if_else};
+use atlas::{Float, if_else, le};
 
 /// A rigid body's mass, center of gravity and inertia tensor about the
 /// center of gravity.
@@ -153,13 +153,20 @@ impl<T: Float> MassProperties<T> {
 ///
 /// Where the total mass is zero (two massless markers, or a part taken
 /// from itself) the mean is undefined; the CG is then the origin, as for
-/// [`aggregate`] of no parts, and the inertias are summed about it.
+/// [`aggregate`] of no parts, and the inertias are summed about it. A
+/// total within four rounding errors of the parts' masses counts as zero.
 impl<T: Float> Add for MassProperties<T> {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        let mass_kg = self.mass_kg + other.mass_kg;
-        let massless = eq(mass_kg, T::zero());
+        // A sum within rounding of zero, such as a part taken from (almost)
+        // itself, is zero: its CG would be rounding noise divided by
+        // rounding noise. Masses of one sign never cancel, so only a
+        // removal can land here.
+        let sum = self.mass_kg + other.mass_kg;
+        let rounding = (self.mass_kg.abs() + other.mass_kg.abs()) * (4.0 * f64::EPSILON);
+        let massless = le(sum.abs(), rounding);
+        let mass_kg = if_else(massless, T::zero(), sum);
         let divisor = if_else(massless, T::one(), mass_kg);
         let cg_m = (self.cg_m.map(|e| e * self.mass_kg) + other.cg_m.map(|e| e * other.mass_kg))
             .map(|e| if_else(massless, T::zero(), e / divisor));
