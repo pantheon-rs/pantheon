@@ -19,6 +19,7 @@ just example vulcan atmosphere_profile
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
 | [`fin_actuator`](#fin_actuator) | A rate-limited second-order fin servo with backlash, and its state-space model discretized four ways |
+| [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
@@ -156,4 +157,16 @@ Euler methods, against the exact coefficients.
 
 ```rust,ignore
 {{#include ../examples/fin_actuator.rs}}
+```
+
+## propulsion_budget
+
+A kerosene engine's thrust and specific impulse rise from sea level to
+vacuum as ambient pressure stops pushing on its nozzle exit; nine of them
+drive a stage whose Δv and propellant come from the rocket equation. An
+ion thruster's thrust and flow follow from its power, and an airliner's
+range and endurance from the Breguet equations.
+
+```rust,ignore
+{{#include ../examples/propulsion_budget.rs}}
 ```

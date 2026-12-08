@@ -30,8 +30,8 @@ use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, line_of_sight,
-    linear_systems, local_frames, mass, nonlinear_elements, point_mass, rigid_body, turbulence,
-    units, vehicle_frames, von_karman, wind_profile,
+    linear_systems, local_frames, mass, nonlinear_elements, point_mass, propulsion, rigid_body,
+    turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -588,6 +588,27 @@ fn vulcan_systems() {
     keep(nonlinear_elements::smooth_deadband(a, c, b));
 }
 
+fn vulcan_propulsion() {
+    let (a, b, c) = (opaque(450.0), opaque(2.0), opaque(0.5));
+    keep(propulsion::exhaust_velocity_mps(a));
+    keep(propulsion::specific_impulse_s(a, b));
+    keep(propulsion::thrust_n(a, b));
+    keep(propulsion::mass_flow_kgps(a, b));
+    keep(propulsion::burn_time_s(a, b));
+    keep(propulsion::delta_v_mps(a, b, c));
+    keep(propulsion::propellant_mass_kg(a, b, c));
+    keep(propulsion::nozzle_thrust_n(a, b, c, a, b));
+    keep(propulsion::thrust_at_pressure_n(a, b, c));
+    keep(propulsion::thrust_coefficient(a, b, c));
+    keep(propulsion::characteristic_velocity_mps(a, b, c));
+    keep(propulsion::electric_thrust_n(a, b, c));
+    keep(propulsion::electric_mass_flow_kgps(a, b, c));
+    keep(propulsion::electric_exhaust_velocity_mps(a, b, c));
+    keep(propulsion::fuel_flow_kgps(a, c));
+    keep(propulsion::breguet_range_m(a, c, b, a, b));
+    keep(propulsion::breguet_endurance_s(c, b, a, b));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -618,5 +639,6 @@ extern "C" fn _start() -> ! {
     vulcan_rigid_body();
     vulcan_point_mass();
     vulcan_systems();
+    vulcan_propulsion();
     loop {}
 }
