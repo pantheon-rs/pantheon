@@ -1,7 +1,5 @@
-//! The leap-second table: its shape, the IERS dates, its expiry, and
-//! refusals outside it.
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! The leap-second table: its shape, the IERS dates, and refusals outside
+//! it. Its expiry against the clock is `just leap-seconds`, run weekly.
 
 use vulcan::calendar::Date;
 use vulcan::epoch::TimeError;
@@ -14,24 +12,6 @@ const fn date(year: i32, month: u8, day: u8) -> Date {
         Some(date) => date,
         None => panic!("not a date"),
     }
-}
-
-/// The MJD of 1970-01-01.
-const MJD_UNIX_EPOCH: i64 = 40_587;
-
-#[test]
-fn the_table_has_not_expired() {
-    // Fails once IERS's file is past its expiry: fetch the new
-    // Leap_Second.dat, append any new step and move EXPIRES_MJD.
-    let now_s = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let today = MJD_UNIX_EPOCH + i64::try_from(now_s / 86_400).unwrap();
-    assert!(
-        today < EXPIRES_MJD,
-        "the leap-second table expired on MJD {EXPIRES_MJD}"
-    );
 }
 
 #[test]

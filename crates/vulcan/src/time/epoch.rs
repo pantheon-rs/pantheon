@@ -277,11 +277,15 @@ impl Epoch {
         julian(self.tai_ns - TAI_MINUS_GPS_NS)
     }
 
-    /// The Julian date in TDB, by [`tdb_minus_tt_s`], to about 35 µs.
+    /// The Julian date in TDB, by [`tdb_minus_tt_s`], to about 35 µs,
+    /// split at the TDB day's midnight: within 1.7 ms of a TT midnight
+    /// the correction moves the instant into the neighbouring day.
     pub fn tdb_jd(self) -> JulianDate {
         let tt = self.tt_jd();
         let tt_s = self.tt_since_j2000().as_secs_f64();
-        JulianDate::new(tt.day, tt.fraction + tdb_minus_tt_s(tt_s) / 86_400.0)
+        let fraction = tt.fraction + tdb_minus_tt_s(tt_s) / 86_400.0;
+        let carry = Float::floor(fraction);
+        JulianDate::new(tt.day + carry, fraction - carry)
     }
 
     /// Julian centuries of TT since J2000.0.
