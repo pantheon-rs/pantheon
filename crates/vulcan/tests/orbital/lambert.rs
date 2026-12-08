@@ -163,6 +163,24 @@ fn errors() {
         solve(&Vector3::zeros(), 1_000.0, 0, None),
         Some(LambertError::InvalidInput)
     );
+    for bad in [
+        km(f64::INFINITY, 0.0, 0.0),
+        km(0.0, f64::NAN, 0.0),
+        km(f64::INFINITY, f64::NEG_INFINITY, 0.0),
+    ] {
+        assert_eq!(
+            solve(&bad, 1_000.0, 0, None),
+            Some(LambertError::InvalidInput),
+            "{bad:?}"
+        );
+    }
+    for gm in [f64::INFINITY, f64::NAN, 0.0, -GM] {
+        assert_eq!(
+            lambert(&r1, &r2, 1_000.0, gm, Direction::Prograde, 0, None).err(),
+            Some(LambertError::InvalidInput),
+            "GM {gm}"
+        );
+    }
     assert_eq!(
         solve(&km(-9_000.0, 0.0, 0.0), 1_000.0, 0, None),
         Some(LambertError::Collinear)

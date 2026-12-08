@@ -73,7 +73,8 @@ pub struct LambertArc {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LambertError {
     /// A time of flight that is not positive and finite, a position at the
-    /// center, or a gravitational parameter that is not positive.
+    /// center or not finite, or a gravitational parameter that is not
+    /// positive and finite.
     InvalidInput,
     /// The positions are collinear with the center: the transfer angle is
     /// 0 or π and the plane is undefined.
@@ -110,10 +111,11 @@ pub fn lambert(
     branch: Option<Branch>,
 ) -> Result<LambertArc, LambertError> {
     let (r1, r2) = (r1_m.norm(), r2_m.norm());
-    if !(tof_s > 0.0 && tof_s.is_finite() && gm_m3ps2 > 0.0 && r1 > 0.0 && r2 > 0.0) {
+    let chord = (r2_m - r1_m).norm();
+    let finite = tof_s.is_finite() && gm_m3ps2.is_finite() && r1.is_finite() && r2.is_finite();
+    if !(finite && chord.is_finite() && tof_s > 0.0 && gm_m3ps2 > 0.0 && r1 > 0.0 && r2 > 0.0) {
         return Err(LambertError::InvalidInput);
     }
-    let chord = (r2_m - r1_m).norm();
     let s = (chord + r1 + r2) / 2.0;
     let (ir1, ir2) = (r1_m / r1, r2_m / r2);
     let h = ir1.cross(&ir2);
