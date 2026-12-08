@@ -5,6 +5,8 @@
 # Run it by hand to bump the pin: give a new tag and the archive's unpacked
 # Nix hash (the `hash` fetchzip expects). The job refuses an existing tag and
 # a download whose hash differs, so a published asset is never replaced.
+# The hash is of the unpacked tree as is (nix/casadi.nix fetches with
+# stripRoot = false), so it matches the pin exactly.
 name: CasADi mirror
 on:
   workflow_dispatch:
@@ -21,6 +23,10 @@ on:
         default: "https://github.com/casadi/casadi/releases/download/nightly-main/casadi-main-linux64-rust.zip"
 permissions:
   contents: write
+# One mirror at a time, so two dispatches cannot both pass the tag check.
+concurrency:
+  group: casadi-mirror
+  cancel-in-progress: false
 jobs:
   mirror:
     runs-on: ubuntu-24.04
@@ -31,8 +37,12 @@ jobs:
       URL: ${{ inputs.url }}
     steps:
       - uses: cachix/install-nix-action@v31
-      - name: Refuse an existing tag
+      - name: Refuse an existing tag or a source outside CasADi's releases
         run: |
+          case "$URL" in
+            https://github.com/casadi/casadi/releases/download/*.zip) ;;
+            *) echo "only CasADi release zips are mirrored: $URL" >&2; exit 1 ;;
+          esac
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release $TAG exists; bump with a new tag" >&2
             exit 1
