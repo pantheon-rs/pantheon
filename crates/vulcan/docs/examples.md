@@ -30,6 +30,7 @@ just example vulcan atmosphere_profile
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 | [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
 | [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
+| [`slosh_stability`](#slosh_stability) | A pitch autopilot for a rocket with sloshing propellant, swept and then tuned by `Opti` through 500 RK4 steps of the step response |
 
 ## getting_started
 
@@ -264,4 +265,18 @@ of a transfer to GEO: about 8% at perigee.
 
 ```rust,ignore
 {{#include ../examples/orbital_optimization.rs}}
+```
+
+## slosh_stability
+
+A rigid rocket with a gimbaled engine and a pendulum slosh analog of its
+propellant, coupled through the mass matrix of their kinetic energy, under
+a PD autopilot with a low-pass filter on the rate. A sweep of the gains
+picks a start, then `Opti` tunes both gains and the filter cutoff to
+minimize tracking error, slosh and gimbal use over the simulated step
+response, and the example checks the optimum is stationary by finite
+differences of the `f64` simulation.
+
+```rust,ignore
+{{#include ../examples/slosh_stability.rs}}
 ```
