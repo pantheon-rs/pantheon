@@ -126,6 +126,9 @@ fn the_discrete_gust_rises_as_one_minus_cosine() {
     assert!((discrete_gust_mps(60.0, vm, dm) - 2.5).abs() < 1e-14);
     assert!((discrete_gust_mps(120.0, vm, dm) - 5.0).abs() < 1e-14);
     assert!((discrete_gust_mps(500.0, vm, dm) - 5.0).abs() < 1e-300);
+    // A zero length is a sharp edge: nothing at the edge, all of it past.
+    assert!(discrete_gust_mps(0.0, vm, 0.0).abs() < 1e-300);
+    assert!((discrete_gust_mps(1e-9, vm, 0.0) - 5.0).abs() < 1e-300);
 }
 
 /// One-sided spatial spectrum of the roll gust, MIL-F-8785C:
@@ -194,6 +197,28 @@ fn pitch_and_yaw_gusts_are_the_lagged_gust_gradients() {
     assert!((rates.z / 0.04 - 1.0).abs() < 0.006, "{}", rates.z);
     // With no draw and no start, no roll.
     assert!(rates.x.abs() < 1e-300);
+}
+
+#[test]
+fn gust_rates_hold_at_zero_airspeed() {
+    // Standing still the time constants are infinite: the state holds and
+    // the rates are the held gust gradients, all finite.
+    let p = params(500.0, Severity::Moderate, Spectrum::Dryden);
+    let state = GustRateState {
+        p_radps: 0.01,
+        w_lag_mps: 0.5,
+        v_lag_mps: -0.2,
+    };
+    let gust = Vector3::new(0.0, 0.3, 1.5);
+    for v in [0.0, -1.0] {
+        let (next, rates) = gust_rates_step(&state, &p, 10.0, v, 0.01, &gust, 1.0);
+        assert!(next == state, "{next:?}");
+        let b = 10.0;
+        let pi = core::f64::consts::PI;
+        assert!((rates.x - 0.01).abs() < 1e-18);
+        assert!((rates.y - (1.5 - 0.5) * pi / (4.0 * b)).abs() < 1e-15);
+        assert!((rates.z + (0.3 + 0.2) * pi / (3.0 * b)).abs() < 1e-15);
+    }
 }
 
 #[test]

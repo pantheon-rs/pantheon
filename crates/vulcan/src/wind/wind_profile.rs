@@ -20,7 +20,7 @@
 //! ```
 
 use atlas::linalg::Vector3;
-use atlas::{Float, if_else, lt};
+use atlas::{Float, and, if_else, lt};
 
 use crate::angle::wrap_to_2pi;
 use crate::constants::physics::VON_KARMAN;
@@ -65,12 +65,13 @@ pub fn linear_shear_mps<T: Float>(alt_m: T, ref_speed_mps: T, ref_alt_m: T, shea
 /// The power-law profile: the ratio of the speed at `alt_m` to the
 /// speed at `ref_alt_m`, `(h / h_ref)^α`.
 ///
-/// A height at or below the ground gives zero. [`POWER_LAW_NEUTRAL`] is
-/// the usual exponent over open, level terrain.
+/// A height at or below the ground gives zero, and so does a reference
+/// height at or below it, where the profile has no scale.
+/// [`POWER_LAW_NEUTRAL`] is the usual exponent over open, level terrain.
 pub fn power_law_factor<T: Float>(alt_m: T, ref_alt_m: T, exponent: T) -> T {
-    let above = lt(T::zero(), alt_m);
-    let ratio = if_else(above, alt_m, ref_alt_m) / ref_alt_m;
-    if_else(above, ratio.powf(exponent), T::zero())
+    let valid = and(lt(T::zero(), alt_m), lt(T::zero(), ref_alt_m));
+    let ratio = if_else(valid, alt_m, T::one()) / if_else(valid, ref_alt_m, T::one());
+    if_else(valid, ratio.powf(exponent), T::zero())
 }
 
 /// The power-law exponent `α = 1/7` of a neutral boundary layer.
@@ -87,7 +88,8 @@ pub const POWER_LAW_NEUTRAL: f64 = 1.0 / 7.0;
 /// `friction_velocity_mps`, the roughness length `roughness_m` and the
 /// zero-plane displacement `displacement_m`.
 ///
-/// At or below `d + z₀` the profile has reached zero and stays there.
+/// At or below `d + z₀` the profile has reached zero and stays there; a
+/// roughness of zero or less has no profile, and gives zero too.
 /// `κ` is [`VON_KARMAN`](crate::constants::physics::VON_KARMAN).
 pub fn log_law_mps<T: Float>(
     alt_m: T,
@@ -95,8 +97,9 @@ pub fn log_law_mps<T: Float>(
     roughness_m: T,
     displacement_m: T,
 ) -> T {
-    let ratio = (alt_m - displacement_m) / roughness_m;
-    let above = lt(T::one(), ratio);
+    let rough = lt(T::zero(), roughness_m);
+    let ratio = (alt_m - displacement_m) / if_else(rough, roughness_m, T::one());
+    let above = and(rough, lt(T::one(), ratio));
     let ratio = if_else(above, ratio, T::one() + T::one());
     if_else(
         above,
@@ -107,20 +110,29 @@ pub fn log_law_mps<T: Float>(
 
 /// The friction velocity `u* = κ V_ref / ln((h_ref - d) / z₀)` that puts
 /// [`log_law_mps`] through the speed `ref_speed_mps` at `ref_alt_m`.
+///
+/// The reference must lie above `d + z₀` with `z₀ > 0`; otherwise no log
+/// profile passes through it and this is zero, so [`log_law_factor`] is
+/// zero too.
 pub fn friction_velocity_mps<T: Float>(
     ref_speed_mps: T,
     ref_alt_m: T,
     roughness_m: T,
     displacement_m: T,
 ) -> T {
-    ref_speed_mps * VON_KARMAN / ((ref_alt_m - displacement_m) / roughness_m).ln()
+    let rough = lt(T::zero(), roughness_m);
+    let ratio = (ref_alt_m - displacement_m) / if_else(rough, roughness_m, T::one());
+    let valid = and(rough, lt(T::one(), ratio));
+    let ln_ratio = if_else(valid, ratio, T::one() + T::one()).ln();
+    if_else(valid, ref_speed_mps * VON_KARMAN / ln_ratio, T::zero())
 }
 
 /// The logarithmic profile as a ratio of the speed at `alt_m` to that at `ref_alt_m`.
 ///
 /// `ln((h - d)/z₀) / ln((h_ref - d)/z₀)`. It
 /// scales a whole wind vector measured at `ref_alt_m`, keeping its
-/// direction. Zero at or below `d + z₀`.
+/// direction. Zero at or below `d + z₀`, and for a reference there or a
+/// roughness of zero or less.
 pub fn log_law_factor<T: Float>(alt_m: T, ref_alt_m: T, roughness_m: T, displacement_m: T) -> T {
     let u_star = friction_velocity_mps(T::one(), ref_alt_m, roughness_m, displacement_m);
     log_law_mps(alt_m, u_star, roughness_m, displacement_m)

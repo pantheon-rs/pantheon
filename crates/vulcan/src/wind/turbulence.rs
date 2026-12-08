@@ -281,19 +281,24 @@ pub fn gust_rates_step<T: Float>(
 ) -> (GustRateState<T>, Vector3<T>) {
     let pi = core::f64::consts::PI;
     let b = wingspan_m;
-    let tau_p = b * 4.0 / (airspeed_mps * pi);
-    let tau_r = b * 3.0 / (airspeed_mps * pi);
+    // Written with the rates 1/τ = πV/(4b), πV/(3b) rather than τ, so a
+    // standing aircraft (V = 0, τ infinite) holds its state instead of
+    // dividing by zero; q and r are (gust − lag)/(τV), and τV is 4b/π or
+    // 3b/π whatever the speed. A negative airspeed is taken as zero.
+    let speed = airspeed_mps.max(T::zero());
+    let rate_p = speed * pi / (b * 4.0);
+    let rate_r = speed * pi / (b * 3.0);
     let sigma_p = params.sigma_w_mps
         * pi
         * (T::from(0.1) * (T::from(pi / 4.0) / b).cbrt() / (b * params.l_w_m.cbrt().powi(2)))
             .sqrt();
-    let phi_p = (-dt_s / tau_p).exp();
-    let p = phi_p * state.p_radps + sigma_p * (-(-dt_s * 2.0 / tau_p).exp_m1()).sqrt() * draw;
+    let phi_p = (-dt_s * rate_p).exp();
+    let p = phi_p * state.p_radps + sigma_p * (-(-dt_s * rate_p * 2.0).exp_m1()).sqrt() * draw;
     // Pitch: the lag of w_g, with τ_q = τ_p; its rate is (w - lag) / τ.
-    let w_lag = state.w_lag_mps + (v_gust_mps.z - state.w_lag_mps) * -(-dt_s / tau_p).exp_m1();
-    let q = (v_gust_mps.z - w_lag) / (tau_p * airspeed_mps);
-    let v_lag = state.v_lag_mps + (v_gust_mps.y - state.v_lag_mps) * -(-dt_s / tau_r).exp_m1();
-    let r = -(v_gust_mps.y - v_lag) / (tau_r * airspeed_mps);
+    let w_lag = state.w_lag_mps + (v_gust_mps.z - state.w_lag_mps) * -(-dt_s * rate_p).exp_m1();
+    let q = (v_gust_mps.z - w_lag) * pi / (b * 4.0);
+    let v_lag = state.v_lag_mps + (v_gust_mps.y - state.v_lag_mps) * -(-dt_s * rate_r).exp_m1();
+    let r = -(v_gust_mps.y - v_lag) * pi / (b * 3.0);
     (
         GustRateState {
             p_radps: p,
@@ -307,9 +312,14 @@ pub fn gust_rates_step<T: Float>(
 /// The discrete gust of MIL-F-8785C §3.7.4, m/s, a distance `x_m` into
 /// it: zero before, `(V_m / 2)(1 - cos(π x / d_m))` over the gust length
 /// `length_m`, then held at the amplitude `amplitude_mps`.
+///
+/// A length of zero or less is a sharp-edged gust: a step to the
+/// amplitude past `x = 0`.
 pub fn discrete_gust_mps<T: Float>(x_m: T, amplitude_mps: T, length_m: T) -> T {
     let before = lt(x_m, T::zero());
     let after = lt(length_m, x_m);
-    let ramp = (T::one() - (x_m / length_m * core::f64::consts::PI).cos()) * amplitude_mps * 0.5;
+    // Stand in a unit length for a sharp edge, so the ramp stays finite.
+    let length = if_else(lt(T::zero(), length_m), length_m, T::one());
+    let ramp = (T::one() - (x_m / length * core::f64::consts::PI).cos()) * amplitude_mps * 0.5;
     if_else(before, T::zero(), if_else(after, amplitude_mps, ramp))
 }

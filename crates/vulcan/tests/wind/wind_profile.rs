@@ -77,6 +77,21 @@ fn log_law_passes_through_its_reference_and_the_roughness_height() {
 }
 
 #[test]
+fn degenerate_references_give_no_wind() {
+    // A reference at or below d + z0 has no log profile through it.
+    assert!(friction_velocity_mps(10.0, 0.03, 0.03, 0.0).abs() < 1e-300);
+    assert!(friction_velocity_mps(10.0, 5.0, 0.1, 6.0).abs() < 1e-300);
+    assert!(log_law_factor(10.0, 0.01, 0.03, 0.0).abs() < 1e-300);
+    // Nor does a roughness of zero.
+    assert!(friction_velocity_mps(10.0, 10.0, 0.0, 0.0).abs() < 1e-300);
+    assert!(log_law_mps(10.0, 0.5, 0.0, 0.0).abs() < 1e-300);
+    assert!(log_law_factor(10.0, 10.0, 0.0, 0.0).abs() < 1e-300);
+    // A power law needs a reference above the ground.
+    assert!(power_law_factor(10.0, 0.0, POWER_LAW_NEUTRAL).abs() < 1e-300);
+    assert!(power_law_factor(10.0, -5.0, POWER_LAW_NEUTRAL).abs() < 1e-300);
+}
+
+#[test]
 fn traces_with_derivatives() {
     let m = model!(|x| {
         let v = wind_from_direction_ned_mps(x[0], x[1]);
