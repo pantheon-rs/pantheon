@@ -133,8 +133,9 @@ pub fn velocity_rate_stt_mps2<T: Float>(
 ///
 /// `γ̇ = (L/m cos φ - g cos γ) / V`, `χ̇ = L/m sin φ / (V cos γ)`,
 ///
-/// in rad/s. Speeds below 1e-6 m/s and `cos γ` below 1e-9 are floored
-/// there, so the rates stay finite at rest and in vertical flight.
+/// in rad/s, for any `γ`, past ±90° too. Speeds below 1e-6 m/s and
+/// `|cos γ|` below 1e-9 are floored there (keeping the sign of `cos γ`),
+/// so the rates stay finite at rest and in vertical flight.
 pub fn turn_rates_btt_radps<T: Float>(
     specific_lift_mps2: T,
     speed_mps: T,
@@ -144,12 +145,19 @@ pub fn turn_rates_btt_radps<T: Float>(
 ) -> (T, T) {
     let v = speed_mps.max(T::from(MIN_SPEED_MPS));
     let gamma_dot = (specific_lift_mps2 * phi_rad.cos() - gravity_mps2 * gamma_rad.cos()) / v;
-    let chi_dot =
-        specific_lift_mps2 * phi_rad.sin() / (v * gamma_rad.cos().max(T::from(MIN_COS_GAMMA)));
+    // Floor the size of cos γ and keep its sign: past ±90° (over the top)
+    // it is negative, and the course turns the other way.
+    let cos_gamma = gamma_rad.cos();
+    let cos_gamma = cos_gamma
+        .abs()
+        .max(T::from(MIN_COS_GAMMA))
+        .copysign(cos_gamma);
+    let chi_dot = specific_lift_mps2 * phi_rad.sin() / (v * cos_gamma);
     (gamma_dot, chi_dot)
 }
 
-/// Load factor of lift `L` on weight `W`, `n = L / W`.
+/// Load factor of lift `L` on weight `W`, `n = L / W`. The weight must not
+/// be zero.
 pub fn load_factor_from_lift<T: Float>(lift_n: T, weight_n: T) -> T {
     lift_n / weight_n
 }

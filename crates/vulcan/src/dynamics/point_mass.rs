@@ -53,7 +53,7 @@ impl<T: Float> PointMassState<T> {
 
 /// The derivative of a point mass under force `force_n` (gravity
 /// included), in an inertial frame: `ṙ = v`, `v̇ = F / m`, as a state
-/// whose fields are the rates (m/s and m/s²).
+/// whose fields are the rates (m/s and m/s²). The mass must be positive.
 pub fn derivative<T: Float>(
     state: &PointMassState<T>,
     force_n: &Vector3<T>,
@@ -88,6 +88,8 @@ pub fn velocity_ned_mps<T: Float>(speed_mps: T, gamma_rad: T, chi_rad: T) -> Vec
 /// Specific orbital energy about a point mass `gm_m3ps2`,
 /// `v² / 2 - GM / r`, in J/kg: constant along a Keplerian orbit,
 /// `-GM / 2a` on an ellipse of semi-major axis `a`.
+///
+/// The position must not be the center.
 pub fn specific_energy_jpkg<T: Float>(r_m: &Vector3<T>, v_mps: &Vector3<T>, gm_m3ps2: f64) -> T {
     v_mps.dot(v_mps) * 0.5 - T::from(gm_m3ps2) / r_m.dot(r_m).sqrt()
 }
