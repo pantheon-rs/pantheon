@@ -14,7 +14,10 @@
 //!   WGS 84.
 //!
 //! Angles are in radians: latitude in `[-π/2, π/2]`, longitude positive
-//! east, azimuths clockwise from north.
+//! east, azimuths clockwise from north. Inputs are not checked, since a
+//! check on a traced value cannot branch: a latitude outside `[-π/2, π/2]`
+//! or a non-finite input or radius gives a finite or NaN result that means
+//! nothing. Validate at the boundary that takes the values in.
 //!
 //! The inverse problem solves for the azimuth at the first point with
 //! Newton's method. GeographicLib stops when the step reaches round-off;
