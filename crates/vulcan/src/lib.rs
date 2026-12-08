@@ -31,6 +31,7 @@
 //! | [`angle`] | Degrees and radians, and wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)` and `[0, 360)` |
 //! | [`geodetic`] | Geodetic ([`Lla`](geodetic::Lla)) and geocentric positions, Vermeille's closed-form ECEF to geodetic, latitudes and radii of curvature |
 //! | [`geodesic`] | Great circles on a sphere (haversine, bearings, destination) and Karney's geodesics on the ellipsoid, the inverse and direct problems to 15 nm |
+//! | [`line_of_sight`] | Look angles and their rates, rays against spheres, planes and the ellipsoid, cones, projections, the ground track point, the horizon and Earth blockage |
 //! | [`local_frames`] | Rotations from ECEF to NED, ENU, geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in them |
 //! | [`vehicle_frames`] | Body axes from Euler angles, flight-path axes and angles from velocity, stability and wind axes |
 //! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
@@ -68,7 +69,9 @@ mod sensors;
 // (`vulcan::earth`, `vulcan::units`, ...).
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
-pub use coordinates::{frame_kinematics, geodesic, geodetic, local_frames, vehicle_frames};
+pub use coordinates::{
+    frame_kinematics, geodesic, geodetic, line_of_sight, local_frames, vehicle_frames,
+};
 pub use sensors::{imu_noise, noise};
 
 /// The README and the site's guide pages, run as doctests so their examples

@@ -27,8 +27,8 @@ use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::{
-    air_data, angle, earth, frame_kinematics, geodesic, gravity, local_frames, units,
-    vehicle_frames,
+    air_data, angle, earth, frame_kinematics, geodesic, gravity, line_of_sight, local_frames,
+    units, vehicle_frames,
 };
 
 unsafe extern "C" {
@@ -363,6 +363,28 @@ fn vulcan_gravity() {
     ));
 }
 
+fn vulcan_line_of_sight() {
+    let earth = opaque(earth::WGS84);
+    let p = Vector3::new(opaque(7.0e6), -2.0e6, 3.0e6);
+    let q = Vector3::new(opaque(-1.0e6), 6.5e6, 1.0e6);
+    let d = Vector3::new(opaque(-0.8), 0.25, -0.3);
+    keep(line_of_sight::los_angles_rad(&p));
+    keep(line_of_sight::los_rates_radps(&p, &d));
+    let sphere = line_of_sight::ray_sphere_crossing(&p, &d, &q, opaque(1.0e6));
+    keep((sphere.first_crossing_m(), sphere.first_m()));
+    let plane = line_of_sight::ray_plane_crossing(&p, &d, &q, &q);
+    keep(plane.distance_m());
+    keep(line_of_sight::ray_ellipsoid_crossing(&p, &d, &earth));
+    keep(line_of_sight::off_axis_angle_rad(&p, &q, &d));
+    keep(line_of_sight::point_in_cone(&p, &q, &d, opaque(0.3)));
+    keep(line_of_sight::project_onto_plane(&p, &d, &q));
+    keep(line_of_sight::ground_track_point(&p, &earth));
+    keep(line_of_sight::ground_track_ecef_m(&p, &earth));
+    keep(line_of_sight::horizon_range_m(opaque(1.0e4), 6.371e6));
+    keep(line_of_sight::horizon_arc_m(opaque(1.0e4), 6.371e6));
+    keep(line_of_sight::earth_clearance(&p, &q, &earth));
+}
+
 fn vulcan_sensors() {
     let x = opaque(0.3);
     keep(noise::white_sigma(x, 0.01));
@@ -414,6 +436,7 @@ extern "C" fn _start() -> ! {
     vulcan_coordinates();
     vulcan_frames();
     vulcan_geodesic();
+    vulcan_line_of_sight();
     vulcan_gravity();
     vulcan_sensors();
     loop {}

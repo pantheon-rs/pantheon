@@ -5,5 +5,6 @@
 pub mod frame_kinematics;
 pub mod geodesic;
 pub mod geodetic;
+pub mod line_of_sight;
 pub mod local_frames;
 pub mod vehicle_frames;

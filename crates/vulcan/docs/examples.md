@@ -12,6 +12,8 @@ cargo run -p vulcan --release --example atmosphere_profile
 | --- | --- |
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
+| [`geodesics`](#geodesics) | Great circles and ellipsoidal geodesics between airports, a waypoint out of the Cape, and a nearly antipodal pair |
+| [`line_of_sight`](#line_of_sight) | Look angles and rates to a satellite, its ground point, Earth blockage and a sensor footprint |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
@@ -45,6 +47,17 @@ antipodal, where Vincenty's method fails and Karney's converges.
 
 ```rust,ignore
 {{#include ../examples/geodesics.rs}}
+```
+
+## line_of_sight
+
+A ground station near Fairbanks tracks a satellite at 550 km: look
+angles and their rates, the point under the satellite, which satellites
+further south it can see over the Earth, where its sensor boresight meets
+the ground, and whether the station sits in that sensor's field of view.
+
+```rust,ignore
+{{#include ../examples/line_of_sight.rs}}
 ```
 
 ## air_data
