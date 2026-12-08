@@ -194,6 +194,37 @@ fn equinoctial_agrees_with_classical() {
     }
 }
 
+/// A state that spans no plane has no elements: `e = 1` with arbitrary
+/// angles classically, NaN equinoctially, as documented.
+#[test]
+fn rectilinear_states_have_no_elements() {
+    let radial = InertialState {
+        r_m: km(7_000.0, 0.0, 0.0),
+        v_mps: Vector3::new(3_000.0, 0.0, 0.0),
+    };
+    let oe = OrbitalElements::from_state(&radial, GM);
+    assert!((oe.eccentricity - 1.0).abs() < 1e-12, "{oe:?}");
+    let mee = ModifiedEquinoctial::from_state(&radial, GM);
+    assert!(mee.h.is_nan() && mee.k.is_nan(), "{mee:?}");
+}
+
+/// Both routes to the classical elements call an orbit equatorial at the
+/// same inclination, prograde or retrograde, so they pick the same node.
+#[test]
+fn equatorial_threshold_is_the_same_on_both_routes() {
+    for i in [0.6e-12, 1.5e-12, 3e-12, PI - 3e-12, PI - 1.5e-12] {
+        let state = elements(0.3, i).to_state(GM);
+        let direct = OrbitalElements::from_state(&state, GM);
+        let via = ModifiedEquinoctial::from_state(&state, GM).to_classical();
+        assert!(
+            angle_gap(direct.raan_rad, via.raan_rad) < 1e-6,
+            "i {i}: {} vs {}",
+            direct.raan_rad,
+            via.raan_rad
+        );
+    }
+}
+
 /// Near the retrograde pole `1 + cos i` cancels; the elements come from
 /// the other half-angle form there and still round-trip.
 #[test]

@@ -85,6 +85,10 @@ impl<T: Float> ModifiedEquinoctial<T> {
     /// Astrodynamics and Applications*, 4th ed., §2.4.3). Near the
     /// retrograde pole `1 + n_z` cancels, so there `k` and `h` come from
     /// the equal `n_x (1 − n_z) / (n_x² + n_y²)` and its `n_y` twin.
+    ///
+    /// The state must span a plane, `r⃗ × v⃗ ≠ 0`: a rectilinear or zero
+    /// state gives NaN elements. Simulation assembly checks its inputs;
+    /// this function does not.
     pub fn from_state(state: &InertialState<T>, gm_m3ps2: f64) -> Self {
         let (pos, vel) = (&state.r_m, &state.v_mps);
         let r_mag = norm(pos);
@@ -155,7 +159,11 @@ impl<T: Float> ModifiedEquinoctial<T> {
     pub fn to_classical(&self) -> OrbitalElements<T> {
         let ecc = self.f.hypot(self.g);
         let tan_half_i = self.h.hypot(self.k);
-        let equatorial = lt(tan_half_i, T::from(SINGULAR_THRESHOLD));
+        // sin i = 2 tan(i/2) / (1 + tan²(i/2)), against the same threshold
+        // as `OrbitalElements::from_state`, so both routes pick the same
+        // convention (also near i = π, where the node is as undefined).
+        let sin_i = tan_half_i * 2.0 / (tan_half_i * tan_half_i + 1.0);
+        let equatorial = lt(sin_i, T::from(SINGULAR_THRESHOLD));
         let circular = lt(ecc, T::from(SINGULAR_THRESHOLD));
         // Where i = 0, the node is the x axis: Ω = 0. Substituting the
         // inputs, not the output, keeps atan2(0, 0) out of the traced graph.

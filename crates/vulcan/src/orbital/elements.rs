@@ -65,6 +65,10 @@ impl<T: Float> OrbitalElements<T> {
     /// Angles come from `atan2` rather than `acos`, so they keep full
     /// precision near `0` and `π`. A parabola (`e = 1`) has an infinite
     /// semi-major axis; use the equinoctial elements there.
+    ///
+    /// The state must span a plane, `r⃗ × v⃗ ≠ 0`. A rectilinear state is
+    /// not refused: it comes back with `e = 1` and arbitrary angles, so a
+    /// caller that may pass one checks `|r⃗ × v⃗|` first.
     pub fn from_state(state: &InertialState<T>, gm_m3ps2: f64) -> Self {
         let (r, v) = (&state.r_m, &state.v_mps);
         let r_mag = norm(r);
