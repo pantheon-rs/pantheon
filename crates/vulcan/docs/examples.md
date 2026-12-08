@@ -13,6 +13,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+| [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 
 ## atmosphere_profile
 
@@ -44,4 +45,16 @@ follow from the standard atmosphere.
 
 ```rust,ignore
 {{#include ../examples/air_data.rs}}
+```
+
+## imu_allan
+
+The consumer, industrial, tactical and navigation presets in datasheet
+units, then one hour of a tactical-grade gyro at 100 Hz drawn from a
+seeded stream. Its overlapping Allan deviation follows the white-noise
+`N/√τ` line at short averaging times and flattens onto the bias-instability
+floor `0.664 B` near 100 s.
+
+```rust,ignore
+{{#include ../examples/imu_allan.rs}}
 ```
