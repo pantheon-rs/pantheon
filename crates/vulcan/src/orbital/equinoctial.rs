@@ -64,14 +64,47 @@ pub struct ModifiedEquinoctial<T> {
 impl<T: Float> ModifiedEquinoctial<T> {
     /// The elements of the orbit through `state` about a body of
     /// gravitational parameter `gm_m3ps2`.
+    ///
+    /// With `h⃗ = r⃗ × v⃗`, its unit normal `n̂`, and the eccentricity vector
+    /// `e⃗ = v⃗ × h⃗ / μ − r̂`:
+    ///
+    /// ```text
+    /// p = |h⃗|² / μ
+    /// k = n_x / (1 + n_z),   h = −n_y / (1 + n_z)
+    /// f = e⃗ · f̂,   g = e⃗ · ĝ,   L = atan2(r⃗ · ĝ, r⃗ · f̂)
+    /// ```
+    ///
+    /// with the equinoctial axes
+    ///
+    /// ```text
+    /// f̂ = (1 + h² − k², 2hk, −2k) / s²
+    /// ĝ = (2hk, 1 − h² + k², 2h) / s²,   s² = 1 + h² + k²
+    /// ```
+    ///
+    /// (Walker, Ireland and Owens 1985; Vallado, *Fundamentals of
+    /// Astrodynamics and Applications*, 4th ed., §2.4.3). Near the
+    /// retrograde pole `1 + n_z` cancels, so there `k` and `h` come from
+    /// the equal `n_x (1 − n_z) / (n_x² + n_y²)` and its `n_y` twin.
+    ///
+    /// The state must span a plane, `r⃗ × v⃗ ≠ 0`: a rectilinear or zero
+    /// state gives NaN elements. Simulation assembly checks its inputs;
+    /// this function does not.
     pub fn from_state(state: &InertialState<T>, gm_m3ps2: f64) -> Self {
         let (pos, vel) = (&state.r_m, &state.v_mps);
         let r_mag = norm(pos);
         let h_vec = pos.cross(vel);
         let h_mag = norm(&h_vec);
         let normal = h_vec / h_mag;
-        let k = normal.x / (normal.z + 1.0);
-        let h = -normal.y / (normal.z + 1.0);
+        // tan(i/2) = sin i / (1 + cos i) = (1 − cos i) / sin i: the first
+        // form for prograde orbits, the second for retrograde ones, each
+        // with its denominator kept off zero so both stay finite traced.
+        let tiny = T::from(f64::MIN_POSITIVE);
+        let prograde_scale = T::one() / (normal.z + 1.0).max(tiny);
+        let sin2_i = normal.x * normal.x + normal.y * normal.y;
+        let retrograde_scale = (-normal.z + 1.0) / sin2_i.max(tiny);
+        let scale = if_else(lt(normal.z, T::zero()), retrograde_scale, prograde_scale);
+        let k = normal.x * scale;
+        let h = -normal.y * scale;
         let [f_hat, g_hat] = equinoctial_axes(h, k);
         let e_vec = vel.cross(&h_vec).map(|c| c / gm_m3ps2) - pos / r_mag;
         Self {
@@ -85,7 +118,16 @@ impl<T: Float> ModifiedEquinoctial<T> {
     }
 
     /// The inertial position and velocity on these elements about a body
-    /// of gravitational parameter `gm_m3ps2`.
+    /// of gravitational parameter `gm_m3ps2`:
+    ///
+    /// ```text
+    /// r = p / (1 + f cos L + g sin L)
+    /// r⃗ = r (cos L f̂ + sin L ĝ)
+    /// v⃗ = √(μ/p) (−(g + sin L) f̂ + (f + cos L) ĝ)
+    /// ```
+    ///
+    /// with the axes of [`from_state`](Self::from_state) (Walker, Ireland
+    /// and Owens 1985).
     pub fn to_state(&self, gm_m3ps2: f64) -> InertialState<T> {
         let [f_hat, g_hat] = equinoctial_axes(self.h, self.k);
         let (sin_l, cos_l) = (self.true_longitude_rad.sin(), self.true_longitude_rad.cos());
@@ -117,7 +159,11 @@ impl<T: Float> ModifiedEquinoctial<T> {
     pub fn to_classical(&self) -> OrbitalElements<T> {
         let ecc = self.f.hypot(self.g);
         let tan_half_i = self.h.hypot(self.k);
-        let equatorial = lt(tan_half_i, T::from(SINGULAR_THRESHOLD));
+        // sin i = 2 tan(i/2) / (1 + tan²(i/2)), against the same threshold
+        // as `OrbitalElements::from_state`, so both routes pick the same
+        // convention (also near i = π, where the node is as undefined).
+        let sin_i = tan_half_i * 2.0 / (tan_half_i * tan_half_i + 1.0);
+        let equatorial = lt(sin_i, T::from(SINGULAR_THRESHOLD));
         let circular = lt(ecc, T::from(SINGULAR_THRESHOLD));
         // Where i = 0, the node is the x axis: Ω = 0. Substituting the
         // inputs, not the output, keeps atan2(0, 0) out of the traced graph.

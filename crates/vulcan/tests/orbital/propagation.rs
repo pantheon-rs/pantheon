@@ -192,6 +192,65 @@ fn forward_then_back_returns() {
     }
 }
 
+/// A seeded random grid of conics, true anomalies and signed times, each
+/// against an independent solution of Kepler's equation: the anomaly
+/// module's for ellipses, bisection on `e sinh H - H` for hyperbolas. Any
+/// lane the fixed Laguerre count left unconverged would miss.
+#[test]
+#[allow(clippy::many_single_char_names, reason = "the textbook's names")]
+fn random_conics_converge() {
+    // A 64-bit LCG (Knuth's MMIX constants) to uniform [0, 1).
+    let mut seed = 0x5eed_u64;
+    let mut uniform = || {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        #[allow(clippy::cast_precision_loss, reason = "53 bits of 64 suffice")]
+        let x = (seed >> 11) as f64 / (1_u64 << 53) as f64;
+        x
+    };
+    for case in 0..2_000 {
+        let hyperbolic = case % 2 == 1;
+        // e in [0, 0.99) or (1.01, 100], log-spread above 1.
+        let e = if hyperbolic {
+            1.01 * (100.0_f64 / 1.01).powf(uniform())
+        } else {
+            0.99 * uniform()
+        };
+        let limit = if hyperbolic { (-1.0 / e).acos() } else { PI };
+        let nu = 0.95 * limit * (2.0 * uniform() - 1.0);
+        // |dt| from a millisecond to 30 years, either sign.
+        let sign = if uniform() < 0.5 { -1.0 } else { 1.0 };
+        let dt = sign * 1e-3 * 1e12_f64.powf(uniform());
+        let oe = orbit(e, nu);
+        let a = oe.semi_major_axis_m;
+        let what = format!("case {case}: e {e}, ν {nu}, dt {dt}");
+        let got = propagate(&oe.to_state(GM), dt, GM);
+        let expected = if hyperbolic {
+            let n = mean_motion_radps(-a, GM);
+            let k = ((e - 1.0) / (e + 1.0)).sqrt();
+            let h0 = 2.0 * (k * (nu / 2.0).tan()).atanh();
+            let m = e * h0.sinh() - h0 + n * dt;
+            let h = bisect(|h| e * h.sinh() - h - m, -60.0, 60.0);
+            let nu1 = 2.0 * ((h / 2.0).tanh() / k).atan();
+            OrbitalElements {
+                true_anomaly_rad: nu1,
+                ..oe
+            }
+            .to_state(GM)
+        } else {
+            let n = mean_motion_radps(a, GM);
+            let m = true_to_mean(nu, e) + n * dt;
+            OrbitalElements {
+                true_anomaly_rad: mean_to_true(m % (2.0 * PI), e),
+                ..oe
+            }
+            .to_state(GM)
+        };
+        assert_state_close(&got, &expected, 1e-9, &what);
+    }
+}
+
 /// The Stumpff functions against their closed forms on both sides of the
 /// series' edges, and their limits at 0.
 #[test]

@@ -55,7 +55,7 @@ pub fn stumpff<T: Float>(psi: T) -> [T; 2] {
     let positive = lt(T::one(), psi);
     let negative = lt(psi, -T::one());
     // Stand-ins keep every arm finite; the hyperbolic one is capped where
-    // sinh would overflow, far past any physical orbit.
+    // sinh would overflow, far past any physical orbit (see `propagate`).
     let series_psi = psi.max(-T::one()).min(T::one());
     let pos = if_else(positive, psi, T::one());
     let neg = if_else(negative, -psi, T::one()).min(T::from(600.0 * 600.0));
@@ -91,6 +91,12 @@ pub fn stumpff<T: Float>(psi: T) -> [T; 2] {
 ///
 /// Every conic but the degenerate radial one, where the angular momentum
 /// is zero, works alike.
+///
+/// The inputs are not checked: `r₀ = 0` or `GM <= 0` give NaN, as does a
+/// radial orbit. A hyperbola is exact while the hyperbolic anomaly swept
+/// stays under 600 rad, where [`stumpff`] caps `|ψ|` at 600²; past that
+/// the radius would exceed 10²⁶⁰ semi-major axes, so the cap matters to
+/// no trajectory, but the result there is wrong rather than NaN.
 pub fn propagate<T: Float>(state: &InertialState<T>, dt_s: T, gm_m3ps2: f64) -> InertialState<T> {
     let (r0_vec, v0_vec) = (&state.r_m, &state.v_mps);
     let sqrt_mu = gm_m3ps2.sqrt();

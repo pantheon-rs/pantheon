@@ -163,6 +163,24 @@ fn errors() {
         solve(&Vector3::zeros(), 1_000.0, 0, None),
         Some(LambertError::InvalidInput)
     );
+    for bad in [
+        km(f64::INFINITY, 0.0, 0.0),
+        km(0.0, f64::NAN, 0.0),
+        km(f64::INFINITY, f64::NEG_INFINITY, 0.0),
+    ] {
+        assert_eq!(
+            solve(&bad, 1_000.0, 0, None),
+            Some(LambertError::InvalidInput),
+            "{bad:?}"
+        );
+    }
+    for gm in [f64::INFINITY, f64::NAN, 0.0, -GM] {
+        assert_eq!(
+            lambert(&r1, &r2, 1_000.0, gm, Direction::Prograde, 0, None).err(),
+            Some(LambertError::InvalidInput),
+            "GM {gm}"
+        );
+    }
     assert_eq!(
         solve(&km(-9_000.0, 0.0, 0.0), 1_000.0, 0, None),
         Some(LambertError::Collinear)
@@ -176,4 +194,46 @@ fn errors() {
         solve(&r2, 1_000.0, 1, Some(Branch::Left)),
         Some(LambertError::TooManyRevolutions)
     );
+}
+
+/// Times of flight just either side of the parabolic time, where the
+/// solver switches to Battin's series, still propagate to the target.
+#[test]
+fn near_parabolic_transfers_propagate_to_the_target() {
+    let r1 = km(7_000.0, 0.0, 0.0);
+    for angle_deg in [30.0, 120.0, 240.0] {
+        let angle = f64::to_radians(angle_deg);
+        let r2 = km(9_000.0 * angle.cos(), 9_000.0 * angle.sin(), 500.0);
+        // Euler's parabolic time of flight for the short way round.
+        let c = (r2 - r1).norm();
+        let s = (r1.norm() + r2.norm() + c) / 2.0;
+        let short = r1.cross(&r2).z > 0.0;
+        let sign = if short { 1.0 } else { -1.0 };
+        let t_p = (2.0 / GM).sqrt() / 3.0 * (s.powf(1.5) - sign * (s - c).powf(1.5));
+        for factor in [0.999, 0.9999, 1.0, 1.0001, 1.001] {
+            let tof = t_p * factor;
+            let what = format!("{angle_deg}°, {factor} t_p");
+            let arc = lambert(&r1, &r2, tof, GM, Direction::Prograde, 0, None).unwrap();
+            let end = propagate(
+                &InertialState {
+                    r_m: r1,
+                    v_mps: arc.v1_mps,
+                },
+                tof,
+                GM,
+            );
+            assert!(
+                (end.r_m - r2).norm() / r2.norm() < 1e-9,
+                "{what}: {:e}",
+                (end.r_m - r2).norm()
+            );
+            assert!(
+                (end.v_mps - arc.v2_mps).norm() / arc.v2_mps.norm() < 1e-9,
+                "{what}"
+            );
+            // Near the parabola the energy is near zero.
+            let energy = arc.v1_mps.norm_squared() / 2.0 - GM / r1.norm();
+            assert!(energy.abs() < 2e-2 * GM / r1.norm(), "{what}: {energy}");
+        }
+    }
 }

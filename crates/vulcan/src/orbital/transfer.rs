@@ -2,6 +2,11 @@
 //! speed changes in m/s (Vallado, *Fundamentals of Astrodynamics and
 //! Applications*, 4th ed., ch. 6).
 //!
+//! Every `Δv` is a magnitude, so it has a corner, and no derivative,
+//! where it is zero: a Hohmann transfer between equal radii, a plane
+//! change of nothing. An optimizer whose search may reach such a point
+//! should minimize `Δv²` instead.
+//!
 //! ```
 //! use vulcan::orbital::transfer::{hohmann_delta_v_mps, hohmann_transfer_time_s};
 //!
@@ -56,7 +61,11 @@ pub fn bielliptic_delta_v_mps<T: Float>(
 }
 
 /// A pure plane change of `delta_i_rad` at speed `speed_mps`,
-/// `Δv = 2 v sin(Δi / 2)`, in m/s.
+/// `Δv = 2 v |sin(Δi / 2)|`, in m/s.
+///
+/// A magnitude: its derivative is undefined at `Δi = 0`, where `Δv` has
+/// a corner. An optimizer that may reach it should minimize `Δv²` or
+/// keep `Δi` signed.
 pub fn plane_change_delta_v_mps<T: Float>(speed_mps: T, delta_i_rad: T) -> T {
     speed_mps * (delta_i_rad * 0.5).sin().abs() * 2.0
 }
@@ -66,6 +75,10 @@ pub fn plane_change_delta_v_mps<T: Float>(speed_mps: T, delta_i_rad: T) -> T {
 ///
 /// The law of cosines `v₁² + v₂² - 2 v₁ v₂ cos Δi`, written as
 /// `(v₁ - v₂)² + 4 v₁ v₂ sin²(Δi / 2)` so a small change keeps its digits.
+///
+/// Like every `Δv` here it is a magnitude, with no derivative where it is
+/// zero (`v₁ = v₂`, `Δi = 0`); square it for an objective that may reach
+/// that point.
 pub fn combined_maneuver_delta_v_mps<T: Float>(v1_mps: T, v2_mps: T, delta_i_rad: T) -> T {
     let s = (delta_i_rad * 0.5).sin();
     ((v1_mps - v2_mps).square() + v1_mps * v2_mps * s * s * 4.0).sqrt()
