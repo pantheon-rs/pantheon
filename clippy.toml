@@ -1,1 +1,1 @@
-doc-valid-idents = ["CasADi", "IPOPT", ".."]
+doc-valid-idents = ["CasADi", "GeographicLib", "IPOPT", ".."]

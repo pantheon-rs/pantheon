@@ -3,6 +3,7 @@
 //! kinematics of those frames.
 
 pub mod frame_kinematics;
+pub mod geodesic;
 pub mod geodetic;
 pub mod local_frames;
 pub mod vehicle_frames;
