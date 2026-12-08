@@ -69,19 +69,29 @@ pub fn first_order_step_response<T: Float>(tau_s: T, gain: T, t_s: T) -> T {
 /// series: the closed forms divide by `sqrt(|λ|)`.
 const SERIES_BELOW: f64 = 1e-3;
 
-/// `cos(√λ t)` and `sin(√λ t) / √λ` for any real `λ`: cosh and sinh for
-/// negative `λ`, and the series in `λ t²` near zero, where both forms
-/// meet (they are entire functions of `λ`). Every arm gets an input it is
-/// finite at, so derivatives are finite too.
-fn oscillation<T: Float>(lambda: T, t: T) -> (T, T) {
+/// `e^(-σt) cos(√λ t)` and `e^(-σt) sin(√λ t) / √λ` for any real `λ`:
+/// cosh and sinh for negative `λ`, and the series in `λ t²` near zero,
+/// where the forms meet (they are entire functions of `λ`). The decay is
+/// folded into cosh and sinh as `e^(-(σ ∓ w)t)`, so a stiff overdamped
+/// system, where `cosh(wt)` overflows and `e^(-σt)` underflows, stays
+/// finite. Every arm gets an input it is finite at, so derivatives are
+/// finite too.
+fn damped_oscillation<T: Float>(sigma: T, lambda: T, t: T) -> (T, T) {
     let x = lambda * t * t;
     let tiny = T::from(f64::MIN_POSITIVE);
+    let decay = (-(sigma * t)).exp();
     // Under-damped arm.
     let w_under = lambda.max(tiny).sqrt();
-    let under = ((w_under * t).cos(), (w_under * t).sin() / w_under);
-    // Over-damped arm.
+    let under = (
+        decay * (w_under * t).cos(),
+        decay * (w_under * t).sin() / w_under,
+    );
+    // Over-damped arm: e^(-σt) cosh(wt) = e^(-(σ-w)t) (1 + e^(-2wt)) / 2,
+    // and e^(-σt) sinh(wt) = -e^(-(σ-w)t) expm1(-2wt) / 2.
     let w_over = (-lambda).max(tiny).sqrt();
-    let over = ((w_over * t).cosh(), (w_over * t).sinh() / w_over);
+    let slow = (-((sigma - w_over) * t)).exp() * 0.5;
+    let fast = (-(w_over * t * 2.0)).exp_m1();
+    let over = (slow * (fast + 2.0), -(slow * fast) / w_over);
     // Series: C = Σ (-x)ⁿ / (2n)!, S = t Σ (-x)ⁿ / (2n + 1)!.
     let c_series = T::one()
         + x * (T::from(-0.5)
@@ -94,8 +104,8 @@ fn oscillation<T: Float>(lambda: T, t: T) -> (T, T) {
     let near = lt(x.abs(), T::from(SERIES_BELOW));
     let positive = lt(T::zero(), lambda);
     (
-        if_else(near, c_series, if_else(positive, under.0, over.0)),
-        if_else(near, s_series, if_else(positive, under.1, over.1)),
+        if_else(near, decay * c_series, if_else(positive, under.0, over.0)),
+        if_else(near, decay * s_series, if_else(positive, under.1, over.1)),
     )
 }
 
@@ -130,9 +140,8 @@ impl<T: Float> SecondOrder<T> {
         let wn = natural_frequency_radps;
         let sigma = wn * damping_ratio;
         let lambda = wn * wn * (T::one() - damping_ratio * damping_ratio);
-        let (c, s) = oscillation(lambda, dt_s);
-        let decay = (-(sigma * dt_s)).exp();
-        let a = Matrix2::new(c + sigma * s, s, -(wn * wn * s), c - sigma * s).map(|e| e * decay);
+        let (c, s) = damped_oscillation(sigma, lambda, dt_s);
+        let a = Matrix2::new(c + sigma * s, s, -(wn * wn * s), c - sigma * s);
         let b = Vector2::new(T::one() - a[(0, 0)], -a[(1, 0)]).map(|e| e * gain);
         Self { a, b }
     }
@@ -156,8 +165,9 @@ pub fn second_order_step_response<T: Float>(
 ) -> T {
     let wn = natural_frequency_radps;
     let sigma = wn * damping_ratio;
-    let (c, s) = oscillation(wn * wn * (T::one() - damping_ratio * damping_ratio), t_s);
-    (T::one() - (-(sigma * t_s)).exp() * (c + sigma * s)) * gain
+    let lambda = wn * wn * (T::one() - damping_ratio * damping_ratio);
+    let (c, s) = damped_oscillation(sigma, lambda, t_s);
+    (T::one() - (c + sigma * s)) * gain
 }
 
 /// Fractional peak overshoot of an under-damped second-order step,

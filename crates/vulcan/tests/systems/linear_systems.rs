@@ -85,6 +85,28 @@ fn second_order_coefficients_are_the_zoh_of_the_system() {
 }
 
 #[test]
+fn stiff_overdamped_systems_stay_finite() {
+    // ωₙ = 500, ζ = 2, dt = 1 s: w dt ≈ 866, where cosh overflows and
+    // e^(-σ dt) = e^(-1000) underflows. The slow pole e^(-(σ-w)dt) ≈
+    // e^(-134) is all that is left; the fast one has decayed to nothing.
+    let (wn, zeta) = (500.0_f64, 2.0_f64);
+    let s = SecondOrder::new(wn, zeta, 1.0, 1.0);
+    assert!(s.a.iter().chain(s.b.iter()).all(|e| e.is_finite()), "{s:?}");
+    let w = wn * (zeta * zeta - 1.0).sqrt();
+    let slow = (-(wn * zeta - w)).exp();
+    let want_a00 = slow * (wn * zeta + w) / (2.0 * w);
+    assert!(
+        (s.a[(0, 0)] - want_a00).abs() <= 1e-12 * want_a00,
+        "{}",
+        s.a[(0, 0)]
+    );
+    assert!((s.b[0] - (1.0 - want_a00)).abs() < 1e-15);
+    // The step response has long settled.
+    let y = second_order_step_response(wn, zeta, 1.0, 10.0);
+    assert!((y - 1.0).abs() < 1e-15, "{y}");
+}
+
+#[test]
 fn discrete_steps_land_on_the_continuous_responses() {
     let (tau, k, dt) = (0.4, 3.0, 0.01);
     let lag = FirstOrder::new(tau, k, dt);
