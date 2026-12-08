@@ -30,7 +30,7 @@ use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, line_of_sight,
-    local_frames, mass, turbulence, units, vehicle_frames, von_karman, wind_profile,
+    local_frames, mass, rigid_body, turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -491,6 +491,51 @@ fn vulcan_wind() {
     ));
 }
 
+fn vulcan_rigid_body() {
+    let v = Vector3::new(opaque(120.0), 2.0, -3.0);
+    let w = Vector3::new(opaque(0.1), -0.2, 0.3);
+    let body = MassProperties::from_products(opaque(50.0), w, [4.0, 6.0, 7.5], [0.4, -0.3, 0.6]);
+    let state = rigid_body::RigidBodyState {
+        r_m: v,
+        v_body_mps: v,
+        q_ref_from_body: Quaternion::new(opaque(1.0), 0.0, 0.0, 0.0),
+        omega_body_radps: w,
+    };
+    let x = opaque(state.to_vector());
+    let state = rigid_body::RigidBodyState::from_vector(&x);
+    keep(state.v_ref_mps());
+    let rates = rigid_body::MassRates {
+        mass_rate_kgps: opaque(-3.0),
+        inertia_rate_kgm2ps: body.inertia_kgm2,
+        exit_from_cg_m: w,
+    };
+    let d = rigid_body::derivative(&state, &v, &w, &body);
+    keep(rigid_body::RigidBodyDerivative::from_vector(&opaque(
+        d.to_vector(),
+    )));
+    keep(rigid_body::derivative_with_mass_rates(
+        &state, &v, &w, &body, &rates,
+    ));
+    keep(rigid_body::velocity_body_rate_mps2(
+        &v,
+        &w,
+        &v,
+        opaque(50.0),
+    ));
+    keep(rigid_body::angular_acceleration_radps2(
+        &w,
+        &v,
+        &body.inertia_kgm2,
+    ));
+    keep(rigid_body::moment_about_cg_nm(&v, &w, &v));
+    keep(rigid_body::acceleration_ecef_mps2(
+        &v,
+        &w,
+        &v,
+        &earth::WGS84,
+    ));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -518,5 +563,6 @@ extern "C" fn _start() -> ! {
     vulcan_sensors();
     vulcan_mass();
     vulcan_wind();
+    vulcan_rigid_body();
     loop {}
 }

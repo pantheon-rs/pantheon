@@ -16,6 +16,7 @@ just example vulcan atmosphere_profile
 | [`line_of_sight`](#line_of_sight) | Look angles and rates to a satellite, its ground point, Earth blockage and a sensor footprint |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
+| [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
@@ -105,6 +106,18 @@ tilt a half-full tank gives.
 
 ```rust,ignore
 {{#include ../examples/mass_budget.rs}}
+```
+
+## tumbling_body
+
+A box spun about its intermediate axis is unstable: the spin flips over,
+back and forth (the Dzhanibekov effect). The state is packed to a
+13-vector for a Runge-Kutta step, the quaternion is renormalized after
+each step, and energy and the inertial angular momentum are printed as
+they hold.
+
+```rust,ignore
+{{#include ../examples/tumbling_body.rs}}
 ```
 
 ## turbulence
