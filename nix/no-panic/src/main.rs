@@ -26,7 +26,11 @@ use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::mass::MassProperties;
-    Exceedance, GaussMarkov, InertialState, ModifiedEquinoctial, OrbitalElements, RandomWalk, Severity, Spectrum, anomaly, elements, equinoctial, noise, orbital, quantities, self, transfer, turbulence, use, vulcan,
+use vulcan::noise::{self, GaussMarkov, RandomWalk};
+use vulcan::orbital::elements::OrbitalElements;
+use vulcan::orbital::equinoctial::ModifiedEquinoctial;
+use vulcan::orbital::{InertialState, anomaly, quantities, transfer};
+use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, line_of_sight,
     linear_systems, local_frames, mass, nonlinear_elements, point_mass, propulsion, rigid_body,
