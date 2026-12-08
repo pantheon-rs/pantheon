@@ -9,13 +9,13 @@ use mercury::testing::{Options, assert_differentiable};
 use vulcan::calendar::Date;
 use vulcan::earth_orientation::{
     EarthOrientation, EarthOrientationParameters, EopError, EopTable, OrientationClock,
-    cio_locator_rad, cip_xy_2000b_rad, cip_xy_2006a_rad, dcm_cirs_from_gcrs, dcm_itrs_from_tirs,
-    earth_rotation_angle_rad, tio_locator_rad,
+    cio_locator_rad, cip_xy_2000b_rad, cip_xy_2006a_rad, dcm_cirs_from_gcrs,
+    dcm_ecliptic_from_gcrs, dcm_itrs_from_tirs, earth_rotation_angle_rad, tio_locator_rad,
 };
 use vulcan::epoch::{Epoch, TimeError, UtcTime};
 use vulcan::julian_date::JulianDate;
 
-use super::erfa_orientation::{C2IXYS, CHAIN, ERA, POM00, SERIES};
+use super::erfa_orientation::{C2IXYS, CHAIN, ECM06, ERA, POM00, SERIES};
 
 /// One microarcsecond, in rad.
 const UAS: f64 = 4.848_136_811_095_36e-12;
@@ -79,6 +79,15 @@ fn earth_rotation_angle_matches_erfa() {
         let later = earth_rotation_angle_rad(JulianDate::new(d1, d2 - 0.25), 21_600.0);
         let gap = vulcan::angle::wrap_to_pi(later - era);
         assert!(gap.abs() < 2.0 * UAS, "{d1} {d2}: {} µas", gap / UAS);
+    }
+}
+
+#[test]
+fn the_ecliptic_of_date_matches_erfa() {
+    for row in ECM06 {
+        let got = dcm_ecliptic_from_gcrs(centuries(row[0], row[1]));
+        // 1e-14 rad is 2 µas.
+        assert!((got - matrix(&row[2..])).abs().max() < 1e-14, "{row:?}");
     }
 }
 

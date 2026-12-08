@@ -23,8 +23,9 @@ category of one module.
 | `coordinates/` | `geodetic`, `geodesic`, `line_of_sight`, `local_frames`, `vehicle_frames`, `frame_kinematics`, `earth_rotation`, `earth_orientation` |
 | `time/` | `calendar`, `julian_date`, `leap_seconds`, `epoch` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
-| `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
+| `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, third-body pulls, and the generated `egm2008` and `egm96` tables |
 | `magnetic/` | `magnetic`: `Dipole`, `GeomagneticModel` with `WMM2025` and `IGRF14`, and the generated `wmm2025` and `igrf14` tables |
+| `solar_system/` | `ephemeris` (Sun and Moon), `eclipse` |
 | `dynamics/` | `mass`, `rigid_body`, `point_mass`, `guided`, `oscillators`, `slosh`, `rail_launch` |
 | `systems/` | `linear_systems`, `nonlinear_elements` |
 | `orbital/` | `orbital`: `InertialState`, `elements`, `equinoctial`, `anomaly`, `propagation`, `lambert`, `quantities`, `transfer` |

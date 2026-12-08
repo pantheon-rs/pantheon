@@ -3,4 +3,6 @@
 
 mod models;
 mod mpmath_reference;
+mod third_body;
+mod third_body_reference;
 mod traced;

@@ -43,9 +43,11 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Time | Integer-nanosecond `Epoch`s read in TAI, TT, GPS, UTC (23:59:60 included) and TDB; two-part Julian dates that resolve nanoseconds; Gregorian dates and weekdays; the IERS leap-second table, which refuses dates it does not cover; GPS weeks with rollover resolution |
 | Earth rotation | The rotation angle from ECEF to inertial at a constant rate or by IAU 1982 GMST, generic in the elapsed time |
 | Earth orientation | GCRS to ITRS by the IAU 2006/2000A CIO-based chain, within 0.1 µas of ERFA, or by IAU 2000B, GMST or a constant rate; `UT1 − UTC`, polar motion and pole offsets interpolated from an IERS table |
+| Sun and Moon | Geocentric positions in GCRS and ITRS from TT: the Almanac's Sun within 40″ of JPL DE441 and Meeus's 120-term Moon within 20 km, both carried from the ecliptic of date by IAU 2006 precession |
+| Eclipses | Cylindrical shadows, and conical ones with the exact overlap of the solar and occulting disks through umbra, penumbra and annular phases, for the Earth or the Moon |
 | Frame kinematics | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
-| Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles |
+| Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles; third-body pulls in Battin's form, exact however close to the center |
 | Magnetic field | A tilted centered dipole in closed form; WMM2025 (2025 to 2030) and IGRF-14 (1900 to 2030) with secular variation, summed by the gravity models' pole-safe recursion; field in ECEF or NED and its declination, inclination and intensities |
 | Mass properties | Mass, CG and inertia; sphere, cylinder and box; joining and removing parts by the parallel axis theorem; frame changes; principal axes that trace; physical checks as `Result` |
 | Rigid-body dynamics | 6-DOF state and derivative with any inertia tensor, packed to a 13-vector for integrators; inertia-rate and jet-damping terms for variable mass; translational dynamics in ECEF |
