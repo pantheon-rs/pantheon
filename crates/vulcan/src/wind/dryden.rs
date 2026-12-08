@@ -122,7 +122,8 @@ impl<T: Float> DrydenState<T> {
 /// velocity `(u_g, v_g, w_g)`, m/s, along the turbulence axes.
 ///
 /// `airspeed_mps` and `params` are this step's, `dt_s > 0` the step and
-/// `draws` independent unit normals.
+/// `draws` independent unit normals. At zero airspeed the turbulence is
+/// frozen in place: the state holds and no noise enters.
 ///
 /// With `h = Δt V / L`, the longitudinal state is the exact
 /// first-order step `z ← e^(-h) z + √(1 - e^(-2h)) ξ` and `u_g = σ_u z`.
@@ -139,10 +140,12 @@ pub fn step<T: Float>(
     dt_s: T,
     draws: &DrydenDraws<T>,
 ) -> (DrydenState<T>, Vector3<T>) {
-    let h_u = dt_s * airspeed_mps / params.l_u_m;
-    let u = (-h_u).exp() * state.u + (-(-h_u * 2.0).exp_m1()).sqrt() * draws.u;
-    let (v, v_g) = second_order(state.v, dt_s * airspeed_mps / params.l_v_m, draws.v);
-    let (w, w_g) = second_order(state.w, dt_s * airspeed_mps / params.l_w_m, draws.w);
+    // A negative airspeed is taken as zero: standing still, the state holds.
+    let ds = dt_s * airspeed_mps.max(T::zero());
+    let h_u = ds / params.l_u_m;
+    let u = (-h_u).exp() * state.u + root(-(-h_u * 2.0).exp_m1()) * draws.u;
+    let (v, v_g) = second_order(state.v, ds / params.l_v_m, draws.v);
+    let (w, w_g) = second_order(state.w, ds / params.l_w_m, draws.w);
     (
         DrydenState { u, v, w },
         Vector3::new(
@@ -158,15 +161,24 @@ pub fn step<T: Float>(
 fn second_order<T: Float>(z: [T; 2], h: T, xi: [T; 2]) -> ([T; 2], T) {
     let g = h * 2.0;
     let (p1, p2, p3) = (gamma_p(1, g), gamma_p(2, g), gamma_p(3, g));
-    let l11 = (p1 * 2.0).sqrt();
-    let l21 = p2 / l11;
+    // At h = 0 (standing still) there is no noise: l11 = 0, and l21 stands
+    // in as 0 rather than 0/0.
+    let l11 = root(p1 * 2.0);
+    let moving = lt(T::zero(), l11);
+    let l21 = if_else(moving, p2 / if_else(moving, l11, T::one()), T::zero());
     // P₃ - P₂²/(2P₁) → g³/24 as g → 0: a factor of four of cancellation,
     // never a sign change.
-    let l22 = (p3 - l21 * l21).sqrt();
+    let l22 = root(p3 - l21 * l21);
     let e = (-h).exp();
     let z1 = e * z[0] + l11 * xi[0];
     let z2 = e * (h * z[0] + z[1]) + l21 * xi[0] + l22 * xi[1];
     ([z1, z2], (z1 + z2 * BETA) * HALF_ROOT3)
+}
+
+/// `√x` for `x > 0`, else 0, with a finite derivative at 0 when traced.
+fn root<T: Float>(x: T) -> T {
+    let positive = lt(T::zero(), x);
+    if_else(positive, if_else(positive, x, T::one()).sqrt(), T::zero())
 }
 
 /// The regularized lower incomplete gamma function of integer order `n`:

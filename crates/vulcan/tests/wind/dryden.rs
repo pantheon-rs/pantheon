@@ -209,3 +209,19 @@ fn traces_with_derivatives() {
     ];
     assert_differentiable(&m, &points, &Options::default());
 }
+
+#[test]
+fn standing_still_freezes_the_turbulence() {
+    // At zero airspeed the state holds and no noise enters; moving again
+    // carries on from there.
+    let p = params();
+    let draws = DrydenDraws::from_key(&Key::from_ids(&[3, Key::id("still")]), 0);
+    let (start, _) = step(&DrydenState::default(), &p, 50.0, 0.1, &draws);
+    for v in [0.0, -5.0] {
+        let (held, gust) = step(&start, &p, v, 0.1, &draws);
+        assert!(held == start, "{held:?}");
+        assert!(gust.iter().all(|g| g.is_finite()));
+    }
+    let (moved, gust) = step(&start, &p, 50.0, 0.1, &draws);
+    assert!(moved != start && gust.iter().all(|g| g.is_finite()));
+}

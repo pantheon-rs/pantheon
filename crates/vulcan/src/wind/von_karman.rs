@@ -170,7 +170,8 @@ pub fn step<T: Float>(
     dt_s: T,
     draws: &VonKarmanDraws<T>,
 ) -> (VonKarmanState<T>, Vector3<T>) {
-    let ds = dt_s * airspeed_mps;
+    // A negative airspeed is taken as zero: standing still, the state holds.
+    let ds = dt_s * airspeed_mps.max(T::zero());
     let (u, u_g) = lags_step(&state.u, &U_POLES, &U_RESIDUES, ds / params.l_u_m, &draws.u);
     let (v, v_g) = lags_step(
         &state.v,

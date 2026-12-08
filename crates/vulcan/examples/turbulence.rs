@@ -81,8 +81,9 @@ fn main() {
     }
     let rms = |sum: f64| (sum / f64::from(steps)).sqrt();
     println!();
+    let scale_lengths = v * 60.0 / dryden_params.l_u_m;
     println!(
-        "One minute at {h} m and {v} m/s (sample RMS; one minute is a few dozen scale lengths):"
+        "One minute at {h} m and {v} m/s, about {scale_lengths:.0} scale lengths (sample RMS):"
     );
     println!("{:>12} {:>8} {:>8} {:>8}", "", "u m/s", "v m/s", "w m/s");
     println!(
