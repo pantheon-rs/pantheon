@@ -19,7 +19,7 @@ share a state type or coefficient tables.
 | Folder | Contents |
 | --- | --- |
 | `base/` | `constants`, `earth` (reference ellipsoids), `units`, `angle` |
-| `coordinates/` | `geodetic`, `local_frames`, `vehicle_frames`, `frame_kinematics` |
+| `coordinates/` | `geodetic`, `geodesic`, `local_frames`, `vehicle_frames`, `frame_kinematics` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
 | `aero/` | `air_data` |
