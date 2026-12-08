@@ -10,6 +10,7 @@ just example vulcan atmosphere_profile
 
 | Example | What it shows |
 | --- | --- |
+| [`getting_started`](#getting_started) | One generic density function evaluated as `f64`, then traced and differentiated exactly by mercury |
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`geodesics`](#geodesics) | Great circles and ellipsoidal geodesics between airports, a waypoint out of the Cape, and a nearly antipodal pair |
@@ -29,6 +30,17 @@ just example vulcan atmosphere_profile
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 | [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
 | [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
+
+## getting_started
+
+The write-once claim in one page: `air_density` is generic over `Float`, so
+it runs on `f64`, and `Function::trace` turns the same code into a CasADi
+graph whose exact gradient matches a central difference. Also shows a few
+unit conversions and constants.
+
+```rust,ignore
+{{#include ../examples/getting_started.rs}}
+```
 
 ## atmosphere_profile
 
