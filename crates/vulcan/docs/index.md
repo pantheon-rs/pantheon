@@ -48,6 +48,7 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Frame kinematics | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
 | Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles; third-body pulls in Battin's form, exact however close to the center |
+| Magnetic field | A tilted centered dipole in closed form; WMM2025 and IGRF-14 (1900 to 2030) with secular variation, summed by the gravity models' pole-safe recursion; field in ECEF or NED and its declination, inclination and intensities |
 | Mass properties | Mass, CG and inertia; sphere, cylinder and box; joining and removing parts by the parallel axis theorem; frame changes; principal axes that trace; physical checks as `Result` |
 | Rigid-body dynamics | 6-DOF state and derivative with any inertia tensor, packed to a 13-vector for integrators; inertia-rate and jet-damping terms for variable mass; translational dynamics in ECEF |
 | Point mass and guided | 3-DOF state, load factor, velocity from flight-path angles, specific energy; pseudo-5-DOF bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
