@@ -25,11 +25,12 @@ use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
+use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, line_of_sight,
-    local_frames, turbulence, units, vehicle_frames, von_karman, wind_profile,
+    local_frames, mass, turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -415,6 +416,26 @@ fn vulcan_sensors() {
     keep(imu_noise::ug_per_rthz_to_mps2_per_rthz(x));
 }
 
+fn vulcan_mass() {
+    let cg = Vector3::new(opaque(0.3), -0.2, 0.5);
+    let m = opaque(12.0);
+    let parts = [
+        MassProperties::point_mass(m, cg),
+        MassProperties::diagonal(m, cg, 1.0, 2.0, 2.5),
+        MassProperties::from_products(m, cg, [4.0, 5.0, 6.0], [0.1, 0.2, 0.3]),
+        MassProperties::solid_sphere(m, 0.5, cg),
+        MassProperties::solid_cylinder(m, 0.5, 2.0, cg),
+        MassProperties::solid_box(m, [1.0, 2.0, 3.0], cg),
+    ];
+    let body = opaque(mass::aggregate(&parts)) - parts[0];
+    keep(body.inertia_about_point_kgm2(&cg));
+    keep(body.in_frame(&atlas::linalg::Matrix3::identity(), &cg));
+    keep(body.scaled(m));
+    keep(body * m);
+    keep(body.principal_axes());
+    keep(body.check_physical());
+}
+
 fn vulcan_wind() {
     let x = opaque(30.0);
     let v = wind_profile::wind_from_direction_ned_mps(x, 0.5);
@@ -495,6 +516,7 @@ extern "C" fn _start() -> ! {
     vulcan_line_of_sight();
     vulcan_gravity();
     vulcan_sensors();
+    vulcan_mass();
     vulcan_wind();
     loop {}
 }
