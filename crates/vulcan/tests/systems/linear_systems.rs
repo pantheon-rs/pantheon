@@ -1,7 +1,7 @@
 //! First- and second-order systems against their continuous responses,
 //! and every discretization against `scipy.signal.cont2discrete`.
 
-use atlas::linalg::{SMatrix, Vector2};
+use atlas::linalg::{LinalgError, SMatrix, Vector2};
 use mercury::model;
 use mercury::testing::{Options, assert_differentiable};
 use vulcan::linear_systems::{
@@ -161,6 +161,14 @@ fn zoh_halvings_cover_the_norm() {
     let huge = SMatrix::<f64, 2, 2>::new(1e300, 0.0, 0.0, 0.0);
     assert!(zoh(&huge, &b, 1.0).is_err());
     assert!(zoh(&a, &b, f64::NAN).is_err());
+    // An unstable pole over a long step overflows f64 (e^1000) and is
+    // refused; the stable mirror decays to zero and is fine.
+    let unstable = SMatrix::<f64, 1, 1>::new(1_000.0);
+    let input = SMatrix::<f64, 1, 1>::new(1.0);
+    assert_eq!(zoh(&unstable, &input, 1.0), Err(LinalgError::Overflow));
+    let (ad, bd) = zoh(&(-unstable), &input, 1.0).unwrap();
+    assert!(ad[0].abs() < f64::MIN_POSITIVE, "{ad}");
+    assert!((bd[0] - 1e-3).abs() < 1e-15, "{bd}");
     // A count past the bound is taken as the bound.
     let (capped, _) = zoh_with_halvings(&a, &b, 0.1, u32::MAX);
     let (bound, _) = zoh_with_halvings(&a, &b, 0.1, MAX_ZOH_HALVINGS);

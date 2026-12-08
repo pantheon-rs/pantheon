@@ -44,7 +44,7 @@ pub struct FirstOrder<T> {
 impl<T: Float> FirstOrder<T> {
     /// The exact discrete lag of time constant `tau_s`, gain `gain` and
     /// sample time `dt_s`. `b` is `-K expm1(-dt / τ)`, accurate when
-    /// `dt ≪ τ`.
+    /// `dt ≪ τ`. The time constant must be positive.
     pub fn new(tau_s: T, gain: T, dt_s: T) -> Self {
         let x = -dt_s / tau_s;
         Self {
@@ -172,6 +172,8 @@ pub fn second_order_step_response<T: Float>(
 
 /// Fractional peak overshoot of an under-damped second-order step,
 /// `exp(-π ζ / sqrt(1 - ζ²))`: 0.163 at `ζ = 0.5`; zero for `ζ >= 1`.
+///
+/// The damping ratio must not be negative.
 pub fn peak_overshoot<T: Float>(damping_ratio: T) -> T {
     let under = lt(damping_ratio, T::one());
     // A stand-in keeps the unused arm finite at and above ζ = 1.
@@ -183,6 +185,8 @@ pub fn peak_overshoot<T: Float>(damping_ratio: T) -> T {
 /// The 2 % settling time of an under-damped second-order system,
 /// `4 / (ζ ωₙ)` (the envelope `e^(-ζ ωₙ t)` falls below 2 % near
 /// `t = 3.9 / (ζ ωₙ)`), in s.
+///
+/// The natural frequency and damping ratio must be positive.
 pub fn settling_time_s<T: Float>(natural_frequency_radps: T, damping_ratio: T) -> T {
     T::from(4.0) / (natural_frequency_radps * damping_ratio)
 }
@@ -208,7 +212,9 @@ const TAYLOR_TERMS: u32 = 20;
 /// # Errors
 /// [`LinalgError::NotFinite`] if an element is not finite;
 /// [`LinalgError::UnknownValues`] if `A` or `dt` is not known now (a
-/// traced value); [`LinalgError::Overflow`] if `‖A dt‖₁` exceeds `2^60`.
+/// traced value); [`LinalgError::Overflow`] if `‖A dt‖₁` exceeds `2^60`
+/// or the result does not fit in `f64` (an unstable `A` over a long
+/// step).
 pub fn zoh<T: Float, const N: usize, const M: usize>(
     a: &SMatrix<T, N, N>,
     b: &SMatrix<T, N, M>,
@@ -237,7 +243,15 @@ pub fn zoh<T: Float, const N: usize, const M: usize>(
     let halvings = (0..=MAX_ZOH_HALVINGS)
         .find(|&s| norm * 0.5_f64.powi(s.cast_signed()) <= 0.5)
         .ok_or(LinalgError::Overflow)?;
-    Ok(zoh_with_halvings(a, b, dt_s, halvings))
+    let (a_d, b_d) = zoh_with_halvings(a, b, dt_s, halvings);
+    let overflowed = a_d
+        .iter()
+        .chain(b_d.iter())
+        .any(|e| !e.constant().is_some_and(f64::is_finite));
+    if overflowed {
+        return Err(LinalgError::Overflow);
+    }
+    Ok((a_d, b_d))
 }
 
 /// [`zoh`] with the halving count chosen by the caller, so it traces:
