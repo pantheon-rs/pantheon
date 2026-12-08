@@ -39,6 +39,8 @@
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
 //! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
+//! | [`point_mass`] | 3-DOF point mass: state and derivative, load factor, velocity from flight-path angles, specific energy |
+//! | [`guided`] | Pseudo-5-DOF guided vehicles: bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 //! | [`noise`] | White noise, random walk and Gauss-Markov processes discretized exactly, with their spectra and Allan variances |
 //! | [`imu_noise`] | IMU noise from Allan parameters (white noise, bias instability, rate random walk), consumer to navigation grade |
@@ -80,7 +82,7 @@ pub use base::{angle, constants, earth, units};
 pub use coordinates::{
     frame_kinematics, geodesic, geodetic, line_of_sight, local_frames, vehicle_frames,
 };
-pub use dynamics::{mass, rigid_body};
+pub use dynamics::{guided, mass, point_mass, rigid_body};
 pub use sensors::{imu_noise, noise};
 pub use wind::{dryden, turbulence, von_karman, wind_profile};
 
