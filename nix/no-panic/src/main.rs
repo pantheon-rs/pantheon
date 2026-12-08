@@ -24,6 +24,8 @@ use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
+use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
+use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, local_frames, turbulence, units,
@@ -316,19 +318,55 @@ fn vulcan_frames() {
     keep(frame_kinematics::range_rate_mps(&r, &v, &v, &r));
 }
 
+fn vulcan_sensors() {
+    let x = opaque(0.3);
+    keep(noise::white_sigma(x, 0.01));
+    keep(noise::variance_from_psd(x, 0.01));
+    keep(noise::psd_from_variance(x, 0.01));
+    keep(noise::random_walk_variance(x, 10.0));
+    keep(noise::gauss_markov_driving_psd(x, 100.0));
+    keep(noise::gauss_markov_autocorrelation(x, 100.0, 2.0));
+    keep(noise::gauss_markov_psd(x, 100.0, 0.1));
+    keep(noise::gauss_markov_allan_variance(1.0, 100.0, x));
+    keep(noise::white_allan_deviation(x, 10.0));
+    keep(noise::random_walk_allan_deviation(x, 10.0));
+    keep(RandomWalk::new(x, 0.01).step(x, x));
+    keep(GaussMarkov::new(x, 100.0, 0.01).step(x, x));
+    let key = random::Key::from_ids(&[opaque(3)]);
+    let params: imu_noise::ImuParams<f64> = opaque(imu_noise::TACTICAL).cast();
+    let imu = ImuNoise::new(&params, opaque(0.01));
+    let gyro_params: imu_noise::AllanParams<f64> = opaque(imu_noise::CONSUMER).gyro.cast();
+    let gyro = imu_noise::AxisNoise::new(&gyro_params, 0.01);
+    keep(gyro.step(&imu_noise::AxisState::default(), [x, x, x]));
+    keep(imu.step(&ImuNoiseState::default(), &ImuDraws::from_key(&key, 5)));
+    keep(imu_noise::deg_per_rthr_to_rad_per_rts(x));
+    keep(imu_noise::deg_per_hr_to_rad_per_s(x));
+    keep(imu_noise::deg_per_hr_per_rthr_to_rad_per_s_per_rts(x));
+    keep(imu_noise::mps_per_rthr_to_mps_per_rts(x));
+    keep(imu_noise::ug_to_mps2(x));
+    keep(imu_noise::ug_per_rthz_to_mps2_per_rthz(x));
+}
+
 fn vulcan_wind() {
     let x = opaque(30.0);
     let v = wind_profile::wind_from_direction_ned_mps(x, 0.5);
     keep(wind_profile::wind_speed_direction(&v));
     keep(wind_profile::linear_shear_mps(x, 10.0, 10.0, 0.01));
-    keep(wind_profile::power_law_factor(x, 10.0, wind_profile::POWER_LAW_NEUTRAL));
+    keep(wind_profile::power_law_factor(
+        x,
+        10.0,
+        wind_profile::POWER_LAW_NEUTRAL,
+    ));
     keep(wind_profile::log_law_mps(x, 0.5, 0.03, 0.0));
     keep(wind_profile::friction_velocity_mps(x, 10.0, 0.03, 0.0));
     keep(wind_profile::log_law_factor(x, 10.0, 0.03, 0.0));
     let severity = opaque(Severity::Moderate);
     keep(severity.exceedance().probability());
     keep(opaque(Spectrum::VonKarman).high_altitude_scale_m());
-    keep(turbulence::exceedance_sigma_mps(x * 300.0, opaque(Exceedance::OneIn10k)));
+    keep(turbulence::exceedance_sigma_mps(
+        x * 300.0,
+        opaque(Exceedance::OneIn10k),
+    ));
     let params = turbulence::mil_spec_params(
         x * 10.0,
         severity.wind_20ft_mps(),
@@ -344,7 +382,13 @@ fn vulcan_wind() {
     keep(dryden::psd_vw(x, 1.0, 300.0));
     let karman_draws = von_karman::VonKarmanDraws::from_key(&key, 3);
     let karman_state = von_karman::VonKarmanState::stationary(&karman_draws);
-    keep(von_karman::step(&karman_state, &params, x, 0.01, &karman_draws));
+    keep(von_karman::step(
+        &karman_state,
+        &params,
+        x,
+        0.01,
+        &karman_draws,
+    ));
     keep(von_karman::psd_u(x, 1.0, 300.0));
     keep(von_karman::psd_vw(x, 1.0, 300.0));
     keep(turbulence::gust_rates_step(
@@ -379,6 +423,7 @@ extern "C" fn _start() -> ! {
     vulcan_atmosphere();
     vulcan_coordinates();
     vulcan_frames();
+    vulcan_sensors();
     vulcan_wind();
     loop {}
 }
