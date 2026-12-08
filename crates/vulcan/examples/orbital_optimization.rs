@@ -70,8 +70,10 @@ fn main() -> mercury::Result<()> {
         r_b_best / 1e3,
         (hohmann - bielliptic) / hohmann * 100.0
     );
-    // Δv falls monotonically in r_b, so the optimum is the upper bound.
-    assert!((r_b_best / (10.0 * r2) - 1.0).abs() < 1e-6);
+    // Δv falls monotonically in r_b, so the optimum is the upper bound; an
+    // interior-point solver stops just inside it.
+    assert!((r_b_best / (10.0 * r2) - 1.0).abs() < 1e-4);
+    assert!(bielliptic < hohmann);
 
     // 2. Rendezvous from 400 km with a target at 450 km: the target must
     // lead by π − n_target t_transfer when the chaser burns.

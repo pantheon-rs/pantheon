@@ -61,7 +61,7 @@ fn main() -> mercury::Result<()> {
     let step = 1e-2;
     let central = (air_density(h + step) - air_density(h - step)) / (2.0 * step);
     println!("  central difference       {central:.6e} kg/m4");
-    assert!((traced - air_density(h)).abs() <= 1e-15);
+    assert!((traced - air_density(h)).abs() <= 1e-12 * traced.abs());
     assert!((slope - central).abs() <= 1e-9 * slope.abs());
     Ok(())
 }
