@@ -47,6 +47,9 @@
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
 //! | [`point_mass`] | 3-DOF point mass: state and derivative, load factor, velocity from flight-path angles, specific energy |
 //! | [`guided`] | Pseudo-5-DOF guided vehicles: bank-to-turn and skid-to-turn force directions, velocity and turn rates, coordinated-turn bank, second-order attitude response |
+//! | [`oscillators`] | Damped oscillators and their spring-damper parameters, planar motion, simple pendulums with the exact large-amplitude period, and a nonsingular spherical pendulum |
+//! | [`slosh`] | Pendulum and spring-mass slosh analogs driven by specific force, their forces on the tank, and cylindrical-tank parameters (Abramson) |
+//! | [`rail_launch`] | Rail direction and attitude, motion along the rail with Coulomb friction, the rail's reaction, on-rail blending |
 //! | [`linear_systems`] | Exact discrete first- and second-order systems for any damping, their step responses, and zero-order-hold, Tustin and Euler discretization |
 //! | [`nonlinear_elements`] | Saturation, rate limit, deadband and hysteresis, exact and smooth |
 //! | [`orbital`] | Classical and modified equinoctial elements to and from an inertial state, Kepler's equation and the anomalies, universal-variable propagation, Lambert's problem, orbital quantities, Hohmann and bi-elliptic transfers and plane changes |
@@ -98,7 +101,7 @@ pub use coordinates::{
     earth_rotation, frame_kinematics, geodesic, geodetic, line_of_sight, local_frames,
     vehicle_frames,
 };
-pub use dynamics::{guided, mass, point_mass, rigid_body};
+pub use dynamics::{guided, mass, oscillators, point_mass, rail_launch, rigid_body, slosh};
 pub use sensors::{imu_noise, noise};
 pub use systems::{linear_systems, nonlinear_elements};
 pub use time::{calendar, epoch, julian_date, leap_seconds};
