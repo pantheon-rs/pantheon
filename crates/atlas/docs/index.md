@@ -37,6 +37,7 @@ assert_eq!(thrust(&yawed, 0.01), Vector3::zeros());
 | Scalars and branching | `Float` with libm-backed `f64`; `if_else`, `select`, comparisons, `clamp`, `sigmoid_blend` | [The `Float` trait and branching](guide/scalar.md) |
 | Vectors and attitude | nalgebra fixed-size types over `Float`, norms, `solve`, `det`, `eig_symmetric`, `expm`, rotation matrices, all twelve Euler sequences, axis-angle, quaternions with `exp`/`log`, `slerp`, `squad`, attitude kinematics | [Vectors, rotations and quaternions](guide/rotations.md) |
 | Sampling | `linspace`, cosine and sine spacing, `logspace`, `geomspace` into caller-owned slices | [Point spacing](guide/spacing.md) |
+| Random numbers | Counter-based Philox4x64-10: draws as pure functions of a key and an index; keys from campaign, run, component and parameter ids; uniform, integer, normal and correlated draws, bit-identical on every target | [Random numbers](guide/random.md) |
 
 Start with the [architecture](architecture.md): it states the flight-safe
 rules and the `Float` trait every guide builds on. The

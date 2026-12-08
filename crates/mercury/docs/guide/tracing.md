@@ -109,7 +109,7 @@ Hessian sparsity patterns, graph colorings and compressed evaluation.
 ## Evaluation paths
 
 A `Function` evaluates three ways. The trade-offs are measured by
-`cargo bench -p mercury --bench eval_paths`.
+`just bench mercury --bench eval_paths`.
 
 | Path | How | Use when |
 | --- | --- | --- |
