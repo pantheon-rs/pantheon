@@ -156,7 +156,7 @@ fn eop_tables_interpolate_across_a_leap_second() {
     assert!((noon.y_p_rad - 3e-6).abs() < 1e-18);
     let next = table.at(57_754.25).unwrap();
     assert!((next.ut1_minus_utc_s - 0.5895).abs() < 1e-12);
-    for mjd in [57_752.9, 57_755.0, 57_756.0, f64::NAN] {
+    for mjd in [57_752.9, 57_755.0, 57_756.0, 1e300, f64::INFINITY, f64::NAN] {
         assert_eq!(table.at(mjd), Err(EopError::OutsideTable), "{mjd}");
     }
     let empty = EopTable {
@@ -164,6 +164,13 @@ fn eop_tables_interpolate_across_a_leap_second() {
         rows: &[],
     };
     assert_eq!(empty.at(0.0), Err(EopError::OutsideTable));
+}
+
+#[test]
+fn the_clock_needs_utc_the_table_covers() {
+    // UT1 is found through UTC, which the leap-second table starts in 1972.
+    let before = Epoch::from_tt_jd(JulianDate::new(2_440_000.5, 0.0)).unwrap();
+    assert!(OrientationClock::new(before, &EarthOrientationParameters::ZERO).is_err());
 }
 
 #[test]
