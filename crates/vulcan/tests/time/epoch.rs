@@ -347,6 +347,32 @@ fn tdb_is_within_35_microseconds_of_erfa() {
 }
 
 #[test]
+fn tdb_julian_dates_stay_split_at_midnight_near_a_tt_midnight() {
+    // TT midnights half a year apart, so TDB − TT has both signs, and the
+    // nanoseconds either side of them.
+    for days in [0_i64, 182, 365, 9_000] {
+        let midnight_s = 43_200 + days * 86_400;
+        for nanos in [-1_i64, 0, 1] {
+            let t = Time::from_nanos(midnight_s * 1_000_000_000 + nanos);
+            let epoch = Epoch::from_tt_since_j2000(t).unwrap();
+            let tdb = epoch.tdb_jd();
+            assert!(
+                (0.0..1.0).contains(&tdb.fraction),
+                "{days} d {nanos} ns: fraction {}",
+                tdb.fraction
+            );
+            assert_eq!(tdb.day.fract(), 0.5);
+            let tt_s = epoch.tt_since_j2000().as_secs_f64();
+            let offset = jd_diff_s(tdb, epoch.tt_jd());
+            assert!(
+                (offset - tdb_minus_tt_s(tt_s)).abs() < 1e-9,
+                "{days} d {nanos} ns"
+            );
+        }
+    }
+}
+
+#[test]
 fn elapsed_time_is_exact_before_conversion() {
     let start = Epoch::from_utc(utc(2024, 7, 15, 12, 30, 0, 0)).unwrap();
     let tick = Time::from_millis(1).unwrap();

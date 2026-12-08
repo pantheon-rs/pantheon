@@ -133,6 +133,17 @@ deny:
 advisories:
     {{ nix }} cargo deny check advisories
 
+# Fail once vulcan's leap-second table is past the IERS file's expiry; it
+# reads the clock, so CI runs it weekly rather than on pull requests.
+[group('workspace')]
+leap-seconds:
+    expires=$(sed -n 's/^pub const EXPIRES_MJD: i64 = \([0-9_]*\);$/\1/p' crates/vulcan/src/time/leap_seconds.rs | tr -d _); \
+    today=$(( $(date -u +%s) / 86400 + 40587 )); \
+    if [ -z "$expires" ] || [ "$today" -ge "$expires" ]; then \
+      echo "the leap-second table expired on MJD ${expires:-?}: fetch Leap_Second.dat, append any step to TABLE and move EXPIRES_MJD" >&2; exit 1; \
+    fi; \
+    echo "leap-second table good until MJD $expires ($(( expires - today )) days)"
+
 # Fail on dependencies a crate declares but never uses.
 [group('workspace')]
 machete:
