@@ -14,7 +14,7 @@ path (`atlas::quaternion`, `atlas::Float`), re-exported from `lib.rs`.
 
 | Folder | Contents |
 | --- | --- |
-| `scalar/` | `Float` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend` |
+| `scalar/` | `Float` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend`; integer-nanosecond `Time` |
 | `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`, `expm`; rotation matrices, axis-angle and kinematics; Euler sequences; quaternions |
 | `sampling/` | point spacings written into caller-provided slices, and counter-based random numbers |
 

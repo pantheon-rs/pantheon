@@ -20,6 +20,7 @@ use atlas::rotation::{
     rotation_matrix_2d, rotation_matrix_3d, rotation_matrix_from_euler_angles,
     rotation_vector_from_dcm, skew, small_angle_from_dcm, unskew,
 };
+use atlas::time::Time;
 use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
@@ -162,6 +163,26 @@ fn sampling_and_logic() {
     keep(logic::any(out));
     keep(logic::select(opaque([x; 4]), [1.0, 2.0, 3.0, 4.0], 0.0));
     keep(logic::sigmoid_blend(x, 0.0, 1.0, 2.0, 10.0));
+}
+
+fn time() {
+    let n = opaque(1_500_000_000_i64);
+    let t = Time::from_nanos(n);
+    keep(Time::from_micros(n));
+    keep(Time::from_millis(n));
+    keep(Time::from_secs(n));
+    keep(Time::from_secs_nanos(n, n));
+    keep(Time::from_secs_f64(opaque(1.25)));
+    keep(t.as_nanos());
+    keep(t.whole_secs());
+    keep(t.subsec_nanos());
+    keep(t.as_secs_f64());
+    keep(t.secs_since(opaque(Time::MIN)));
+    keep(t.checked_add(opaque(Time::MAX)));
+    keep(t.checked_sub(opaque(Time::MIN)));
+    keep(t.checked_mul(n));
+    keep(t.checked_div_euclid(opaque(Time::ZERO)));
+    keep(t.checked_rem_euclid(opaque(Time::ZERO)));
 }
 
 /// Vulcan's base: the Earth model, units and angles.
@@ -626,6 +647,7 @@ extern "C" fn _start() -> ! {
     rectangular::<6, 3>();
     attitude();
     sampling_and_logic();
+    time();
     vulcan_base();
     vulcan_atmosphere();
     vulcan_coordinates();
