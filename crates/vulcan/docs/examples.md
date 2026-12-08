@@ -2,10 +2,10 @@
 
 Complete programs in [`crates/vulcan/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/vulcan/examples).
 CI builds and runs every one of them, so they stay in step with the API.
-Run one from the repository root:
+Run one from the repository root; `just example vulcan` lists them and `just examples vulcan` runs them all:
 
 ```bash
-cargo run -p vulcan --release --example atmosphere_profile
+just example vulcan atmosphere_profile
 ```
 
 | Example | What it shows |
