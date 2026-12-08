@@ -31,6 +31,7 @@ just example vulcan atmosphere_profile
 | [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
 | [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
 | [`slosh_stability`](#slosh_stability) | A pitch autopilot for a rocket with sloshing propellant, swept and then tuned by `Opti` through 500 RK4 steps of the step response |
+| [`hypersonic_reentry`](#hypersonic_reentry) | The constant bank that flies a glider furthest sideways from entry to 30 km, under heating and load limits, solved by `Opti` through 200 RK4 steps |
 
 ## getting_started
 
@@ -279,4 +280,17 @@ differences of the `f64` simulation.
 
 ```rust,ignore
 {{#include ../examples/slosh_stability.rs}}
+```
+
+## hypersonic_reentry
+
+A lifting glider (L/D 1.5) enters at 120 km and 7.5 km/s and glides to
+30 km over a spherical Earth with the 1976 atmosphere. A sweep of constant
+bank angles shows the trade between turning and staying up; `Opti` then
+chooses the bank and the flight time for the most cross-range, with
+Sutton–Graves stagnation heating and load factor limited at every step.
+The heating limit binds.
+
+```rust,ignore
+{{#include ../examples/hypersonic_reentry.rs}}
 ```
