@@ -194,6 +194,28 @@ fn equinoctial_agrees_with_classical() {
     }
 }
 
+/// Near the retrograde pole `1 + cos i` cancels; the elements come from
+/// the other half-angle form there and still round-trip.
+#[test]
+fn equinoctial_holds_near_the_retrograde_pole() {
+    for i in [PI - 1e-6, PI - 1e-9] {
+        for e in [0.0, 0.3] {
+            let oe = elements(e, i);
+            let what = format!("e {e}, i π − {}", PI - i);
+            let state = oe.to_state(GM);
+            let mee = ModifiedEquinoctial::from_state(&state, GM);
+            let want = ModifiedEquinoctial::from_classical(&oe);
+            for (a, b) in [(mee.h, want.h), (mee.k, want.k)] {
+                assert!((a / b - 1.0).abs() < 1e-6, "{what}: {a} vs {b}");
+            }
+            assert_state_close(&mee.to_state(GM), &state, 1e-9, &what);
+        }
+    }
+    // And the prograde equatorial orbit is still exact.
+    let mee = ModifiedEquinoctial::from_state(&elements(0.1, 0.0).to_state(GM), GM);
+    assert_eq!((mee.h, mee.k), (0.0, 0.0));
+}
+
 /// A parabola, where the classical semi-major axis is infinite, is an
 /// ordinary orbit to the equinoctial elements.
 #[test]
@@ -296,6 +318,25 @@ fn equinoctial_elements_trace() {
         let mut out: Vec<_> = back.r_m.iter().map(|&c| c / 1e6).collect();
         out.extend(back.v_mps.iter().map(|&c| c / 1e3));
         out
+    });
+    assert_differentiable(&m, &ELEMENTS, &Options::default());
+    let m = model!(|x| {
+        let mee = ModifiedEquinoctial::from_classical(&OrbitalElements {
+            semi_major_axis_m: x[0] * 1e6,
+            eccentricity: x[1],
+            inclination_rad: x[2],
+            raan_rad: x[3],
+            arg_periapsis_rad: x[4],
+            true_anomaly_rad: x[5],
+        });
+        vec![
+            mee.semi_latus_rectum_m / 1e6,
+            mee.f,
+            mee.g,
+            mee.h,
+            mee.k,
+            mee.true_longitude_rad,
+        ]
     });
     assert_differentiable(&m, &ELEMENTS, &Options::default());
 }

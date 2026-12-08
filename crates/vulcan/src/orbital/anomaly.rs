@@ -3,8 +3,10 @@
 //!
 //! Every conversion is continuous and keeps the revolution count: an
 //! anomaly past `2π` maps to one past `2π`, so a propagated anomaly never
-//! jumps. At `e >= 1` they return NaN; hyperbolic and parabolic arcs go
-//! through the equinoctial elements or a universal-variable propagator.
+//! jumps. Outside `0 <= e < 1` the results are unspecified, except that
+//! every conversion to or from the true anomaly returns NaN for `e > 1`;
+//! hyperbolic and parabolic arcs go through the equinoctial elements or a
+//! universal-variable propagator.
 //!
 //! [`mean_to_eccentric`] runs the same fixed algorithm on every lane, so a
 //! traced solve gives the native answer and the exact derivative
@@ -54,8 +56,10 @@ pub fn mean_to_eccentric<T: Float>(mean_anomaly_rad: T, eccentricity: T) -> T {
     let r = alpha * d * (d + e - 1.0) * m * 3.0 + m * m * m;
     let w = (r + (q * q * q + r * r).sqrt()).cbrt().square();
     let start = (r * w * 2.0 / (w.square() + w * q + q.square()) + m) / d;
-    let corrected = markley_correction(start, e, m);
-    let solved = newton_step(corrected, e, m).copysign(reduced);
+    let corrected = markley_correction(start, e, m).copysign(reduced);
+    // The last step runs on the signed values, so the traced derivative
+    // reaches M itself, also at M = 0 where |M| has no derivative.
+    let solved = newton_step(corrected, e, reduced);
     mean_anomaly_rad - reduced + solved
 }
 
