@@ -176,6 +176,28 @@ fn eop_tables_interpolate_across_a_leap_second() {
 }
 
 #[test]
+fn the_clock_reads_tt_and_ut1_at_its_epoch() {
+    let epoch = Epoch::from_utc(UtcTime::new(Date::new(2024, 3, 1).unwrap(), 0, 0, 0, 0)).unwrap();
+    let eop = EarthOrientationParameters {
+        ut1_minus_utc_s: -0.0102,
+        ..EarthOrientationParameters::ZERO
+    };
+    let clock = OrientationClock::new(epoch, &eop).unwrap();
+    let tt = clock.tt_at_zero();
+    assert_eq!(
+        (tt.day, tt.fraction),
+        (epoch.tt_jd().day, epoch.tt_jd().fraction)
+    );
+    // UT1 = UTC − 0.0102 s, and UTC is 69.184 s behind TT in 2024.
+    let ut1 = clock.ut1_at_zero();
+    let ut1_minus_tt_s = ((ut1.day - tt.day) + (ut1.fraction - tt.fraction)) * 86_400.0;
+    assert!(
+        (ut1_minus_tt_s - (-0.0102 - 69.184)).abs() < 1e-9,
+        "{ut1_minus_tt_s}"
+    );
+}
+
+#[test]
 fn the_clock_needs_utc_the_table_covers() {
     // UT1 is found through UTC, which the leap-second table starts in 1972.
     let before = Epoch::from_tt_jd(JulianDate::new(2_440_000.5, 0.0)).unwrap();

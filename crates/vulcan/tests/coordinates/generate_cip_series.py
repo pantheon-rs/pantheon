@@ -59,7 +59,7 @@ def rust_series(name, doc, poly, terms):
     lines.append(f"/// {doc}: the periodic terms, `(a_s sin ARG + a_c cos ARG) tʲ` in µas.")
     lines.append(f"pub(super) static {name}_TERMS: [Term; {len(terms)}] = [")
     for j, args, s, c in terms:
-        lines.append(f"    term({j}, [{', '.join(map(str, args))}], {s!r}, {c!r}),")
+        lines.append(f"    ({j}, [{', '.join(map(str, args))}], {s!r}, {c!r}),")
     lines.append("];")
     return "\n".join(lines)
 
@@ -84,7 +84,7 @@ header = """//! The series of the IAU 2006/2000A CIP coordinates and the IAU 200
     clippy::doc_markdown
 )]
 
-use super::earth_orientation::{NutationTerm, Term, nutation_term, term};
+use super::earth_orientation::{NutationTerm, Term};
 
 """
 parts = [
@@ -96,7 +96,7 @@ nb_lines = ["/// IAU 2000B luni-solar nutation: multipliers of `l, l', F, D, Ω`
             "/// `Δψ` sin, t sin, cos and `Δε` cos, t cos, sin coefficients in 0.1 µas.",
             f"pub(super) static NUTATION_2000B: [NutationTerm; {len(nb)}] = ["]
 for args, c in nb:
-    nb_lines.append(f"    nutation_term([{', '.join(map(str, args))}], [{', '.join(repr(v) for v in c)}]),")
+    nb_lines.append(f"    ([{', '.join(map(str, args))}], [{', '.join(repr(v) for v in c)}]),")
 nb_lines.append("];")
 parts.append("\n".join(nb_lines))
 OUT.write_text(header + "\n\n".join(parts) + "\n")
