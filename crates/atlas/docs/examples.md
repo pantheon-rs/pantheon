@@ -2,10 +2,10 @@
 
 Complete programs in [`crates/atlas/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/atlas/examples).
 CI builds and runs every one of them, so they stay in step with the API.
-Run one from the repository root:
+Run one from the repository root; `just example atlas` lists them and `just examples atlas` runs them all:
 
 ```bash
-cargo run -p atlas --release --example attitude_propagation
+just example atlas attitude_propagation
 ```
 
 | Example | What it shows |

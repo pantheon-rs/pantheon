@@ -27,9 +27,10 @@ use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
+use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
-    air_data, angle, earth, frame_kinematics, geodesic, gravity, line_of_sight, local_frames, mass,
-    units, vehicle_frames,
+    air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, line_of_sight,
+    local_frames, mass, turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -435,6 +436,61 @@ fn vulcan_mass() {
     keep(body.check_physical());
 }
 
+fn vulcan_wind() {
+    let x = opaque(30.0);
+    let v = wind_profile::wind_from_direction_ned_mps(x, 0.5);
+    keep(wind_profile::wind_speed_direction(&v));
+    keep(wind_profile::linear_shear_mps(x, 10.0, 10.0, 0.01));
+    keep(wind_profile::power_law_factor(
+        x,
+        10.0,
+        wind_profile::POWER_LAW_NEUTRAL,
+    ));
+    keep(wind_profile::log_law_mps(x, 0.5, 0.03, 0.0));
+    keep(wind_profile::friction_velocity_mps(x, 10.0, 0.03, 0.0));
+    keep(wind_profile::log_law_factor(x, 10.0, 0.03, 0.0));
+    let severity = opaque(Severity::Moderate);
+    keep(severity.exceedance().probability());
+    keep(opaque(Spectrum::VonKarman).high_altitude_scale_m());
+    keep(turbulence::exceedance_sigma_mps(
+        x * 300.0,
+        opaque(Exceedance::OneIn10k),
+    ));
+    let params = turbulence::mil_spec_params(
+        x * 10.0,
+        severity.wind_20ft_mps(),
+        severity.exceedance(),
+        Spectrum::Dryden,
+    );
+    keep(turbulence::discrete_gust_mps(x, 5.0, 100.0));
+    let key = random::Key::from_ids(&[opaque(9)]);
+    let dryden_draws = dryden::DrydenDraws::from_key(&key, 3);
+    let dryden_state = dryden::DrydenState::stationary(&dryden_draws);
+    let (_, gust) = dryden::step(&dryden_state, &params, x, 0.01, &dryden_draws);
+    keep(dryden::psd_u(x, 1.0, 300.0));
+    keep(dryden::psd_vw(x, 1.0, 300.0));
+    let karman_draws = von_karman::VonKarmanDraws::from_key(&key, 3);
+    let karman_state = von_karman::VonKarmanState::stationary(&karman_draws);
+    keep(von_karman::step(
+        &karman_state,
+        &params,
+        x,
+        0.01,
+        &karman_draws,
+    ));
+    keep(von_karman::psd_u(x, 1.0, 300.0));
+    keep(von_karman::psd_vw(x, 1.0, 300.0));
+    keep(turbulence::gust_rates_step(
+        &turbulence::GustRateState::default(),
+        &params,
+        10.0,
+        x,
+        0.01,
+        &gust,
+        0.5,
+    ));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -461,5 +517,6 @@ extern "C" fn _start() -> ! {
     vulcan_gravity();
     vulcan_sensors();
     vulcan_mass();
+    vulcan_wind();
     loop {}
 }

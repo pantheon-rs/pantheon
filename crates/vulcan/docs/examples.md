@@ -2,10 +2,10 @@
 
 Complete programs in [`crates/vulcan/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/vulcan/examples).
 CI builds and runs every one of them, so they stay in step with the API.
-Run one from the repository root:
+Run one from the repository root; `just example vulcan` lists them and `just examples vulcan` runs them all:
 
 ```bash
-cargo run -p vulcan --release --example atmosphere_profile
+just example vulcan atmosphere_profile
 ```
 
 | Example | What it shows |
@@ -18,6 +18,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
+| [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
 
@@ -104,4 +105,17 @@ tilt a half-full tank gives.
 
 ```rust,ignore
 {{#include ../examples/mass_budget.rs}}
+```
+
+## turbulence
+
+Moderate turbulence from 10 m to 3 km: the MIL-F-8785C intensities and
+scale lengths at each height, with the mean wind of a logarithmic profile
+in the surface layer. Then a minute of flight at 300 m through Dryden and
+von Kármán turbulence started in their stationary distributions, with the
+sample RMS of each axis beside the model's and the Dryden gust angular
+rates.
+
+```rust,ignore
+{{#include ../examples/turbulence.rs}}
 ```

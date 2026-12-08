@@ -41,6 +41,10 @@
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 //! | [`noise`] | White noise, random walk and Gauss-Markov processes discretized exactly, with their spectra and Allan variances |
 //! | [`imu_noise`] | IMU noise from Allan parameters (white noise, bias instability, rate random walk), consumer to navigation grade |
+//! | [`wind_profile`] | Wind from speed and direction, and linear, power-law and logarithmic shear |
+//! | [`turbulence`] | MIL-F-8785C turbulence intensities and scale lengths, gust angular rates, the 1-cosine discrete gust |
+//! | [`dryden`] | Dryden spectra and their forming filters, discretized exactly |
+//! | [`von_karman`] | von Kármán spectra and the handbook's rational forming filters, discretized exactly |
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -66,6 +70,7 @@ mod base;
 mod coordinates;
 mod dynamics;
 mod sensors;
+mod wind;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`vulcan::earth`, `vulcan::units`, ...).
@@ -76,6 +81,7 @@ pub use coordinates::{
 };
 pub use dynamics::mass;
 pub use sensors::{imu_noise, noise};
+pub use wind::{dryden, turbulence, von_karman, wind_profile};
 
 /// The README and the site's guide pages, run as doctests so their examples
 /// stay correct. `tests/guides.rs` fails if a page with runnable Rust is
