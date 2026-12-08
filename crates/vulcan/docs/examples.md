@@ -18,6 +18,7 @@ just example vulcan atmosphere_profile
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
+| [`fin_actuator`](#fin_actuator) | A rate-limited second-order fin servo with backlash, and its state-space model discretized four ways |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
@@ -143,4 +144,16 @@ so the turn stays level, and the velocity rate traces the circle.
 
 ```rust,ignore
 {{#include ../examples/guided_turn.rs}}
+```
+
+## fin_actuator
+
+A fin command passes a rate limit, a 15 Hz second-order servo sampled at
+1 kHz and gear backlash. Without the limit, the discrete servo sits on its
+continuous step response at every sample; the same servo as a
+state-space model is then discretized by zero-order hold, Tustin and both
+Euler methods, against the exact coefficients.
+
+```rust,ignore
+{{#include ../examples/fin_actuator.rs}}
 ```
