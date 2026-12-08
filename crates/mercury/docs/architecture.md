@@ -88,7 +88,7 @@ Model code uses nalgebra's statically sized types (`Vector3<T>`,
 nalgebra's arithmetic bounds, so everything nalgebra builds from arithmetic
 works on both lanes, and runs the same operations in the same order: `f64`
 and traced results agree bit for bit. The `f64` lane stays on the stack;
-`cargo bench -p mercury --bench linalg_f64` counts its allocations.
+`just bench mercury --bench linalg_f64` counts its allocations.
 
 - `Sym` never implements nalgebra's `RealField` or `ComplexField`. Their
   algorithms (`norm`, `lu`, `try_inverse`, ...) compare values to pivot or
@@ -329,4 +329,4 @@ module.
 - **Numeric evaluation through `DM`.** Rejected because every operation
   crosses the FFI boundary; native `f64` is the numeric lane.
 
-Timings for each evaluation path come from `cargo bench -p mercury`.
+Timings for each evaluation path come from `just bench mercury`.

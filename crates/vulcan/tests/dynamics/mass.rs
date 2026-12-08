@@ -231,6 +231,44 @@ fn checks_physical_validity() {
         lopsided.check_physical(),
         Err(MassError::InvalidTensor(_))
     ));
+    let mut lost = sphere;
+    lost.cg_m.y = f64::INFINITY;
+    assert_eq!(lost.check_physical(), Err(MassError::InvalidCg));
+    assert_eq!(
+        MassProperties::diagonal(0.0, zero, 1.0, 1.0, 1.0).check_physical(),
+        Err(MassError::InertiaWithoutMass)
+    );
+}
+
+#[test]
+fn massless_sums_stay_defined() {
+    // Two massless markers, and a part taken from itself, give a massless
+    // body at the origin, not NaN.
+    let marker = MassProperties::point_mass(0.0, Vector3::new(1.0, 2.0, 3.0));
+    let both = aggregate(&[marker, marker]);
+    assert!(both.mass_kg.abs() < f64::MIN_POSITIVE);
+    assert_eq!(both.cg_m, Vector3::zeros());
+    assert_eq!(both.check_physical(), Ok(()));
+    let tank = MassProperties::solid_sphere(40.0, 0.5, Vector3::new(1.0, 0.0, -0.2));
+    let empty = tank - tank;
+    assert!(empty.mass_kg.abs() < f64::MIN_POSITIVE);
+    assert_eq!(empty.cg_m, Vector3::zeros());
+    assert!(empty.inertia_kgm2.amax() < 1e-12);
+}
+
+#[test]
+fn near_cancellation_counts_as_massless() {
+    // A residual of one rounding error is noise, so its CG would be too:
+    // the sum is massless at the origin. A real small remainder is kept.
+    let heavy = MassProperties::point_mass(1.0 + f64::EPSILON, Vector3::new(1.0, 2.0, 3.0));
+    let light = MassProperties::point_mass(1.0, Vector3::new(-1.0, 0.0, 0.0));
+    let residue = heavy - light;
+    assert!(residue.mass_kg.abs() < f64::MIN_POSITIVE);
+    assert_eq!(residue.cg_m, Vector3::zeros());
+    let part = MassProperties::point_mass(0.999, Vector3::new(1.0, 2.0, 3.0));
+    let rest = MassProperties::point_mass(1.0, Vector3::new(1.0, 2.0, 3.0)) - part;
+    assert!((rest.mass_kg - 0.001).abs() < 1e-15);
+    assert!((rest.cg_m - Vector3::new(1.0, 2.0, 3.0)).amax() < 1e-9);
 }
 
 #[test]

@@ -10,6 +10,7 @@
     - [The `Float` trait and branching](atlas/guide/scalar.md)
     - [Vectors, rotations and quaternions](atlas/guide/rotations.md)
     - [Point spacing](atlas/guide/spacing.md)
+    - [Random numbers](atlas/guide/random.md)
     - [Examples](atlas/examples.md)
 
 # Mercury

@@ -39,11 +39,11 @@ pub mod egm96;
 mod spherical_harmonics;
 mod zonal;
 
-pub use spherical_harmonics::SphericalHarmonics;
+pub use spherical_harmonics::{HarmonicsError, SphericalHarmonics};
 pub use zonal::Zonal;
 
 /// Acceleration toward a point mass `gm_m3ps2` at the origin,
-/// `-GM r / |r|³`, in m/s².
+/// `-GM r / |r|³`, in m/s². NaN at the origin itself.
 pub fn point_mass_acceleration_mps2<T: Float>(r_m: &Vector3<T>, gm_m3ps2: f64) -> Vector3<T> {
     let r2 = r_m.dot(r_m);
     let r = r2.sqrt();
@@ -51,7 +51,7 @@ pub fn point_mass_acceleration_mps2<T: Float>(r_m: &Vector3<T>, gm_m3ps2: f64) -
 }
 
 /// Potential of a point mass `gm_m3ps2` at the origin, `-GM / |r|`, in
-/// m²/s².
+/// m²/s². `-∞` at the origin itself.
 pub fn point_mass_potential_m2ps2<T: Float>(r_m: &Vector3<T>, gm_m3ps2: f64) -> T {
     T::from(-gm_m3ps2) / r_m.dot(r_m).sqrt()
 }
