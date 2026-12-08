@@ -23,7 +23,8 @@ category of one module.
 | `coordinates/` | `geodetic`, `geodesic`, `line_of_sight`, `local_frames`, `vehicle_frames`, `frame_kinematics`, `earth_rotation`, `earth_orientation` |
 | `time/` | `calendar`, `julian_date`, `leap_seconds`, `epoch` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
-| `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
+| `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, third-body pulls, and the generated `egm2008` and `egm96` tables |
+| `solar_system/` | `ephemeris` (Sun and Moon), `eclipse` |
 | `dynamics/` | `mass`, `rigid_body`, `point_mass`, `guided` |
 | `systems/` | `linear_systems`, `nonlinear_elements` |
 | `propulsion/` | `propulsion`: rocket, nozzle, electric and air-breathing relations |

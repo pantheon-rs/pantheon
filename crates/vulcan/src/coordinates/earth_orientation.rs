@@ -381,6 +381,31 @@ pub fn cip_xy_2006a_rad<T: Float>(t: T) -> (T, T) {
 /// nutation the 77 luni-solar terms of IAU 2000B with its fixed planetary
 /// offsets (`eraNut00b`), combined as `eraFw2xy` does.
 pub fn cip_xy_2000b_rad<T: Float>(t: T) -> (T, T) {
+    let [gamma, phi, psi, epsilon] = fukushima_williams_rad(t);
+    let (dpsi, deps) = nutation_2000b_rad(t);
+    // The third row of R₁(−ε) R₃(−ψ) R₁(φ) R₃(γ) (ERFA `eraFw2m`,
+    // `eraBpn2xy`).
+    let (psi, epsilon) = (psi + dpsi, epsilon + deps);
+    let r = frame_rx(-epsilon) * frame_rz(-psi) * frame_rx(phi) * frame_rz(gamma);
+    (r[(2, 0)], r[(2, 1)])
+}
+
+/// The rotation from GCRS to the mean ecliptic and equinox of date, at `t`
+/// Julian centuries of TT since J2000.0: IAU 2006 precession with the
+/// frame bias (ERFA `eraEcm06`).
+///
+/// It is `R₁(ε_A) · R₁(−ε_A) R₃(−ψ̄) R₁(φ̄) R₃(γ̄) = R₃(−ψ̄) R₁(φ̄) R₃(γ̄)`, in
+/// the Fukushima-Williams angles of `eraPfw06`. Analytical theories of the
+/// Sun and Moon give positions in this frame; its transpose takes them to
+/// GCRS.
+pub fn dcm_ecliptic_from_gcrs<T: Float>(t: T) -> Matrix3<T> {
+    let [gamma, phi, psi, _] = fukushima_williams_rad(t);
+    frame_rz(-psi) * frame_rx(phi) * frame_rz(gamma)
+}
+
+/// The IAU 2006 Fukushima-Williams precession angles `γ̄, φ̄, ψ̄, ε_A`, in
+/// rad, at `t` Julian centuries of TT (ERFA `eraPfw06`).
+fn fukushima_williams_rad<T: Float>(t: T) -> [T; 4] {
     let arcsec = |c: [f64; 6]| {
         (T::from(c[0])
             + t * (T::from(c[1])
@@ -419,12 +444,7 @@ pub fn cip_xy_2000b_rad<T: Float>(t: T) -> (T, T) {
         -0.000_000_576,
         -0.000_000_043_4,
     ]);
-    let (dpsi, deps) = nutation_2000b_rad(t);
-    // The third row of R₁(−ε) R₃(−ψ) R₁(φ) R₃(γ) (ERFA `eraFw2m`,
-    // `eraBpn2xy`).
-    let (psi, epsilon) = (psi + dpsi, epsilon + deps);
-    let r = frame_rx(-epsilon) * frame_rz(-psi) * frame_rx(phi) * frame_rz(gamma);
-    (r[(2, 0)], r[(2, 1)])
+    [gamma, phi, psi, epsilon]
 }
 
 /// IAU 2000B nutation in longitude and obliquity, in rad.
