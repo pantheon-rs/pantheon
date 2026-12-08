@@ -42,8 +42,9 @@ use vulcan::orbital::{InertialState, anomaly, lambert, propagation, quantities, 
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, leap_seconds,
-    line_of_sight, linear_systems, local_frames, mass, nonlinear_elements, point_mass, propulsion,
-    rigid_body, turbulence, units, vehicle_frames, von_karman, wind_profile,
+    line_of_sight, linear_systems, local_frames, mass, nonlinear_elements, oscillators, point_mass,
+    propulsion, rail_launch, rigid_body, slosh, turbulence, units, vehicle_frames, von_karman,
+    wind_profile,
 };
 
 unsafe extern "C" {
@@ -793,6 +794,50 @@ fn vulcan_orbital() {
     ));
 }
 
+fn vulcan_oscillators_slosh_rail() {
+    let (a, b, c) = (opaque(0.3), opaque(1.5), opaque(0.1));
+    let v = opaque(Vector3::new(a, b, c));
+    keep(oscillators::oscillator_acceleration(a, b, b, c, a, b));
+    keep(oscillators::spring_damper_acceleration(a, b, b, c, a, b));
+    keep(oscillators::natural_frequency_radps(b, a));
+    keep(oscillators::damping_ratio(b, c, a));
+    keep(oscillators::stiffness_npm(b, a));
+    keep(oscillators::damping_nspm(c, b, a));
+    keep(oscillators::oscillator_period_s(b));
+    keep(oscillators::kinetic_energy_j(a, b));
+    keep(oscillators::potential_energy_j(a, b, b));
+    keep(oscillators::oscillator_energy_j(a, b, b, b));
+    keep(oscillators::planar_acceleration_mps2(
+        &opaque(atlas::linalg::Vector2::new(a, b)),
+        b,
+        &opaque(atlas::linalg::Vector2::new(c, a)),
+    ));
+    keep(oscillators::pendulum_frequency_radps(b, a));
+    keep(oscillators::simple_pendulum_acceleration(a, b, b, a, c));
+    keep(oscillators::simple_pendulum_period_s(b, a));
+    keep(oscillators::pendulum_period_s(b, a, c));
+    keep(oscillators::spherical_pendulum_acceleration(
+        &v, &v, b, &v, c,
+    ));
+    keep(oscillators::spherical_pendulum_position_m(a, b, c));
+    keep(oscillators::spherical_pendulum_energy_j(a, b, c, a, b, c));
+    keep(slosh::pendulum_slosh_acceleration(a, b, b, c, &v));
+    keep(slosh::pendulum_slosh_position_m(a, b));
+    keep(slosh::pendulum_slosh_force_n(a, b, c, a, b, &v));
+    keep(slosh::spring_slosh_acceleration_mps2(&v, &v, &v, &v, b, &v));
+    keep(slosh::spring_slosh_force_n(&v, &v, &v, &v));
+    keep(slosh::cylinder_slosh_frequency_radps(b, a, c));
+    keep(slosh::cylinder_slosh_mass_fraction(b, a));
+    keep(slosh::slosh_pendulum_length_m(b, a));
+    keep(rail_launch::rail_direction_ned(a, b));
+    keep(rail_launch::rail_q_ned_from_body(a, b));
+    keep(rail_launch::rail_acceleration_mps2(a, &v, b, c, a, c));
+    keep(rail_launch::rail_reaction_force_body_n(&v, b, c, a));
+    keep(rail_launch::on_rail(a, b));
+    keep(rail_launch::rail_position_m(a, &v, &v));
+    keep(rail_launch::rail_velocity_mps(a, &v));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -828,5 +873,6 @@ extern "C" fn _start() -> ! {
     vulcan_time();
     vulcan_earth_orientation();
     vulcan_orbital();
+    vulcan_oscillators_slosh_rail();
     loop {}
 }
