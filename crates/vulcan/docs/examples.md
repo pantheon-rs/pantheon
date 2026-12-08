@@ -20,6 +20,7 @@ just example vulcan atmosphere_profile
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
 | [`fin_actuator`](#fin_actuator) | A rate-limited second-order fin servo with backlash, and its state-space model discretized four ways |
 | [`orbit_transfer`](#orbit_transfer) | A parking orbit to GEO by Hohmann with the plane change at apogee, the transfer sampled through Kepler's equation, and GEO in classical and equinoctial elements |
+| [`intercept`](#intercept) | A rendezvous planned by scanning Lambert transfers for the cheapest, then flown by the propagator to check it arrives |
 | [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
@@ -171,6 +172,18 @@ longitude, beside the equinoctial elements, which stay plain.
 
 ```rust,ignore
 {{#include ../examples/orbit_transfer.rs}}
+```
+
+## intercept
+
+A chaser in a 400 km orbit plans a rendezvous with a target 2000 km
+higher and 40° ahead. For each time of flight it propagates the target to
+the arrival time, solves Lambert's problem between the two positions and
+adds up the two burns; the cheapest transfer is then flown by the
+propagator and arrives within nanometers of the target.
+
+```rust,ignore
+{{#include ../examples/intercept.rs}}
 ```
 
 ## propulsion_budget

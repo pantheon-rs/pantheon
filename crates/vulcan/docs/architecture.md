@@ -25,7 +25,7 @@ category of one module.
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
 | `dynamics/` | `mass`, `rigid_body`, `point_mass`, `guided` |
 | `systems/` | `linear_systems`, `nonlinear_elements` |
-| `orbital/` | `orbital`: `InertialState`, `elements`, `equinoctial`, `anomaly`, `quantities`, `transfer` |
+| `orbital/` | `orbital`: `InertialState`, `elements`, `equinoctial`, `anomaly`, `propagation`, `lambert`, `quantities`, `transfer` |
 | `propulsion/` | `propulsion`: rocket, nozzle, electric and air-breathing relations |
 | `aero/` | `air_data` |
 | `sensors/` | `noise`, `imu_noise` |

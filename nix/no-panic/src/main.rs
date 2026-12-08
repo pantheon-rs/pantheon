@@ -29,7 +29,8 @@ use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::orbital::elements::OrbitalElements;
 use vulcan::orbital::equinoctial::ModifiedEquinoctial;
-use vulcan::orbital::{InertialState, anomaly, quantities, transfer};
+use vulcan::orbital::lambert::{Branch, Direction};
+use vulcan::orbital::{InertialState, anomaly, lambert, propagation, quantities, transfer};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, line_of_sight,
@@ -645,6 +646,18 @@ fn vulcan_orbital() {
     keep(transfer::bielliptic_delta_v_mps(a, a, a, gm));
     keep(transfer::plane_change_delta_v_mps(a, x));
     keep(transfer::combined_maneuver_delta_v_mps(a, a, x));
+    keep(propagation::stumpff(x));
+    keep(propagation::propagate(&state, x, gm));
+    let r2 = opaque(Vector3::new(x, a, x));
+    keep(lambert::lambert(
+        &state.r_m,
+        &r2,
+        a,
+        gm,
+        Direction::Prograde,
+        opaque(1),
+        Some(Branch::Left),
+    ));
 }
 
 #[unsafe(no_mangle)]
