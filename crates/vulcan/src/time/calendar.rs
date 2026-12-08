@@ -191,6 +191,18 @@ impl Date {
         Self::new(year, 1, day_of_year as u8)
     }
 
+    /// The decimal year at `fraction_of_day` (0 to 1) into this date,
+    /// `year + (day_of_year − 1 + fraction) / days_in_year`, as the
+    /// geomagnetic models take it.
+    pub fn decimal_year(self, fraction_of_day: f64) -> f64 {
+        let days = if is_leap_year(self.year) {
+            366.0
+        } else {
+            365.0
+        };
+        f64::from(self.year) + (f64::from(self.day_of_year() - 1) + fraction_of_day) / days
+    }
+
     /// The day of the week.
     pub const fn weekday(self) -> Weekday {
         // MJD 0, 1858-11-17, was a Wednesday.

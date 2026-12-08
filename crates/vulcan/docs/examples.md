@@ -25,6 +25,7 @@ just example vulcan atmosphere_profile
 | [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
+| [`magnetic_survey`](#magnetic_survey) | WMM2025, IGRF-14 and their dipole at five sites on the ground and in LEO, and a century of declination at London |
 | [`mission_clock`](#mission_clock) | A 1 kHz mission clock across the 2016 leap second, read in UTC, TT, GPS weeks and Earth rotation angles |
 | [`station_in_gcrs`](#station_in_gcrs) | A ground station carried into the GCRS with IERS parameters, and how far each lower Earth orientation fidelity puts it |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
@@ -126,6 +127,18 @@ they hold.
 
 ```rust,ignore
 {{#include ../examples/tumbling_body.rs}}
+```
+
+## magnetic_survey
+
+The field at five sites, on the ground and at 550 km, from WMM2025 with
+its declination and inclination, how far IGRF-14 differs, and the
+magnitude of the models' centered dipole, which overstates the field in
+the South Atlantic anomaly by half; then London's declination swinging east over 125 years
+of IGRF.
+
+```rust,ignore
+{{#include ../examples/magnetic_survey.rs}}
 ```
 
 ## mission_clock
