@@ -4,7 +4,7 @@
 use atlas::linalg::Vector3;
 use vulcan::constants::earth::{EGM2008_C20, EGM2008_C30, EGM2008_C40, EGM2008_GM_M3PS2};
 use vulcan::gravity::{
-    SphericalHarmonics, Zonal, egm96, egm2008, point_mass_acceleration_mps2,
+    HarmonicsError, SphericalHarmonics, Zonal, egm96, egm2008, point_mass_acceleration_mps2,
     point_mass_potential_m2ps2,
 };
 
@@ -93,13 +93,8 @@ fn zonal_matches_the_reference_and_spherical_harmonics() {
         1e-15,
     );
     let (c, s) = zonal_tables();
-    let harmonics = SphericalHarmonics {
-        gm_m3ps2: egm2008::GM_M3PS2,
-        radius_m: egm2008::RADIUS_M,
-        degree: 4,
-        c: &c,
-        s: &s,
-    };
+    let harmonics =
+        SphericalHarmonics::new(egm2008::GM_M3PS2, egm2008::RADIUS_M, 4, &c, &s).unwrap();
     check(
         "zonal harmonics",
         ZONAL,
@@ -115,13 +110,8 @@ fn zonal_j2_is_the_degree_2_truncation() {
     let (mut c, s) = zonal_tables();
     c[6] = 0.0;
     c[10] = 0.0;
-    let harmonics = SphericalHarmonics {
-        gm_m3ps2: egm2008::GM_M3PS2,
-        radius_m: egm2008::RADIUS_M,
-        degree: 2,
-        c: &c,
-        s: &s,
-    };
+    let harmonics =
+        SphericalHarmonics::new(egm2008::GM_M3PS2, egm2008::RADIUS_M, 2, &c, &s).unwrap();
     for &(p, _, _) in ZONAL {
         let r = vector(p);
         let j2 = Zonal::EGM2008_J2.acceleration_mps2(&r);
@@ -154,20 +144,60 @@ fn degree_0_is_the_point_mass() {
 #[test]
 fn truncation_never_goes_past_the_tables() {
     let model = SphericalHarmonics::EGM2008;
-    assert_eq!(model.truncated(500).degree, egm2008::DEGREE);
-    assert_eq!(model.truncated(12).degree, 12);
-    // A degree past a short table counts the missing terms as zero.
+    assert_eq!(model.truncated(500).degree(), egm2008::DEGREE);
+    assert_eq!(model.truncated(12).degree(), 12);
+    assert_eq!(model.gm_m3ps2().to_bits(), egm2008::GM_M3PS2.to_bits());
+    assert_eq!(model.radius_m().to_bits(), egm2008::RADIUS_M.to_bits());
+}
+
+#[test]
+fn new_refuses_tables_that_do_not_reach_the_degree() {
     let (c, s) = zonal_tables();
-    let short = SphericalHarmonics {
-        degree: 9,
-        c: &c,
-        s: &s,
-        ..model
-    };
-    let r = Vector3::new(4.5e6, -2.1e6, 4.6e6);
+    let (gm, radius) = (egm2008::GM_M3PS2, egm2008::RADIUS_M);
+    // Degree 4 needs 15 terms; the zonal tables hold them.
+    assert!(SphericalHarmonics::new(gm, radius, 4, &c, &s).is_ok());
     assert_eq!(
-        short.acceleration_mps2(&r),
-        short.truncated(4).acceleration_mps2(&r)
+        SphericalHarmonics::new(gm, radius, 5, &c, &s),
+        Err(HarmonicsError::TablesTooShort {
+            needed: 21,
+            len: c.len()
+        })
+    );
+    assert_eq!(
+        SphericalHarmonics::new(gm, radius, 2, &c, &s[..10]),
+        Err(HarmonicsError::MismatchedTables { c: c.len(), s: 10 })
+    );
+    // A degree whose term count overflows is refused, not wrapped.
+    assert!(matches!(
+        SphericalHarmonics::new(gm, radius, usize::MAX, &c, &s),
+        Err(HarmonicsError::TablesTooShort {
+            needed: usize::MAX,
+            ..
+        })
+    ));
+    // The published models pass their own check.
+    let m = SphericalHarmonics::EGM96;
+    assert!(
+        SphericalHarmonics::new(m.gm_m3ps2(), m.radius_m(), m.degree(), &egm96::C, &egm96::S)
+            .is_ok()
+    );
+}
+
+#[test]
+fn every_model_is_singular_at_the_center() {
+    let center = Vector3::<f64>::zeros();
+    assert!(
+        point_mass_acceleration_mps2(&center, EGM2008_GM_M3PS2)
+            .x
+            .is_nan()
+    );
+    assert!(point_mass_potential_m2ps2(&center, EGM2008_GM_M3PS2).is_infinite());
+    assert!(Zonal::EGM2008.acceleration_mps2(&center).x.is_nan());
+    assert!(
+        SphericalHarmonics::EGM2008
+            .truncated(8)
+            .potential_m2ps2(&center)
+            .is_nan()
     );
 }
 

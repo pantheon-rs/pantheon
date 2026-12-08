@@ -2,16 +2,18 @@
 
 Complete programs in [`crates/vulcan/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/vulcan/examples).
 CI builds and runs every one of them, so they stay in step with the API.
-Run one from the repository root:
+Run one from the repository root; `just example vulcan` lists them and `just examples vulcan` runs them all:
 
 ```bash
-cargo run -p vulcan --release --example atmosphere_profile
+just example vulcan atmosphere_profile
 ```
 
 | Example | What it shows |
 | --- | --- |
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
+| [`geodesics`](#geodesics) | Great circles and ellipsoidal geodesics between airports, a waypoint out of the Cape, and a nearly antipodal pair |
+| [`line_of_sight`](#line_of_sight) | Look angles and rates to a satellite, its ground point, Earth blockage and a sensor footprint |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
@@ -20,6 +22,8 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`orbit_transfer`](#orbit_transfer) | A parking orbit to GEO by Hohmann with the plane change at apogee, the transfer sampled through Kepler's equation, and GEO in classical and equinoctial elements |
 | [`propulsion_budget`](#propulsion_budget) | An engine's thrust and Isp with altitude, a stage's Δv, an ion thruster's thrust and xenon use, and an airliner's Breguet range |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
+| [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
+| [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
 
@@ -40,6 +44,27 @@ geodetic coordinates.
 
 ```rust,ignore
 {{#include ../examples/look_angles.rs}}
+```
+
+## geodesics
+
+Heathrow to JFK on a sphere and on WGS 84, a waypoint 500 nmi out of
+Kennedy Space Center by both, and Wellington to Salamanca, nearly
+antipodal, where Vincenty's method fails and Karney's converges.
+
+```rust,ignore
+{{#include ../examples/geodesics.rs}}
+```
+
+## line_of_sight
+
+A ground station near Fairbanks tracks a satellite at 550 km: look
+angles and their rates, the point under the satellite, which satellites
+further south it can see over the Earth, where its sensor boresight meets
+the ground, and whether the station sits in that sensor's field of view.
+
+```rust,ignore
+{{#include ../examples/line_of_sight.rs}}
 ```
 
 ## air_data
@@ -64,6 +89,18 @@ degree.
 {{#include ../examples/gravity_field.rs}}
 ```
 
+## imu_allan
+
+The consumer, industrial, tactical and navigation presets in datasheet
+units, then one hour of a tactical-grade gyro at 100 Hz drawn from a
+seeded stream. Its overlapping Allan deviation follows the white-noise
+`N/√τ` line at short averaging times and flattens onto the bias-instability
+floor `0.664 B` near 100 s.
+
+```rust,ignore
+{{#include ../examples/imu_allan.rs}}
+```
+
 ## mass_budget
 
 A small spacecraft joined from a box bus, two solar panels and two
@@ -85,6 +122,19 @@ they hold.
 
 ```rust,ignore
 {{#include ../examples/tumbling_body.rs}}
+```
+
+## turbulence
+
+Moderate turbulence from 10 m to 3 km: the MIL-F-8785C intensities and
+scale lengths at each height, with the mean wind of a logarithmic profile
+in the surface layer. Then a minute of flight at 300 m through Dryden and
+von Kármán turbulence started in their stationary distributions, with the
+sample RMS of each axis beside the model's and the Dryden gust angular
+rates.
+
+```rust,ignore
+{{#include ../examples/turbulence.rs}}
 ```
 
 ## guided_turn

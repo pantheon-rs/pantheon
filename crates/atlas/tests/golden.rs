@@ -10,6 +10,7 @@
 use atlas::Float;
 use atlas::linalg::{SMatrix, det, eig_symmetric, solve};
 use atlas::quaternion::{Quaternion, slerp};
+use atlas::random::{Key, normal, uniform};
 
 /// One pinned result.
 pub struct Case {
@@ -47,7 +48,7 @@ const fn pivoting_system() -> (SMatrix<f64, 4, 4>, SMatrix<f64, 4, 2>) {
 
 /// Every case, computed now.
 #[allow(clippy::too_many_lines)]
-pub fn cases() -> [Case; 34] {
+pub fn cases() -> [Case; 39] {
     [
         case!(Float::sin(0.5), 0x3fde_aee8_744b_05f0),
         case!(Float::cos(0.5), 0x3fec_1528_065b_7d50),
@@ -114,6 +115,23 @@ pub fn cases() -> [Case; 34] {
             )
             .w,
             0x3fef_7842_3814_bbbc
+        ),
+        // Random draws: the generator is integer arithmetic, and the normal
+        // samples go through libm's ln, sqrt, sin and cos. The first four
+        // agree with a Python transcription to the last bit.
+        case!(
+            uniform(&Key::from_ids(&[1, 2, 3]), 0),
+            0x3fde_e8b5_88d6_1c7a
+        ),
+        case!(
+            uniform(&Key::from_ids(&[1, 2, 3]), 999_999),
+            0x3fe2_ecad_5d34_0777
+        ),
+        case!(normal(&Key::from_ids(&[1, 2, 3]), 0), 0x3fa1_d933_f3f9_0b24),
+        case!(normal(&Key::from_ids(&[1, 2, 3]), 1), 0xbfe8_d936_0c16_3730),
+        case!(
+            normal(&Key::from_ids(&[9]), 1_000_000_001),
+            0x3ff7_f442_b032_3181
         ),
     ]
 }

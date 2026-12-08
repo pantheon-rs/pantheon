@@ -2,10 +2,10 @@
 
 Complete programs in [`crates/mercury/examples/`](https://github.com/pantheon-rs/pantheon/tree/main/crates/mercury/examples).
 CI builds and runs every one of them, so they stay in step with the API.
-Run one from the repository root inside `nix develop`:
+Run one from the repository root; `just example mercury` lists them and `just examples mercury` runs them all:
 
 ```bash
-cargo run -p mercury --release --example flight
+just example mercury flight
 ```
 
 | Example | What it shows |
