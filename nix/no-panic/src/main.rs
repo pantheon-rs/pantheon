@@ -27,6 +27,9 @@ use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
+use vulcan::orbital::elements::OrbitalElements;
+use vulcan::orbital::equinoctial::ModifiedEquinoctial;
+use vulcan::orbital::{InertialState, anomaly, quantities, transfer};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, line_of_sight,
@@ -609,6 +612,41 @@ fn vulcan_propulsion() {
     keep(propulsion::breguet_endurance_s(c, b, a, b));
 }
 
+fn vulcan_orbital() {
+    let (a, e, x) = (opaque(7.0e6), opaque(0.1), opaque(1.2));
+    let gm = opaque(3.986e14);
+    keep(anomaly::eccentric_to_mean(x, e));
+    keep(anomaly::mean_to_eccentric(x, e));
+    keep(anomaly::eccentric_to_true(x, e));
+    keep(anomaly::true_to_eccentric(x, e));
+    keep(anomaly::true_to_mean(x, e));
+    keep(anomaly::mean_to_true(x, e));
+    let state = opaque(InertialState {
+        r_m: Vector3::new(a, x, x),
+        v_mps: Vector3::new(x, a, x),
+    });
+    let oe = OrbitalElements::from_state(&state, gm);
+    keep(oe);
+    keep(oe.to_state(gm));
+    let mee = ModifiedEquinoctial::from_state(&state, gm);
+    keep(mee.to_state(gm));
+    keep(mee.to_classical());
+    keep(ModifiedEquinoctial::from_classical(&oe));
+    keep(quantities::period_s(a, gm));
+    keep(quantities::mean_motion_radps(a, gm));
+    keep(quantities::vis_viva_speed_mps(a, a, gm));
+    keep(quantities::specific_energy_jpkg(a, gm));
+    keep(quantities::escape_speed_mps(a, gm));
+    keep(quantities::circular_speed_mps(a, gm));
+    keep(quantities::semi_latus_rectum_m(a, e));
+    keep(quantities::radius_at_true_anomaly_m(a, e, x));
+    keep(transfer::hohmann_delta_v_mps(a, a, gm));
+    keep(transfer::hohmann_transfer_time_s(a, a, gm));
+    keep(transfer::bielliptic_delta_v_mps(a, a, a, gm));
+    keep(transfer::plane_change_delta_v_mps(a, x));
+    keep(transfer::combined_maneuver_delta_v_mps(a, a, x));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -640,5 +678,6 @@ extern "C" fn _start() -> ! {
     vulcan_point_mass();
     vulcan_systems();
     vulcan_propulsion();
+    vulcan_orbital();
     loop {}
 }
