@@ -83,3 +83,11 @@ fn third_body_traces() {
     ];
     assert_differentiable(&m, &points, &Options::default());
 }
+
+#[test]
+fn a_zero_third_body_vector_is_not_finite() {
+    // As documented: an unset ephemeris gives no pull, not a silent zero.
+    let zero = Vector3::new(0.0, 0.0, 0.0);
+    let a = third_body_acceleration_mps2(&Vector3::new(7.0e6, 0.0, 0.0), &zero, 4.9e12);
+    assert!(a.iter().any(|c| !c.is_finite()), "{a:?}");
+}

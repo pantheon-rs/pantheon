@@ -21,7 +21,9 @@ use atlas::linalg::Vector3;
 /// q = r · (r − 2s) / |s|²,  f(q) = q (3 + 3q + q²) / (1 + (1 + q)^{3/2}).
 /// ```
 ///
-/// NaN with the spacecraft at the third body's center.
+/// Not finite with the spacecraft at the third body's center, or with
+/// the third body at the central body's (`r_body_m` zero, as from an
+/// unset ephemeris).
 pub fn third_body_acceleration_mps2<T: Float>(
     r_sat_m: &Vector3<T>,
     r_body_m: &Vector3<T>,

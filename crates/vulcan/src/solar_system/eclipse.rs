@@ -38,6 +38,9 @@ use atlas::{Float, and, if_else, le, lt};
 ///
 /// The rays are parallel, so the penumbra is ignored and the shadow does
 /// not narrow; it is a step, with no derivative at its edge.
+///
+/// A zero `r_sun_m`, as from an unset ephemeris, has no direction: the
+/// result is `1` whatever `r_sat_m` is.
 pub fn shadow_cylindrical<T: Float>(
     r_sat_m: &Vector3<T>,
     r_sun_m: &Vector3<T>,
@@ -59,7 +62,8 @@ pub fn shadow_cylindrical<T: Float>(
 /// The fraction of the solar disk visible from `r_sat_m` past a body of
 /// radius `body_radius_m`: `1` in full Sun, `0` in the umbra.
 ///
-/// The Sun, of radius `sun_radius_m`, is at `r_sun_m`.
+/// The Sun, of radius `sun_radius_m`, is at `r_sun_m`. A zero `r_sun_m`
+/// puts it inside the body, so the result means nothing.
 ///
 /// Montenbruck and Gill, *Satellite Orbits* (2000), section 3.4.2. Seen
 /// from the spacecraft the Sun is a disk of angular radius

@@ -177,3 +177,15 @@ fn the_conical_shadow_traces() {
     let points: [&[f64]; 3] = [&[edge - 0.002, 0.0], &[edge + 0.001, 0.0], &[2.0, 0.1]];
     assert_differentiable(&m, &points, &Options::default());
 }
+
+#[test]
+fn a_zero_sun_vector_reads_as_sunlit_in_the_cylindrical_model() {
+    // As documented: no Sun direction, so no shadow.
+    let zero = Vector3::new(0.0, 0.0, 0.0);
+    for sat in [
+        Vector3::new(7.0e6, 0.0, 0.0),
+        Vector3::new(-7.0e6, 1.0e5, 0.0),
+    ] {
+        assert_eq!(shadow_cylindrical(&sat, &zero, WGS84.a_m), 1.0);
+    }
+}

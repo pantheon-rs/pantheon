@@ -12,7 +12,7 @@ use vulcan::earth_orientation::{
     cio_locator_rad, cip_xy_2000b_rad, cip_xy_2006a_rad, dcm_cirs_from_gcrs,
     dcm_ecliptic_from_gcrs, dcm_itrs_from_tirs, earth_rotation_angle_rad, tio_locator_rad,
 };
-use vulcan::epoch::{Epoch, UtcTime};
+use vulcan::epoch::{Epoch, TimeError, UtcTime};
 use vulcan::julian_date::JulianDate;
 
 use super::erfa_orientation::{C2IXYS, CHAIN, ECM06, ERA, POM00, SERIES};
@@ -201,7 +201,72 @@ fn the_clock_reads_tt_and_ut1_at_its_epoch() {
 fn the_clock_needs_utc_the_table_covers() {
     // UT1 is found through UTC, which the leap-second table starts in 1972.
     let before = Epoch::from_tt_jd(JulianDate::new(2_440_000.5, 0.0)).unwrap();
-    assert!(OrientationClock::new(before, &EarthOrientationParameters::ZERO).is_err());
+    assert_eq!(
+        OrientationClock::new(before, &EarthOrientationParameters::ZERO),
+        Err(EopError::Time(TimeError::BeforeUtc))
+    );
+}
+
+#[test]
+fn implausible_parameters_are_refused() {
+    let epoch = Epoch::TAI_J2000;
+    let zero = EarthOrientationParameters::ZERO;
+    let arcsec = 1.0_f64.to_radians() / 3600.0;
+    let bad = [
+        EarthOrientationParameters {
+            ut1_minus_utc_s: f64::NAN,
+            ..zero
+        },
+        EarthOrientationParameters {
+            ut1_minus_utc_s: 1.5,
+            ..zero
+        },
+        EarthOrientationParameters {
+            x_p_rad: f64::INFINITY,
+            ..zero
+        },
+        // 0.3″ given as radians, and as degrees.
+        EarthOrientationParameters {
+            x_p_rad: 0.3,
+            ..zero
+        },
+        EarthOrientationParameters {
+            y_p_rad: 0.3 / 3600.0,
+            ..zero
+        },
+        EarthOrientationParameters {
+            dx_rad: 3.0 * arcsec,
+            ..zero
+        },
+        EarthOrientationParameters {
+            dy_rad: -f64::NAN,
+            ..zero
+        },
+    ];
+    for eop in bad {
+        assert_eq!(eop.validated(), Err(EopError::Implausible), "{eop:?}");
+        assert_eq!(
+            OrientationClock::new(epoch, &eop),
+            Err(EopError::Implausible)
+        );
+        let rows = [zero, eop];
+        let table = EopTable {
+            first_mjd: 51_544,
+            rows: &rows,
+        };
+        assert_eq!(table.at(51_544.5), Err(EopError::Implausible), "{eop:?}");
+    }
+    // The extremes IERS has published pass: UT1 − UTC of −0.9 s, a pole
+    // 0.6″ off, offsets of a milliarcsecond.
+    let edge = EarthOrientationParameters {
+        ut1_minus_utc_s: -0.9,
+        x_p_rad: 0.6 * arcsec,
+        y_p_rad: -0.6 * arcsec,
+        dx_rad: 1e-3 * arcsec,
+        dy_rad: -1e-3 * arcsec,
+    };
+    assert_eq!(edge.validated(), Ok(edge));
+    assert!(OrientationClock::new(epoch, &edge).is_ok());
 }
 
 #[test]

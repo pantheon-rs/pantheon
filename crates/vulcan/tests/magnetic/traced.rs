@@ -5,6 +5,7 @@ use atlas::linalg::Vector3;
 use mercury::model;
 use mercury::testing::{Options, assert_differentiable};
 use vulcan::earth::WGS84;
+use vulcan::geodetic::Lla;
 use vulcan::magnetic::{Dipole, FieldElements, IGRF14};
 
 #[test]
@@ -50,5 +51,29 @@ fn dipole_and_elements_trace() {
         out
     });
     let points: [&[f64]; 2] = [&[4.0, -3.0, 3.5], &[-1.0, 6.0, -2.0]];
+    assert_differentiable(&m, &points, &Options::default());
+}
+
+#[test]
+fn ned_fields_trace_in_latitude_longitude_and_altitude() {
+    let m = model!(|x| {
+        let field = IGRF14
+            .coefficients_at(2025.0)
+            .unwrap_or_else(|_| unreachable!());
+        let dipole = field.dipole();
+        let lla = Lla {
+            lat_rad: x[0],
+            lon_rad: x[1],
+            alt_m: x[2] * 1e5,
+        };
+        let mut out: Vec<_> = field
+            .field_ned_t(&lla, &WGS84)
+            .iter()
+            .map(|&b| b * 1e5)
+            .collect();
+        out.extend(dipole.field_ned_t(&lla, &WGS84).iter().map(|&b| b * 1e5));
+        out
+    });
+    let points: [&[f64]; 3] = [&[0.7, -1.3, 0.0], &[-1.2, 2.5, 4.0], &[1.5, 0.3, 0.1]];
     assert_differentiable(&m, &points, &Options::default());
 }
