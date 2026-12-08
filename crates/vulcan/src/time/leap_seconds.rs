@@ -8,9 +8,10 @@
 //!
 //! Dates before 1972, when `TAI − UTC` was not whole seconds, and dates
 //! from the expiry on, when a leap second may yet be announced, are
-//! [`TimeError`]s, not extrapolations. A test fails once the table has
-//! expired, so updating it is a deliberate change: append any new step to
-//! [`TABLE`] and move [`EXPIRES_MJD`] to the new file's date.
+//! [`TimeError`]s, not extrapolations. `just leap-seconds`, which CI runs
+//! weekly, fails once the table has expired, so updating it is a
+//! deliberate change: append any new step to [`TABLE`] and move
+//! [`EXPIRES_MJD`] to the new file's date.
 //!
 //! ```
 //! use vulcan::calendar::Date;

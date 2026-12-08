@@ -143,13 +143,13 @@ impl EopTable<'_> {
     )]
     pub fn at(&self, mjd_utc: f64) -> Result<EarthOrientationParameters, EopError> {
         let days = mjd_utc - self.first_mjd as f64;
-        let count = self.rows.len() as f64;
-        if !(days >= 0.0 && days < count - 1.0) {
+        // Refuses NaN too. Past the table the cast saturates and the row
+        // lookup below fails.
+        if days.is_nan() || days < 0.0 {
             return Err(EopError::OutsideTable);
         }
-        // In range, so the cast is exact.
         let k = Float::floor(days) as usize;
-        let (Some(a), Some(b)) = (self.rows.get(k), self.rows.get(k + 1)) else {
+        let (Some(a), Some(b)) = (self.rows.get(k), self.rows.get(k.saturating_add(1))) else {
             return Err(EopError::OutsideTable);
         };
         let w = days - Float::floor(days);
