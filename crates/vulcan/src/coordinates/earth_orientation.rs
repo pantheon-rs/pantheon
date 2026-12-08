@@ -241,36 +241,14 @@ impl OrientationClock {
     }
 }
 
-/// A row of the CIP series: `(a_s sin ARG + a_c cos ARG) tʲ`, in µas, with
-/// `ARG` the integer combination `args` of the 14 fundamental arguments.
-pub(super) struct Term {
-    power: u8,
-    args: [i8; 14],
-    sin_uas: f64,
-    cos_uas: f64,
-}
-
-/// A [`Term`], for the generated tables.
-pub(super) const fn term(power: u8, args: [i8; 14], sin_uas: f64, cos_uas: f64) -> Term {
-    Term {
-        power,
-        args,
-        sin_uas,
-        cos_uas,
-    }
-}
+/// A row of the CIP series: the power `j` of `t`, the integer multiples of
+/// the 14 fundamental arguments that make `ARG`, and `a_s`, `a_c` of
+/// `(a_s sin ARG + a_c cos ARG) tʲ`, in µas.
+pub(super) type Term = (u8, [i8; 14], f64, f64);
 
 /// A row of the IAU 2000B nutation, in 0.1 µas: multipliers of
 /// `l, l', F, D, Ω`, then `Δψ` sin, t sin, cos and `Δε` cos, t cos, sin.
-pub(super) struct NutationTerm {
-    args: [i8; 5],
-    coefficients: [f64; 6],
-}
-
-/// A [`NutationTerm`], for the generated table.
-pub(super) const fn nutation_term(args: [i8; 5], coefficients: [f64; 6]) -> NutationTerm {
-    NutationTerm { args, coefficients }
-}
+pub(super) type NutationTerm = ([i8; 5], [f64; 6]);
 
 /// The 14 fundamental arguments of the IERS Conventions (2003), at `t`
 /// Julian centuries of TT since J2000.0, in rad.
@@ -347,18 +325,15 @@ fn sum_series<T: Float>(t: T, arguments: &[T; 14], polynomial: &[f64; 6], terms:
         total += *p * *c;
     }
     // Smallest terms first, as the tables run largest first.
-    for row in terms.iter().rev() {
+    for (j, multiples, sin_uas, cos_uas) in terms.iter().rev() {
         let mut arg = T::zero();
-        for (a, &n) in arguments.iter().zip(&row.args) {
+        for (a, &n) in arguments.iter().zip(multiples) {
             if n != 0 {
                 arg += *a * f64::from(n);
             }
         }
-        let power = powers
-            .get(usize::from(row.power))
-            .copied()
-            .unwrap_or_else(T::zero);
-        total += (arg.sin() * row.sin_uas + arg.cos() * row.cos_uas) * power;
+        let power = powers.get(usize::from(*j)).copied().unwrap_or_else(T::zero);
+        total += (arg.sin() * *sin_uas + arg.cos() * *cos_uas) * power;
     }
     total
 }
@@ -438,15 +413,15 @@ fn nutation_2000b_rad<T: Float>(t: T) -> (T, T) {
         (t * -6_962_890.543_1 + 450_160.398_036) * RAD_PER_ARCSEC,
     ];
     let (mut dp, mut de) = (T::zero(), T::zero());
-    for row in NUTATION_2000B.iter().rev() {
+    for (multiples, coefficients) in NUTATION_2000B.iter().rev() {
         let mut arg = T::zero();
-        for (a, &n) in args.iter().zip(&row.args) {
+        for (a, &n) in args.iter().zip(multiples) {
             if n != 0 {
                 arg += *a * f64::from(n);
             }
         }
         let (sin, cos) = (arg.sin(), arg.cos());
-        let [ps, pst, pc, ec, ect, es] = row.coefficients;
+        let [ps, pst, pc, ec, ect, es] = *coefficients;
         dp += (t * pst + ps) * sin + cos * pc;
         de += (t * ect + ec) * cos + sin * es;
     }
