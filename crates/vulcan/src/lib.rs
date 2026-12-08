@@ -41,8 +41,10 @@
 //! | [`epoch`] | Instants as integer TAI nanoseconds, read in TAI, TT, GPS, UTC and TDB, as Julian dates, UTC calendar times and GPS weeks |
 //! | [`earth_orientation`] | GCRS to ITRS by the IAU 2006/2000A CIO-based chain at four fidelities, with Earth orientation parameters from an IERS table |
 //! | [`earth_rotation`] | The Earth rotation angle, at a constant rate or by IAU 1982 GMST |
+//! | [`ephemeris`] | Geocentric Sun and Moon in GCRS and ITRS: the Almanac's Sun to 40″, Meeus's Moon to 20 km |
+//! | [`eclipse`] | Cylindrical and conical shadows, with the exact penumbra of two disks |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
-//! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
+//! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, spherical harmonics with EGM2008 and EGM96 to degree and order 70, and third-body pulls |
 //! | [`magnetic`] | The geomagnetic field: a tilted centered dipole, WMM2025 and IGRF-14 with secular variation, in ECEF or NED, and the field's elements |
 //! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
@@ -90,6 +92,7 @@ mod base;
 mod coordinates;
 mod dynamics;
 mod sensors;
+mod solar_system;
 mod systems;
 mod time;
 mod wind;
@@ -104,6 +107,7 @@ pub use coordinates::{
 };
 pub use dynamics::{guided, mass, oscillators, point_mass, rail_launch, rigid_body, slosh};
 pub use sensors::{imu_noise, noise};
+pub use solar_system::{eclipse, ephemeris};
 pub use systems::{linear_systems, nonlinear_elements};
 pub use time::{calendar, epoch, julian_date, leap_seconds};
 pub use wind::{dryden, turbulence, von_karman, wind_profile};

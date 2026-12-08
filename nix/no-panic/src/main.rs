@@ -47,6 +47,7 @@ use vulcan::{
     propulsion, rail_launch, rigid_body, slosh, turbulence, units, vehicle_frames, von_karman,
     wind_profile,
 };
+use vulcan::{eclipse, ephemeris};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -776,6 +777,47 @@ fn vulcan_earth_orientation() {
     keep(earth_orientation::dcm_itrs_from_tirs(x, x, x));
 }
 
+/// Vulcan's Sun and Moon: ephemerides, shadows and third-body pulls.
+fn vulcan_solar_system() {
+    let t = opaque(7.5e8_f64);
+    keep(earth_orientation::dcm_ecliptic_from_gcrs(opaque(0.24_f64)));
+    let sun = ephemeris::sun_position_gcrs_m(t);
+    let moon = ephemeris::moon_position_gcrs_m(t);
+    keep(ephemeris::sun_unit_gcrs(t));
+    keep(ephemeris::sun_distance_m(t));
+    keep(ephemeris::sun_ra_dec_rad(t));
+    keep(ephemeris::moon_distance_m(t));
+    let Ok(clock) =
+        OrientationClock::new(opaque(Epoch::TAI_J2000), &EarthOrientationParameters::ZERO)
+    else {
+        return;
+    };
+    let model = opaque(EarthOrientation::Iau2000B);
+    keep(ephemeris::sun_position_itrs_m(
+        &clock,
+        model,
+        opaque(60.0_f64),
+    ));
+    keep(ephemeris::sun_unit_itrs(&clock, model, opaque(60.0_f64)));
+    keep(ephemeris::moon_position_itrs_m(
+        &clock,
+        model,
+        opaque(60.0_f64),
+    ));
+
+    let sat = opaque(Vector3::new(-7.0e6_f64, 1.0e5, 0.0));
+    let radius = opaque(6.378e6);
+    keep(eclipse::shadow_cylindrical(&sat, &sun, radius));
+    keep(eclipse::shadow_conical(&sat, &sun, radius, opaque(6.957e8)));
+    keep(eclipse::is_in_shadow(&sat, &sun, radius));
+    keep(eclipse::is_sunlit(&sat, &sun, radius));
+    keep(gravity::third_body_acceleration_mps2(
+        &sat,
+        &moon,
+        opaque(4.9e12),
+    ));
+}
+
 fn vulcan_orbital() {
     let (a, e, x) = (opaque(7.0e6), opaque(0.1), opaque(1.2));
     let gm = opaque(3.986e14);
@@ -902,6 +944,7 @@ extern "C" fn _start() -> ! {
     vulcan_time();
     vulcan_magnetic();
     vulcan_earth_orientation();
+    vulcan_solar_system();
     vulcan_orbital();
     vulcan_oscillators_slosh_rail();
     loop {}
