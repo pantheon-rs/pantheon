@@ -1,0 +1,75 @@
+# Mirror a CasADi archive as a release asset of this repository, so
+# nix/casadi.nix pins a URL that never changes under it. Upstream's
+# `nightly-main` tag is rolling: its asset is replaced on every nightly.
+#
+# Run it by hand to bump the pin: give a new tag and the archive's unpacked
+# Nix hash (the `hash` fetchzip expects). The job refuses an existing tag and
+# a download whose hash differs, so a published asset is never replaced.
+# The hash is of the unpacked tree as is (nix/casadi.nix fetches with
+# stripRoot = false), so it matches the pin exactly.
+name: CasADi mirror
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. casadi-3.8.2-nightly-9f0be1f0"
+        required: true
+      hash:
+        description: "Expected unpacked Nix hash (SRI), as in nix/casadi.nix"
+        required: true
+      url:
+        description: "Archive to mirror"
+        required: true
+        default: "https://github.com/casadi/casadi/releases/download/nightly-main/casadi-main-linux64-rust.zip"
+permissions:
+  contents: write
+# One mirror at a time, so two dispatches cannot both pass the tag check.
+concurrency:
+  group: casadi-mirror
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      HASH: ${{ inputs.hash }}
+      URL: ${{ inputs.url }}
+    steps:
+      - uses: cachix/install-nix-action@v31
+      - name: Refuse an existing tag or a source outside CasADi's releases
+        run: |
+          case "$URL" in
+            https://github.com/casadi/casadi/releases/download/*.zip) ;;
+            *) echo "only CasADi release zips are mirrored: $URL" >&2; exit 1 ;;
+          esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $TAG exists; bump with a new tag" >&2
+            exit 1
+          fi
+      - name: Download and check the hash
+        run: |
+          curl --fail --location --silent --show-error -o archive.zip "$URL"
+          mkdir unpacked
+          unzip -q archive.zip -d unpacked
+          got=$(nix hash path unpacked)
+          if [ "$got" != "$HASH" ]; then
+            echo "hash mismatch: expected $HASH, got $got" >&2
+            exit 1
+          fi
+          echo "ASSET=$(basename "$URL")" >> "$GITHUB_ENV"
+          echo "SHA=$(sha256sum archive.zip | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Publish the release
+        run: |
+          mv archive.zip "$ASSET"
+          gh release create "$TAG" "$ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease --latest=false \
+            --title "CasADi mirror $TAG" \
+            --notes "Unmodified copy of $URL, mirrored so nix/casadi.nix pins an immutable URL. CasADi is LGPL-3.0.
+
+          - Unpacked Nix hash: \`$HASH\`
+          - Archive sha256: \`$SHA\`
+
+          Bump the pin with a new release; never replace this asset."
