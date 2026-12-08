@@ -42,6 +42,7 @@
 //! | [`earth_rotation`] | The Earth rotation angle, at a constant rate or by IAU 1982 GMST |
 //! | [`atmosphere`] | The [U.S. Standard Atmosphere 1976](atmosphere::ussa1976) from -5 to 1000 km and an [exponential](atmosphere::exponential) model, behind one [`AtmosphereState`](atmosphere::AtmosphereState) |
 //! | [`gravity`] | Point mass, the zonal harmonics `J₂`–`J₄`, and spherical harmonics with EGM2008 and EGM96 to degree and order 70 |
+//! | [`magnetic`] | The geomagnetic field: a tilted centered dipole, WMM2025 and IGRF-14 with secular variation, in ECEF or NED, and the field's elements |
 //! | [`mass`] | Mass, CG and inertia of rigid bodies: solid shapes, joining and removing parts by the parallel axis theorem, frame changes, principal axes, physical checks |
 //! | [`rigid_body`] | 6-DOF equations of motion: state, derivative, 13-vector packing, variable-mass terms, translational dynamics in ECEF |
 //! | [`point_mass`] | 3-DOF point mass: state and derivative, load factor, velocity from flight-path angles, specific energy |
@@ -75,6 +76,7 @@
 
 pub mod atmosphere;
 pub mod gravity;
+pub mod magnetic;
 pub mod propulsion;
 
 mod aero;

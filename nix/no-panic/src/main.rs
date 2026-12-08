@@ -30,6 +30,7 @@ use vulcan::epoch::{self, Epoch, GpsWeek, UtcTime};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::julian_date::{self, JulianDate};
+use vulcan::magnetic::{Dipole, FieldElements, IGRF14, WMM2025};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
@@ -703,6 +704,34 @@ fn vulcan_time() {
     }
 }
 
+/// Vulcan's geomagnetic field.
+fn vulcan_magnetic() {
+    let r = Vector3::new(opaque(4.0e6), opaque(-3.0e6), opaque(3.5e6));
+    let lla = Lla {
+        lat_rad: opaque(0.7),
+        lon_rad: opaque(-1.8),
+        alt_m: opaque(400.0),
+    };
+    keep(opaque(Date::new(2026, 12, 8)).map(|d| d.decimal_year(opaque(0.5))));
+    keep(IGRF14.degree());
+    for model in [opaque(WMM2025), opaque(IGRF14)] {
+        if let Ok(field) = model.coefficients_at(opaque(2026.5)) {
+            keep(field.degree());
+            keep(field.truncated(opaque(4)).field_ecef_t(&r));
+            let b_ned = field.field_ned_t(&lla, &earth::WGS84);
+            keep(FieldElements::from_ned(&b_ned));
+            keep(field.dipole());
+        }
+    }
+    let dipole = Dipole::new(opaque(3.0e-5), opaque(6.4e6), opaque(1.4), opaque(-1.2));
+    keep(dipole.field_ecef_t(&r));
+    keep(dipole.field_ned_t(&lla, &earth::WGS84));
+    keep(dipole.magnitude_t(&r));
+    keep(dipole.magnetic_latitude_rad(&r));
+    keep(dipole.surface_intensity_t(opaque(0.3)));
+    keep(dipole.inclination_rad(opaque(0.3)));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -736,5 +765,6 @@ extern "C" fn _start() -> ! {
     vulcan_systems();
     vulcan_propulsion();
     vulcan_time();
+    vulcan_magnetic();
     loop {}
 }

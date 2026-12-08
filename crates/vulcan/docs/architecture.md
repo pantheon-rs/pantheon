@@ -13,8 +13,8 @@ code at different fidelities.
 Sources are grouped by category, as in Atlas; tests mirror the same
 folders, one test binary per category. Every module keeps a flat public
 path (`vulcan::earth`, `vulcan::units`), re-exported from `lib.rs`;
-`atmosphere` and `gravity` are themselves public, since their models
-share a state type or coefficient tables, and `propulsion` is a
+`atmosphere`, `gravity` and `magnetic` are themselves public, since their
+models share a state type or coefficient tables, and `propulsion` is a
 category of one module.
 
 | Folder | Contents |
@@ -24,6 +24,7 @@ category of one module.
 | `time/` | `calendar`, `julian_date`, `leap_seconds`, `epoch` |
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
+| `magnetic/` | `magnetic`: `Dipole`, `GeomagneticModel` with `WMM2025` and `IGRF14`, and the generated `wmm2025` and `igrf14` tables |
 | `dynamics/` | `mass`, `rigid_body`, `point_mass`, `guided` |
 | `systems/` | `linear_systems`, `nonlinear_elements` |
 | `propulsion/` | `propulsion`: rocket, nozzle, electric and air-breathing relations |

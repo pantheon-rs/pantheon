@@ -30,6 +30,6 @@ frames, time scales and leap seconds with an integer-nanosecond epoch,
 the Earth rotation angle, the U.S. Standard
 Atmosphere 1976 to 1000 km and an exponential
 atmosphere, air data, gravity from a point mass to EGM2008 at degree
-70, wind, shear and turbulence, rigid-body mass properties, and 6-DOF,
+70, the geomagnetic field from a dipole to WMM2025 and IGRF-14, wind, shear and turbulence, rigid-body mass properties, and 6-DOF,
 3-DOF and pseudo-5-DOF equations of motion; linear systems and nonlinear elements for actuators; rocket, electric and air-breathing propulsion. The [guide](docs/index.md) has the contracts, the
 [examples](examples/) run in CI, and the API is in rustdoc.
