@@ -91,3 +91,14 @@ fn a_tilted_dipole_uses_its_axis_everywhere() {
     assert!(field.dot(&across).abs() / field.norm() / WGS84.a_m < 1e-12);
     assert!((field.normalize() - axis).norm() < 1e-12);
 }
+
+#[test]
+fn the_constructor_keeps_its_inputs_and_a_unit_axis() {
+    let dipole = Dipole::new(2.9e-5, 6.3712e6, 1.4, -1.2);
+    assert_eq!(dipole.equatorial_field_t().to_bits(), 2.9e-5_f64.to_bits());
+    assert_eq!(dipole.radius_m().to_bits(), 6.3712e6_f64.to_bits());
+    let [x, y, z] = dipole.north_pole_ecef();
+    assert!(((x * x + y * y + z * z).sqrt() - 1.0).abs() < 1e-15);
+    assert!((z - 1.4_f64.sin()).abs() < 1e-15);
+    assert!((y.atan2(x) - (-1.2)).abs() < 1e-15);
+}
