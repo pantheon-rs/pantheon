@@ -27,6 +27,8 @@ just example vulcan atmosphere_profile
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 | [`mission_clock`](#mission_clock) | A 1 kHz mission clock across the 2016 leap second, read in UTC, TT, GPS weeks and Earth rotation angles |
 | [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
+| [`wind_climb`](#wind_climb) | Two climb waypoints through wind shear chosen by `Opti` from several starts, since the cost has a local minimum at each corner |
+| [`orbital_optimization`](#orbital_optimization) | A bi-elliptic transfer's middle apoapsis, a rendezvous phase angle and a plane change split between two burns, each solved by `Opti` |
 
 ## atmosphere_profile
 
@@ -220,4 +222,34 @@ range and endurance from the Breguet equations.
 
 ```rust,ignore
 {{#include ../examples/propulsion_budget.rs}}
+```
+
+## wind_climb
+
+The C++ demo's climb from 100 m to 2,000 m through a power-law shear,
+with a fuel rate that rises with the square of the airspeed needed
+against the headwind. The cost, the trapezoids between two waypoints, is
+written once over `Float`: the survey reads it in `f64`, and `Opti`
+traces it through Mercury to place the waypoints. The trapezoids make it
+nonconvex, so each corner of the feasible set is a local minimum; one
+solve from the uniform climb, as the C++ demo did, stops at one of them,
+so the example solves from four starts and keeps the best. Then the
+MIL-F-8785C moderate intensities at the chosen heights.
+
+```rust,ignore
+{{#include ../examples/wind_climb.rs}}
+```
+
+## orbital_optimization
+
+Three of the C++ demo's problems through `Opti`. A bi-elliptic transfer
+from 7,000 km to 105,000 km whose cost falls as its middle apoapsis
+rises, so the optimum is the bound. The lead angle for a Hohmann
+rendezvous, checked against its closed form, with `1 − cos` of the miss
+angle where the C++ squared its sine, which is also zero with the target
+opposite. And the split of a 28.5° plane change between the two burns
+of a transfer to GEO: about 8% at perigee.
+
+```rust,ignore
+{{#include ../examples/orbital_optimization.rs}}
 ```
