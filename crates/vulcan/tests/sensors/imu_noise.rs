@@ -103,7 +103,8 @@ fn bias_instability_has_its_allan_floor_at_0_664_b() {
     let axis = AxisNoise::new(&params, dt);
     let key = Key::from_ids(&[4, Key::id("bias instability")]);
     // A stationary start.
-    let sigma = FLICKER_ALLAN_FLOOR / GAUSS_MARKOV_ALLAN_PEAK;
+    let sigma = axis.bias_sigma;
+    assert!((sigma - FLICKER_ALLAN_FLOOR / GAUSS_MARKOV_ALLAN_PEAK).abs() < 1e-15);
     let mut state = AxisState {
         bias: sigma * gaussian::<1>(&key, u64::MAX)[0],
         rate_walk: 0.0,

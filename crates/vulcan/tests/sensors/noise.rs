@@ -94,6 +94,15 @@ fn gauss_markov_discretization_is_exact_and_stays_stationary() {
 }
 
 #[test]
+fn gauss_markov_gain_keeps_its_digits_for_tiny_steps() {
+    // 1 - φ² = 2Δt/τ to first order; formed directly it would keep only
+    // about four digits at Δt/τ = 1e-12.
+    let process = GaussMarkov::new(1.0, 1.0, 1e-12);
+    let exact = (2e-12_f64 - 2e-24).sqrt();
+    assert!((process.gain / exact - 1.0).abs() < 1e-14);
+}
+
+#[test]
 fn gauss_markov_psd_integrates_to_its_variance() {
     // ∫ S(f) df over all f = 2σ²τ · π / (2πτ) = σ², and S(0) = 2σ²τ.
     let (sigma, tau) = (1.5, 2.0);

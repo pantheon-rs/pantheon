@@ -187,6 +187,9 @@ pub struct AxisState<T> {
 pub struct AxisNoise<T> {
     /// Standard deviation of each white noise sample, `N / √Δt`.
     pub white_sigma: T,
+    /// Steady-state standard deviation of the bias-instability term,
+    /// `B · FLICKER_ALLAN_FLOOR / GAUSS_MARKOV_ALLAN_PEAK`.
+    pub bias_sigma: T,
     /// The bias instability's Gauss-Markov process.
     pub bias: GaussMarkov<T>,
     /// The rate random walk.
@@ -202,6 +205,7 @@ impl<T: Float> AxisNoise<T> {
         let bias_sigma = params.bias_instability * (FLICKER_ALLAN_FLOOR / GAUSS_MARKOV_ALLAN_PEAK);
         Self {
             white_sigma: white_sigma(params.white_density, dt_s),
+            bias_sigma,
             bias: GaussMarkov::new(bias_sigma, params.bias_correlation_s, dt_s),
             rate_walk: RandomWalk::new(params.rate_random_walk, dt_s),
         }
@@ -221,9 +225,13 @@ impl<T: Float> AxisNoise<T> {
     }
 }
 
-/// The slowly varying errors of an IMU's six axes. The default is zero,
-/// a sensor with no accumulated drift; a turn-on bias is a separate,
-/// constant offset the caller draws once per run.
+/// The slowly varying errors of an IMU's six axes.
+///
+/// The default is zero, a sensor with no accumulated drift. The
+/// bias-instability term then takes about its correlation time to reach
+/// its stationary spread; to start there, set each `bias` to
+/// [`AxisNoise::bias_sigma`] times a unit normal. A turn-on bias is a
+/// separate, constant offset the caller draws once per run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImuNoiseState<T> {
     /// The gyro axes x, y, z.

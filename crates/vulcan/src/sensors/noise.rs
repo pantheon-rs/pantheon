@@ -28,7 +28,7 @@
 use atlas::{Float, if_else, lt};
 
 /// Standard deviation of one sample of white noise of density `N`
-/// (units/√Hz) at step `dt_s`: `σ = N / √Δt`.
+/// (units/√Hz) at step `dt_s > 0`: `σ = N / √Δt`.
 ///
 /// For a rate gyro, `N` is the angle random walk in rad/√s; for an
 /// accelerometer, the velocity random walk in m/s/√s (IEEE Std 952-1997,
@@ -64,7 +64,7 @@ pub struct RandomWalk<T> {
 
 impl<T: Float> RandomWalk<T> {
     /// The random walk of density `density` (units/s/√Hz, `K`) at step
-    /// `dt_s`.
+    /// `dt_s > 0`.
     pub fn new(density: T, dt_s: T) -> Self {
         Self {
             gain: density * dt_s.sqrt(),
@@ -102,12 +102,15 @@ pub struct GaussMarkov<T> {
 
 impl<T: Float> GaussMarkov<T> {
     /// The process of steady-state standard deviation `sigma` and
-    /// correlation time `tau_s`, at step `dt_s`.
+    /// correlation time `tau_s > 0`, at step `dt_s > 0`.
+    ///
+    /// `1 - φ²` is formed as `-expm1(-2Δt/τ)`, which keeps full relative
+    /// accuracy for steps far shorter than `τ`.
     pub fn new(sigma: T, tau_s: T, dt_s: T) -> Self {
-        let phi = (-dt_s / tau_s).exp();
+        let ratio = dt_s / tau_s;
         Self {
-            phi,
-            gain: sigma * (T::one() - phi * phi).sqrt(),
+            phi: (-ratio).exp(),
+            gain: sigma * (-(-(ratio + ratio)).exp_m1()).sqrt(),
         }
     }
 
