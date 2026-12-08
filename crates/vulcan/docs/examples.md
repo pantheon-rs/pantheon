@@ -36,6 +36,7 @@ just example vulcan atmosphere_profile
 | [`slosh_stability`](#slosh_stability) | A pitch autopilot for a rocket with sloshing propellant, swept and then tuned by `Opti` through 500 RK4 steps of the step response |
 | [`hypersonic_reentry`](#hypersonic_reentry) | The constant bank that flies a glider furthest sideways from entry to 30 km, under heating and load limits, solved by `Opti` through 200 RK4 steps |
 | [`comprehensive_ascent`](#comprehensive_ascent) | A first stage's gravity turn with the pitch kick and a throttle bucket through max-Q chosen by `Opti` for the fastest burnout above 75 km |
+| [`lunar_transfer`](#lunar_transfer) | A porkchop of Lambert arcs from a 400 km parking orbit to the Moon in January 2027, refined by `Opti` through the propagator for the cheapest injection plus capture |
 
 ## getting_started
 
@@ -350,4 +351,20 @@ Both limits bind.
 
 ```rust,ignore
 {{#include ../examples/comprehensive_ascent.rs}}
+```
+
+## lunar_transfer
+
+The Moon's position comes from the analytical ephemeris over January 2027.
+A porkchop grid of Lambert arcs from a 400 km parking orbit in the Moon's
+plane prices each departure day and time of flight as the injection burn
+plus the burn into a 100 km lunar orbit. `Opti` then refines the best cell.
+It chooses the day, the time of flight, the departure angle and the
+injection burn itself, flies that burn through the two-body propagator,
+and requires the arc to end at the Moon. The optimum is checked against a
+Lambert solve and against a Hohmann transfer to the Moon's distance on the
+arrival day.
+
+```rust,ignore
+{{#include ../examples/lunar_transfer.rs}}
 ```
