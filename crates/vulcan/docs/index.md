@@ -37,6 +37,8 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Angles | Degrees, radians and arcseconds; branch-free wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)`, `[0, 360)` |
 | Geodetic coordinates | `Lla` and `Spherical` positions; Vermeille's closed-form ECEF to geodetic, exact to rounding with finite derivatives at the poles and equator; latitudes and radii of curvature |
 | Local frames | Rotations from ECEF to NED, ENU and geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in each |
+| Vehicle frames | Body axes from Euler angles; flight-path angles and axes from velocity, finite at rest and in vertical flight; stability and wind axes |
+| Frame kinematics | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
 | Air data | Airspeed with wind, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip that stay finite at rest |
 

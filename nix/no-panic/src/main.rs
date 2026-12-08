@@ -24,7 +24,7 @@ use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
-use vulcan::{air_data, angle, earth, local_frames, units};
+use vulcan::{air_data, angle, earth, frame_kinematics, local_frames, units, vehicle_frames};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -283,6 +283,35 @@ fn vulcan_coordinates() {
     keep(local_frames::ecef_from_cda_m(&cda, &lla, angle, &earth));
 }
 
+fn vulcan_frames() {
+    let earth = opaque(earth::WGS84);
+    let angle = opaque(0.3);
+    let v = Vector3::new(opaque(120.0), -40.0, 5.0);
+    let r = Vector3::new(opaque(4.2e6), -1.1e6, 4.6e6);
+    keep(vehicle_frames::dcm_body_from_ned(angle, angle, angle));
+    keep(vehicle_frames::flight_path_angles_rad(&v));
+    keep(vehicle_frames::dcm_path_from_ned(&v));
+    keep(vehicle_frames::dcm_stability_from_body(angle));
+    keep(vehicle_frames::dcm_wind_from_body(angle, angle));
+    let c = vehicle_frames::dcm_body_from_ned(0.0, 0.0, angle);
+    let earth_rate: Vector3<f64> = frame_kinematics::earth_rate_ecef_radps(&earth);
+    keep(earth_rate);
+    keep(frame_kinematics::earth_rate_ned_radps(angle, &earth));
+    keep(frame_kinematics::inertial_velocity_ecef_mps(&r, &v, &earth));
+    keep(frame_kinematics::eci_velocity_mps(&c, &r, &v, &earth));
+    keep(frame_kinematics::ecef_velocity_mps(&c, &r, &v, &earth));
+    keep(frame_kinematics::coriolis_mps2(&v, &earth));
+    keep(frame_kinematics::centrifugal_mps2(&r, &earth));
+    keep(frame_kinematics::transport_rate_ned_radps(
+        &v, angle, 100.0, &earth,
+    ));
+    keep(frame_kinematics::ned_rate_inertial_radps(
+        &v, angle, 100.0, &earth,
+    ));
+    keep(frame_kinematics::range_m(&r, &v));
+    keep(frame_kinematics::range_rate_mps(&r, &v, &v, &r));
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn _start() -> ! {
     square::<1>();
@@ -303,5 +332,6 @@ extern "C" fn _start() -> ! {
     vulcan_base();
     vulcan_atmosphere();
     vulcan_coordinates();
+    vulcan_frames();
     loop {}
 }
