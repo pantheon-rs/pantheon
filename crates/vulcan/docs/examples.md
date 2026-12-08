@@ -36,6 +36,16 @@ geodetic coordinates.
 {{#include ../examples/look_angles.rs}}
 ```
 
+## geodesics
+
+Heathrow to JFK on a sphere and on WGS 84, a waypoint 500 nmi out of
+Kennedy Space Center by both, and Wellington to Salamanca, nearly
+antipodal, where Vincenty's method fails and Karney's converges.
+
+```rust,ignore
+{{#include ../examples/geodesics.rs}}
+```
+
 ## air_data
 
 An aircraft climbing north through an easterly wind: the wind comes out of

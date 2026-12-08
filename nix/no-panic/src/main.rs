@@ -26,7 +26,9 @@ use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
-use vulcan::{air_data, angle, earth, frame_kinematics, local_frames, units, vehicle_frames};
+use vulcan::{
+    air_data, angle, earth, frame_kinematics, geodesic, local_frames, units, vehicle_frames,
+};
 
 unsafe extern "C" {
     fn no_panic_path_reached() -> !;
@@ -314,6 +316,25 @@ fn vulcan_frames() {
     keep(frame_kinematics::range_rate_mps(&r, &v, &v, &r));
 }
 
+fn vulcan_geodesic() {
+    let earth = opaque(earth::WGS84);
+    let (lat1, lon1) = (opaque(0.7), opaque(-1.3));
+    let (lat2, lon2) = (opaque(-0.6), opaque(1.8));
+    let r = earth.mean_radius_m();
+    keep(geodesic::great_circle_distance_m(lat1, lon1, lat2, lon2, r));
+    keep(geodesic::great_circle_initial_bearing_rad(
+        lat1, lon1, lat2, lon2,
+    ));
+    keep(geodesic::great_circle_final_bearing_rad(
+        lat1, lon1, lat2, lon2,
+    ));
+    keep(geodesic::great_circle_destination(
+        lat1, lon1, lat2, 1.0e6, r,
+    ));
+    keep(geodesic::geodesic_inverse(lat1, lon1, lat2, lon2, &earth));
+    keep(geodesic::geodesic_direct(lat1, lon1, lat2, 1.0e7, &earth));
+}
+
 fn vulcan_sensors() {
     let x = opaque(0.3);
     keep(noise::white_sigma(x, 0.01));
@@ -364,6 +385,7 @@ extern "C" fn _start() -> ! {
     vulcan_atmosphere();
     vulcan_coordinates();
     vulcan_frames();
+    vulcan_geodesic();
     vulcan_sensors();
     loop {}
 }

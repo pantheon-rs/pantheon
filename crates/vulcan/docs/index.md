@@ -36,6 +36,7 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Units | Length, speed, mass, force, inertia, pressure and temperature conversions with exact factors |
 | Angles | Degrees, radians and arcseconds; branch-free wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)`, `[0, 360)` |
 | Geodetic coordinates | `Lla` and `Spherical` positions; Vermeille's closed-form ECEF to geodetic, exact to rounding with finite derivatives at the poles and equator; latitudes and radii of curvature |
+| Geodesics | Great-circle distance, bearings and destination on a sphere; Karney's inverse and direct geodesic problems on the ellipsoid, to 15 nm, converging for antipodal points, traceable through a fixed Newton count |
 | Local frames | Rotations from ECEF to NED, ENU and geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in each |
 | Vehicle frames | Body axes from Euler angles; flight-path angles and axes from velocity, finite at rest and in vertical flight; stability and wind axes |
 | Frame kinematics | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
