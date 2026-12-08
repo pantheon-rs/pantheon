@@ -329,7 +329,10 @@ fn vulcan_gravity() {
         let model = opaque(model).truncated(degree);
         keep(model.acceleration_mps2(&r));
         keep(model.potential_m2ps2(&r));
+        keep((model.gm_m3ps2(), model.radius_m(), model.degree()));
     }
+    let c = opaque([1.0, 0.0, 0.0]);
+    keep(gravity::SphericalHarmonics::new(3.986e14, 6.378e6, opaque(1), &c, &c));
 }
 
 #[unsafe(no_mangle)]
