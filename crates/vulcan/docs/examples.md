@@ -14,6 +14,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
+| [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 
 ## atmosphere_profile
 
@@ -56,4 +57,16 @@ degree.
 
 ```rust,ignore
 {{#include ../examples/gravity_field.rs}}
+```
+
+## imu_allan
+
+The consumer, industrial, tactical and navigation presets in datasheet
+units, then one hour of a tactical-grade gyro at 100 Hz drawn from a
+seeded stream. Its overlapping Allan deviation follows the white-noise
+`N/√τ` line at short averaging times and flattens onto the bias-instability
+floor `0.664 B` near 100 s.
+
+```rust,ignore
+{{#include ../examples/imu_allan.rs}}
 ```

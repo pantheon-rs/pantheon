@@ -23,6 +23,7 @@ share a state type or coefficient tables.
 | `atmosphere/` | `atmosphere`: the shared `AtmosphereState`, `ussa1976`, `exponential` |
 | `gravity/` | `gravity`: point mass, `Zonal`, `SphericalHarmonics`, and the generated `egm2008` and `egm96` tables |
 | `aero/` | `air_data` |
+| `sensors/` | `noise`, `imu_noise` |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
 declared in that folder's `main.rs`; `tests/guides.rs` fails if a page
