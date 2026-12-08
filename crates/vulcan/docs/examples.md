@@ -37,6 +37,17 @@ geodetic coordinates.
 {{#include ../examples/look_angles.rs}}
 ```
 
+## line_of_sight
+
+A ground station near Fairbanks tracks a satellite at 550 km: look
+angles and their rates, the point under the satellite, which satellites
+further south it can see over the Earth, where its sensor boresight meets
+the ground, and whether the station sits in that sensor's field of view.
+
+```rust,ignore
+{{#include ../examples/line_of_sight.rs}}
+```
+
 ## air_data
 
 An aircraft climbing north through an easterly wind: the wind comes out of
