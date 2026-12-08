@@ -13,6 +13,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+| [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
 
 ## atmosphere_profile
@@ -55,6 +56,17 @@ follow from the standard atmosphere.
 
 ```rust,ignore
 {{#include ../examples/air_data.rs}}
+```
+
+## gravity_field
+
+Gravity at places on the ground, in low orbit and at geostationary
+altitude from EGM2008 to degree 70, with how far `J₂`–`J₄` and a point
+mass fall from it, then how the error of a truncated field shrinks with
+degree.
+
+```rust,ignore
+{{#include ../examples/gravity_field.rs}}
 ```
 
 ## imu_allan

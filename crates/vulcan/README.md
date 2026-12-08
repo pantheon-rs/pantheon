@@ -27,5 +27,6 @@ What is here: physical constants with their sources, the WGS 84, GRS 80
 and spherical Earth models, unit conversions with exact factors, angle
 wrapping, geodetic coordinates, great circles and geodesics, local frames, the U.S. Standard
 Atmosphere 1976 to 1000 km and an exponential
-atmosphere, and air data. The [guide](docs/index.md) has the contracts, the
+atmosphere, air data, and gravity from a point mass to EGM2008 at
+degree 70. The [guide](docs/index.md) has the contracts, the
 [examples](examples/) run in CI, and the API is in rustdoc.
