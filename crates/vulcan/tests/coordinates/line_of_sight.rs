@@ -248,6 +248,29 @@ fn ray_ellipsoid_from_the_cpp_suite() {
 }
 
 #[test]
+fn zero_directions_and_axes_are_refused() {
+    let o = v(WGS84.a_m + 1e5, 0.0, 0.0);
+    let zero = v(0.0, 0.0, 0.0);
+    // A ray with no direction hits nothing, even aimed at a sphere that
+    // a +x ray would meet.
+    assert_eq!(
+        ray_sphere_crossing(&o, &zero, &v(2.0 * WGS84.a_m, 0.0, 0.0), 1e3).hit,
+        0.0
+    );
+    assert_eq!(ray_sphere_crossing(&o, &zero, &zero, WGS84.a_m).hit, 0.0);
+    assert_eq!(ray_ellipsoid_crossing(&o, &zero, &WGS84).hit, 0.0);
+    let x = v(1.0, 0.0, 0.0);
+    assert_eq!(ray_plane_crossing(&o, &zero, &x, &(o * 2.0)).hit, 0.0);
+    assert_eq!(ray_plane_crossing(&o, &x, &zero, &(o * 2.0)).hit, 0.0);
+    // A cone with no axis holds only its apex.
+    assert_eq!(off_axis_angle_rad(&x, &zero, &zero), PI);
+    assert_eq!(point_in_cone(&x, &zero, &zero, 3.0), 0.0);
+    assert_eq!(point_in_cone(&zero, &zero, &zero, 0.1), 1.0);
+    // A plane with no normal leaves the point alone.
+    assert_eq!(project_onto_plane(&o, &zero, &zero), o);
+}
+
+#[test]
 fn ray_ellipsoid_lands_on_the_surface() {
     let origin = v(7.0e6, -2.0e6, 3.0e6);
     let direction = v(-0.8, 0.25, -0.3);

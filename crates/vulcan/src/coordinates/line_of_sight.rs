@@ -26,7 +26,7 @@
 //! ```
 
 use atlas::linalg::Vector3;
-use atlas::{Float, and, ge, gt, if_else, le, lt, not};
+use atlas::{Float, and, ge, gt, if_else, le, lt, not, or};
 
 use crate::earth::EarthModel;
 use crate::geodetic::{Lla, ecef_from_lla, lla_from_ecef};
@@ -81,15 +81,19 @@ impl RayCrossing<f64> {
     }
 }
 
-/// `v / |v|`, or `+x` where `v` is zero, so that branch stays finite.
-fn unit<T: Float>(v: &Vector3<T>) -> Vector3<T> {
+/// `v / |v|` and 1, or `+x` and 0 where `v` is zero, so that branch stays
+/// finite and the caller can refuse it.
+fn unit<T: Float>(v: &Vector3<T>) -> (Vector3<T>, T) {
     let n2 = v.dot(v);
     let zero = lt(n2, T::from(COINCIDENT_M * COINCIDENT_M));
     let n = if_else(zero, T::one(), n2).sqrt();
-    Vector3::new(
-        if_else(zero, T::one(), v.x / n),
-        if_else(zero, T::zero(), v.y / n),
-        if_else(zero, T::zero(), v.z / n),
+    (
+        Vector3::new(
+            if_else(zero, T::one(), v.x / n),
+            if_else(zero, T::zero(), v.y / n),
+            if_else(zero, T::zero(), v.z / n),
+        ),
+        not(zero),
     )
 }
 
@@ -151,7 +155,8 @@ pub fn los_rates_radps<T: Float>(r_rel_ned_m: &Vector3<T>, v_rel_ned_mps: &Vecto
 ///
 /// With `t_ca = (c − o)·û` the distance to closest approach and `d² = |c −
 /// o|² − t_ca²` the squared miss distance, the crossings are `t_ca ∓ √(r²
-/// − d²)`. The direction need not be a unit vector. The C++ Vulcan
+/// − d²)`. The direction need not be a unit vector; a zero direction is
+/// no ray, and misses. The C++ Vulcan
 /// returned −1 for a miss, which is also a valid distance behind the
 /// origin; here the flag says.
 pub fn ray_sphere_crossing<T: Float>(
@@ -160,7 +165,7 @@ pub fn ray_sphere_crossing<T: Float>(
     center_m: &Vector3<T>,
     radius_m: T,
 ) -> RayCrossing<T> {
-    let u = unit(direction);
+    let (u, is_ray) = unit(direction);
     let oc = center_m - origin_m;
     let tca = oc.dot(&u);
     let d2 = oc.dot(&oc) - tca * tca;
@@ -169,7 +174,7 @@ pub fn ray_sphere_crossing<T: Float>(
     let thc = (r2 - d2).max(T::zero()).sqrt();
     let exit_m = tca + thc;
     RayCrossing {
-        hit: and(meets, ge(exit_m, T::zero())),
+        hit: and(is_ray, and(meets, ge(exit_m, T::zero()))),
         entry_m: tca - thc,
         exit_m,
     }
@@ -180,17 +185,17 @@ pub fn ray_sphere_crossing<T: Float>(
 /// (û·n̂)` in m.
 ///
 /// A ray within `1e-12` of parallel misses; the direction and normal need
-/// not be unit vectors.
+/// not be unit vectors, and a zero direction or normal misses.
 pub fn ray_plane_crossing<T: Float>(
     origin_m: &Vector3<T>,
     direction: &Vector3<T>,
     normal: &Vector3<T>,
     plane_point_m: &Vector3<T>,
 ) -> RayHit<T> {
-    let u = unit(direction);
-    let n = unit(normal);
+    let (u, is_ray) = unit(direction);
+    let (n, is_plane) = unit(normal);
     let denom = u.dot(&n);
-    let parallel = lt(denom.abs(), T::from(1e-12));
+    let parallel = or(lt(denom.abs(), T::from(1e-12)), not(and(is_ray, is_plane)));
     let t_m = (plane_point_m - origin_m).dot(&n) / if_else(parallel, T::one(), denom);
     let t_m = if_else(parallel, T::zero(), t_m);
     RayHit {
@@ -208,13 +213,13 @@ pub fn ray_plane_crossing<T: Float>(
 /// √(B² − AC))`, `t = q/A` and `C/q` so neither root loses digits (Press
 /// et al., *Numerical Recipes*, 3rd ed., §5.6). The C++ Vulcan took the
 /// square root of `|disc| + 1e-15` and so reported a crossing for every
-/// ray; here a miss is a miss.
+/// ray; here a miss is a miss, as is a zero direction.
 pub fn ray_ellipsoid_crossing<T: Float>(
     r_ecef_m: &Vector3<T>,
     direction: &Vector3<T>,
     earth: &EarthModel,
 ) -> RayCrossing<T> {
-    let unit_dir = unit(direction);
+    let (unit_dir, is_ray) = unit(direction);
     let scale: Vector3<T> =
         Vector3::new(1.0 / earth.a_m, 1.0 / earth.a_m, 1.0 / earth.b_m).map(T::from);
     let origin = r_ecef_m.component_mul(&scale);
@@ -235,7 +240,7 @@ pub fn ray_ellipsoid_crossing<T: Float>(
     let entry_m = t1.min(t2);
     let exit_m = t1.max(t2);
     RayCrossing {
-        hit: and(meets, ge(exit_m, T::zero())),
+        hit: and(is_ray, and(meets, ge(exit_m, T::zero()))),
         entry_m,
         exit_m,
     }
@@ -245,7 +250,7 @@ pub fn ray_ellipsoid_crossing<T: Float>(
 /// direction to `point_m`, in rad, in `[0, π]`.
 ///
 /// `atan2(|â × p̂|, â·p̂)`, well conditioned near both 0 and π. Zero where
-/// the point is at the apex.
+/// the point is at the apex; π, outside every cone, for a zero axis.
 pub fn off_axis_angle_rad<T: Float>(
     point_m: &Vector3<T>,
     apex_m: &Vector3<T>,
@@ -256,8 +261,8 @@ pub fn off_axis_angle_rad<T: Float>(
         to_point.dot(&to_point),
         T::from(COINCIDENT_M * COINCIDENT_M),
     );
-    let p = unit(&to_point);
-    let a = unit(axis);
+    let (p, _) = unit(&to_point);
+    let (a, has_axis) = unit(axis);
     let cross = a.cross(&p);
     let s2 = cross.dot(&cross);
     let tiny = T::from(f64::MIN_POSITIVE);
@@ -266,13 +271,17 @@ pub fn off_axis_angle_rad<T: Float>(
         T::zero(),
         if_else(lt(s2, tiny), T::one(), s2).sqrt(),
     );
-    if_else(at_apex, T::zero(), s.atan2(a.dot(&p)))
+    if_else(
+        at_apex,
+        T::zero(),
+        if_else(has_axis, s.atan2(a.dot(&p)), T::from(core::f64::consts::PI)),
+    )
 }
 
 /// 1 where `point_m` lies within the cone of half-angle `half_angle_rad`
 /// about `axis` from `apex_m`, such as a sensor's field of view, else 0.
 ///
-/// A point at the apex is inside. [`off_axis_angle_rad`] is the smooth quantity
+/// A point at the apex is inside; with a zero axis nothing else is. [`off_axis_angle_rad`] is the smooth quantity
 /// behind it, for optimizers.
 pub fn point_in_cone<T: Float>(
     point_m: &Vector3<T>,
@@ -284,13 +293,17 @@ pub fn point_in_cone<T: Float>(
 }
 
 /// `point_m` projected onto the plane through `plane_point_m` with normal
-/// `normal`: `p − ((p − q)·n̂) n̂`. The normal need not be a unit vector.
+/// `normal`: `p − ((p − q)·n̂) n̂`.
+///
+/// The normal need not be a unit vector; a zero normal defines no plane
+/// and leaves the point where it is.
 pub fn project_onto_plane<T: Float>(
     point_m: &Vector3<T>,
     normal: &Vector3<T>,
     plane_point_m: &Vector3<T>,
 ) -> Vector3<T> {
-    let n = unit(normal);
+    let (n, has_normal) = unit(normal);
+    let n = n * has_normal;
     point_m - n * (point_m - plane_point_m).dot(&n)
 }
 
