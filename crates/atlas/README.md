@@ -29,6 +29,7 @@ assert_eq!(thrust(&level, 0.01), Vector3::zeros());
 What is here: the `Float` trait and its libm-backed `f64` implementation, branch-free
 logic (`if_else`, `lt`, `select`, ...), fixed-size linear algebra on
 nalgebra with `expm`, quaternions, rotation matrices, all twelve Euler
-sequences, attitude kinematics, and spacing.
+sequences, attitude kinematics, spacing, and counter-based random
+numbers.
 The [guide](docs/index.md) has the contracts, the [examples](examples/) run
 in CI, and the API is in rustdoc.
