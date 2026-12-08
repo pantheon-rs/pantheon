@@ -31,7 +31,7 @@ fn main() {
         let r_ecef_m = ecef_from_lla(&place, &WGS84);
         let full = egm2008.acceleration_mps2(&r_ecef_m);
         let zonal = Zonal::EGM2008.acceleration_mps2(&r_ecef_m);
-        let point = point_mass_acceleration_mps2(&r_ecef_m, egm2008.gm_m3ps2);
+        let point = point_mass_acceleration_mps2(&r_ecef_m, egm2008.gm_m3ps2());
         // 1 mGal = 1e-5 m/s².
         println!(
             "{lat_deg:>7.1} {lon_deg:>7.1} {:>8.0} {:>11.6} {:>14.2} {:>14.2}",

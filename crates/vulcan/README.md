@@ -25,10 +25,10 @@ assert!((wrap_to_pi(deg_to_rad(350.0)) - deg_to_rad(-10.0)).abs() < 1e-15);
 
 What is here: physical constants with their sources, the WGS 84, GRS 80
 and spherical Earth models, unit conversions with exact factors, angle
-wrapping, geodetic coordinates and local frames, the U.S. Standard
+wrapping, geodetic coordinates, great circles and geodesics, line-of-sight geometry, local
+frames, the U.S. Standard
 Atmosphere 1976 to 1000 km and an exponential
-atmosphere, air data, gravity from a point mass to EGM2008 at
-degree 70, rigid-body mass properties, and 6-DOF, 3-DOF and pseudo-5-DOF
-equations of motion, linear systems and nonlinear elements for
-actuators, and rocket, electric and air-breathing propulsion. The [guide](docs/index.md) has the contracts, the
+atmosphere, air data, gravity from a point mass to EGM2008 at degree
+70, wind, shear and turbulence, rigid-body mass properties, and 6-DOF,
+3-DOF and pseudo-5-DOF equations of motion; linear systems and nonlinear elements for actuators; rocket, electric and air-breathing propulsion. The [guide](docs/index.md) has the contracts, the
 [examples](examples/) run in CI, and the API is in rustdoc.
