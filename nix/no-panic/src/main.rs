@@ -27,9 +27,10 @@ use vulcan::geodetic::{self, Lla, Spherical};
 use vulcan::imu_noise::{self, ImuDraws, ImuNoise, ImuNoiseState};
 use vulcan::mass::MassProperties;
 use vulcan::noise::{self, GaussMarkov, RandomWalk};
+use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
-    air_data, angle, earth, frame_kinematics, gravity, local_frames, mass, rigid_body, units,
-    vehicle_frames,
+    air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, line_of_sight,
+    local_frames, mass, rigid_body, turbulence, units, vehicle_frames, von_karman, wind_profile,
 };
 
 unsafe extern "C" {
@@ -318,6 +319,25 @@ fn vulcan_frames() {
     keep(frame_kinematics::range_rate_mps(&r, &v, &v, &r));
 }
 
+fn vulcan_geodesic() {
+    let earth = opaque(earth::WGS84);
+    let (lat1, lon1) = (opaque(0.7), opaque(-1.3));
+    let (lat2, lon2) = (opaque(-0.6), opaque(1.8));
+    let r = earth.mean_radius_m();
+    keep(geodesic::great_circle_distance_m(lat1, lon1, lat2, lon2, r));
+    keep(geodesic::great_circle_initial_bearing_rad(
+        lat1, lon1, lat2, lon2,
+    ));
+    keep(geodesic::great_circle_final_bearing_rad(
+        lat1, lon1, lat2, lon2,
+    ));
+    keep(geodesic::great_circle_destination(
+        lat1, lon1, lat2, 1.0e6, r,
+    ));
+    keep(geodesic::geodesic_inverse(lat1, lon1, lat2, lon2, &earth));
+    keep(geodesic::geodesic_direct(lat1, lon1, lat2, 1.0e7, &earth));
+}
+
 fn vulcan_gravity() {
     let r = Vector3::new(opaque(4.5e6), -2.1e6, 4.6e6);
     keep(gravity::point_mass_acceleration_mps2(&r, 3.986e14));
@@ -343,6 +363,28 @@ fn vulcan_gravity() {
         &c,
         &c,
     ));
+}
+
+fn vulcan_line_of_sight() {
+    let earth = opaque(earth::WGS84);
+    let p = Vector3::new(opaque(7.0e6), -2.0e6, 3.0e6);
+    let q = Vector3::new(opaque(-1.0e6), 6.5e6, 1.0e6);
+    let d = Vector3::new(opaque(-0.8), 0.25, -0.3);
+    keep(line_of_sight::los_angles_rad(&p));
+    keep(line_of_sight::los_rates_radps(&p, &d));
+    let sphere = line_of_sight::ray_sphere_crossing(&p, &d, &q, opaque(1.0e6));
+    keep((sphere.first_crossing_m(), sphere.first_m()));
+    let plane = line_of_sight::ray_plane_crossing(&p, &d, &q, &q);
+    keep(plane.distance_m());
+    keep(line_of_sight::ray_ellipsoid_crossing(&p, &d, &earth));
+    keep(line_of_sight::off_axis_angle_rad(&p, &q, &d));
+    keep(line_of_sight::point_in_cone(&p, &q, &d, opaque(0.3)));
+    keep(line_of_sight::project_onto_plane(&p, &d, &q));
+    keep(line_of_sight::ground_track_point(&p, &earth));
+    keep(line_of_sight::ground_track_ecef_m(&p, &earth));
+    keep(line_of_sight::horizon_range_m(opaque(1.0e4), 6.371e6));
+    keep(line_of_sight::horizon_arc_m(opaque(1.0e4), 6.371e6));
+    keep(line_of_sight::earth_clearance(&p, &q, &earth));
 }
 
 fn vulcan_sensors() {
@@ -392,6 +434,61 @@ fn vulcan_mass() {
     keep(body * m);
     keep(body.principal_axes());
     keep(body.check_physical());
+}
+
+fn vulcan_wind() {
+    let x = opaque(30.0);
+    let v = wind_profile::wind_from_direction_ned_mps(x, 0.5);
+    keep(wind_profile::wind_speed_direction(&v));
+    keep(wind_profile::linear_shear_mps(x, 10.0, 10.0, 0.01));
+    keep(wind_profile::power_law_factor(
+        x,
+        10.0,
+        wind_profile::POWER_LAW_NEUTRAL,
+    ));
+    keep(wind_profile::log_law_mps(x, 0.5, 0.03, 0.0));
+    keep(wind_profile::friction_velocity_mps(x, 10.0, 0.03, 0.0));
+    keep(wind_profile::log_law_factor(x, 10.0, 0.03, 0.0));
+    let severity = opaque(Severity::Moderate);
+    keep(severity.exceedance().probability());
+    keep(opaque(Spectrum::VonKarman).high_altitude_scale_m());
+    keep(turbulence::exceedance_sigma_mps(
+        x * 300.0,
+        opaque(Exceedance::OneIn10k),
+    ));
+    let params = turbulence::mil_spec_params(
+        x * 10.0,
+        severity.wind_20ft_mps(),
+        severity.exceedance(),
+        Spectrum::Dryden,
+    );
+    keep(turbulence::discrete_gust_mps(x, 5.0, 100.0));
+    let key = random::Key::from_ids(&[opaque(9)]);
+    let dryden_draws = dryden::DrydenDraws::from_key(&key, 3);
+    let dryden_state = dryden::DrydenState::stationary(&dryden_draws);
+    let (_, gust) = dryden::step(&dryden_state, &params, x, 0.01, &dryden_draws);
+    keep(dryden::psd_u(x, 1.0, 300.0));
+    keep(dryden::psd_vw(x, 1.0, 300.0));
+    let karman_draws = von_karman::VonKarmanDraws::from_key(&key, 3);
+    let karman_state = von_karman::VonKarmanState::stationary(&karman_draws);
+    keep(von_karman::step(
+        &karman_state,
+        &params,
+        x,
+        0.01,
+        &karman_draws,
+    ));
+    keep(von_karman::psd_u(x, 1.0, 300.0));
+    keep(von_karman::psd_vw(x, 1.0, 300.0));
+    keep(turbulence::gust_rates_step(
+        &turbulence::GustRateState::default(),
+        &params,
+        10.0,
+        x,
+        0.01,
+        &gust,
+        0.5,
+    ));
 }
 
 fn vulcan_rigid_body() {
@@ -460,9 +557,12 @@ extern "C" fn _start() -> ! {
     vulcan_atmosphere();
     vulcan_coordinates();
     vulcan_frames();
+    vulcan_geodesic();
+    vulcan_line_of_sight();
     vulcan_gravity();
     vulcan_sensors();
     vulcan_mass();
+    vulcan_wind();
     vulcan_rigid_body();
     loop {}
 }

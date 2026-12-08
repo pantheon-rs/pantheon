@@ -30,6 +30,8 @@
 //! | [`units`] | Unit conversions with exact factors: length, speed, mass, force, inertia, pressure, temperature |
 //! | [`angle`] | Degrees and radians, and wrapping to `[-π, π)`, `[0, 2π)`, `[-180, 180)` and `[0, 360)` |
 //! | [`geodetic`] | Geodetic ([`Lla`](geodetic::Lla)) and geocentric positions, Vermeille's closed-form ECEF to geodetic, latitudes and radii of curvature |
+//! | [`geodesic`] | Great circles on a sphere (haversine, bearings, destination) and Karney's geodesics on the ellipsoid, the inverse and direct problems to 15 nm |
+//! | [`line_of_sight`] | Look angles and their rates, rays against spheres, planes and the ellipsoid, cones, projections, the ground track point, the horizon and Earth blockage |
 //! | [`local_frames`] | Rotations from ECEF to NED, ENU, geocentric NED, and from NED to a launch rail and the cross-range, down-range, altitude frame; positions in them |
 //! | [`vehicle_frames`] | Body axes from Euler angles, flight-path axes and angles from velocity, stability and wind axes |
 //! | [`frame_kinematics`] | Inertial velocity, Coriolis and centrifugal accelerations, the Earth and transport rates of the NED frame, range and range rate |
@@ -40,6 +42,10 @@
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 //! | [`noise`] | White noise, random walk and Gauss-Markov processes discretized exactly, with their spectra and Allan variances |
 //! | [`imu_noise`] | IMU noise from Allan parameters (white noise, bias instability, rate random walk), consumer to navigation grade |
+//! | [`wind_profile`] | Wind from speed and direction, and linear, power-law and logarithmic shear |
+//! | [`turbulence`] | MIL-F-8785C turbulence intensities and scale lengths, gust angular rates, the 1-cosine discrete gust |
+//! | [`dryden`] | Dryden spectra and their forming filters, discretized exactly |
+//! | [`von_karman`] | von Kármán spectra and the handbook's rational forming filters, discretized exactly |
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -65,14 +71,18 @@ mod base;
 mod coordinates;
 mod dynamics;
 mod sensors;
+mod wind;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`vulcan::earth`, `vulcan::units`, ...).
 pub use aero::air_data;
 pub use base::{angle, constants, earth, units};
-pub use coordinates::{frame_kinematics, geodetic, local_frames, vehicle_frames};
+pub use coordinates::{
+    frame_kinematics, geodesic, geodetic, line_of_sight, local_frames, vehicle_frames,
+};
 pub use dynamics::{mass, rigid_body};
 pub use sensors::{imu_noise, noise};
+pub use wind::{dryden, turbulence, von_karman, wind_profile};
 
 /// The README and the site's guide pages, run as doctests so their examples
 /// stay correct. `tests/guides.rs` fails if a page with runnable Rust is
