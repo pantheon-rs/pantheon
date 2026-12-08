@@ -126,18 +126,28 @@ pub fn simple_pendulum_period_s<T: Float>(length_m: T, gravity_mps2: T) -> T {
 }
 
 /// Arithmetic-geometric mean steps for [`pendulum_period_s`]: enough for
-/// round-off at amplitudes to 179.9°.
+/// round-off while `cos(θ₀/2)` is above 1e-100, which is every amplitude
+/// short of π in `f64`.
 const AGM_STEPS: usize = 12;
 
 /// Exact period of an undamped simple pendulum swinging to amplitude
-/// `amplitude_rad` (`< π`), in s.
+/// `amplitude_rad`, in s.
 ///
-/// `T = 2π sqrt(L/g) / AGM(1, cos(θ₀/2))`, the complete elliptic integral
-/// by the arithmetic-geometric mean (Carvalhaes and Suppes, "Approximations
-/// for the period of the simple pendulum based on the arithmetic-geometric
-/// mean", *Am. J. Phys.* 76 (2008), 1150).
+/// `T = 2π sqrt(L/g) / AGM(1, |cos(θ₀/2)|)`, the complete elliptic
+/// integral by the arithmetic-geometric mean (Carvalhaes and Suppes,
+/// "Approximations for the period of the simple pendulum based on the
+/// arithmetic-geometric mean", *Am. J. Phys.* 76 (2008), 1150).
+///
+/// The sign of the amplitude does not matter, and an amplitude past π is
+/// the swing `2π − θ₀` measured the other way round, so it has that
+/// swing's period. Toward π, the inverted rest, the period grows as
+/// `ln(1 / cos(θ₀/2))` without bound; `f64` never reaches π exactly.
 pub fn pendulum_period_s<T: Float>(length_m: T, gravity_mps2: T, amplitude_rad: T) -> T {
-    let (mut a, mut b) = (T::one(), (amplitude_rad * 0.5).cos());
+    let start = (amplitude_rad * 0.5)
+        .cos()
+        .abs()
+        .max(T::from(f64::MIN_POSITIVE));
+    let (mut a, mut b) = (T::one(), start);
     for _ in 0..AGM_STEPS {
         let next = (a + b) * 0.5;
         b = (a * b).sqrt();
@@ -153,7 +163,9 @@ pub fn pendulum_period_s<T: Float>(length_m: T, gravity_mps2: T, amplitude_rad: 
 /// `ü = (g - (g · û) û) / L - |u̇|² û - 2 ζ ω u̇`, with `ω = sqrt(|g| / L)`:
 /// gravity's part across the rod, the centripetal term that keeps `|û| = 1`,
 /// and damping. Nonsingular everywhere; an integrator should renormalize
-/// `û` and keep `u̇ ⊥ û` against drift.
+/// `û` and keep `u̇ ⊥ û` against drift. `|g|` is floored at 1e-12 m/s² in
+/// `ω`, so derivatives stay finite in zero gravity, where the damping
+/// vanishes anyway.
 pub fn spherical_pendulum_acceleration<T: Float>(
     u_hat: &Vector3<T>,
     u_dot: &Vector3<T>,
@@ -162,7 +174,8 @@ pub fn spherical_pendulum_acceleration<T: Float>(
     zeta: T,
 ) -> Vector3<T> {
     let g_along = gravity_mps2.dot(u_hat);
-    let omega = (gravity_mps2.dot(gravity_mps2).sqrt() / length_m).sqrt();
+    let g_floor = T::from(1e-24);
+    let omega = (gravity_mps2.dot(gravity_mps2).max(g_floor).sqrt() / length_m).sqrt();
     (gravity_mps2 - u_hat * g_along) / length_m
         - u_hat * u_dot.dot(u_dot)
         - u_dot * (zeta * omega * 2.0)

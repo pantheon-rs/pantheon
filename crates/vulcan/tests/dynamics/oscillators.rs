@@ -120,6 +120,33 @@ fn large_swings_take_longer() {
     assert!((pendulum_frequency_radps(l, g) - (g / l).sqrt()).abs() < 1e-15);
 }
 
+/// Any amplitude has a period: the sign does not matter, past π is the
+/// swing the other way, and toward π the period grows as the elliptic
+/// integral says (40-digit values from mpmath's `agm`).
+#[test]
+fn every_amplitude_has_a_period() {
+    let (l, g) = (2.0, 9.81);
+    let small = simple_pendulum_period_s(l, g);
+    for amplitude in [0.3, 2.0, 3.1] {
+        let period = pendulum_period_s(l, g, amplitude);
+        assert_eq!(pendulum_period_s(l, g, -amplitude), period);
+        let other_way = pendulum_period_s(l, g, 2.0 * PI - amplitude);
+        assert!((other_way / period - 1.0).abs() < 1e-14, "{amplitude}");
+    }
+    for (amplitude, ratio) in [
+        (3.0, 2.571_233_949_432_142),
+        (PI - 1e-9, 14.516_654_250_108_03),
+    ] {
+        let got = pendulum_period_s(l, g, amplitude) / small;
+        assert!(
+            (got / ratio - 1.0).abs() < 1e-8,
+            "{amplitude}: {got} vs {ratio}"
+        );
+    }
+    let inverted = pendulum_period_s(l, g, PI);
+    assert!(inverted.is_finite() && inverted > 20.0 * small);
+}
+
 /// The spherical pendulum in its vector form keeps `|û| = 1`, its energy
 /// and its angular momentum about the vertical, and matches the polar-angle
 /// equations where they are regular, while passing through the bottom.
@@ -174,6 +201,24 @@ fn spherical_pendulum_conserves_what_it_should() {
     let theta_ddot = simple_pendulum_acceleration(0.5, 0.2, l, 9.81, 0.1);
     let e_theta = Vector3::new(0.5_f64.cos(), 0.0, -0.5_f64.sin());
     assert!((a.dot(&e_theta) - theta_ddot).abs() < 1e-12);
+}
+
+/// In zero gravity and without damping the spherical pendulum's
+/// derivatives stay finite: the frequency in its damping term is floored,
+/// so `ζ · dω/dg` is `0 · finite`, not `0 · ∞`.
+#[test]
+fn the_spherical_pendulum_traces_in_zero_gravity() {
+    let m = model!(|x| {
+        let u = vulcan::oscillators::spherical_pendulum_position_m(x[0], x[1], 1.0.into());
+        let w = Vector3::new(x[2], x[3], x[2] * 0.0);
+        let g = Vector3::new(x[4], x[4], x[4]);
+        spherical_pendulum_acceleration(&u, &w, 2.0.into(), &g, x[5])
+            .iter()
+            .copied()
+            .collect()
+    });
+    let points: [&[f64]; 1] = [&[0.4, 0.2, 0.1, -0.3, 0.0, 0.0]];
+    assert_differentiable(&m, &points, &Options::default());
 }
 
 #[test]
