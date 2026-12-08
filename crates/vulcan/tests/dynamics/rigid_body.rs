@@ -319,6 +319,20 @@ fn traces_with_derivatives() {
             .iter()
             .copied()
             .collect();
+        // The packing both ways, for the state and the derivative.
+        let packed = state.to_vector();
+        out.extend(
+            RigidBodyState::from_vector(&packed)
+                .to_vector()
+                .iter()
+                .copied(),
+        );
+        out.extend(
+            RigidBodyDerivative::from_vector(&packed)
+                .to_vector()
+                .iter()
+                .copied(),
+        );
         out.extend(
             derivative_with_mass_rates(&state, &force, &moment, &body, &rates)
                 .to_vector()
