@@ -13,6 +13,7 @@ cargo run -p vulcan --release --example atmosphere_profile
 | [`atmosphere_profile`](#atmosphere_profile) | The 1976 standard atmosphere from sea level to 1000 km, beside the exponential model |
 | [`look_angles`](#look_angles) | Azimuth, elevation and range from a ground station to a satellite through the station's ENU frame |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+| [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
 
@@ -44,4 +45,17 @@ follow from the standard atmosphere.
 
 ```rust,ignore
 {{#include ../examples/air_data.rs}}
+```
+
+## turbulence
+
+Moderate turbulence from 10 m to 3 km: the MIL-F-8785C intensities and
+scale lengths at each height, with the mean wind of a logarithmic profile
+in the surface layer. Then a minute of flight at 300 m through Dryden and
+von Kármán turbulence started in their stationary distributions, with the
+sample RMS of each axis beside the model's and the Dryden gust angular
+rates.
+
+```rust,ignore
+{{#include ../examples/turbulence.rs}}
 ```
