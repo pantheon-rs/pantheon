@@ -253,3 +253,22 @@ fn traces_with_derivatives() {
     ];
     assert_differentiable(&m, &points, &Options::default());
 }
+
+#[test]
+fn degenerate_wingspan_gives_no_rates() {
+    // A wingspan or L_w of zero or less defines no gust gradient: the rates
+    // are zero and the state holds.
+    let p = params(500.0, Severity::Moderate, Spectrum::Dryden);
+    let state = GustRateState {
+        p_radps: 0.01,
+        w_lag_mps: 0.5,
+        v_lag_mps: -0.2,
+    };
+    let gust = Vector3::new(0.0, 0.3, 1.5);
+    let no_l_w = TurbulenceParams { l_w_m: 0.0, ..p };
+    for (params, b) in [(p, 0.0), (p, -3.0), (no_l_w, 10.0)] {
+        let (next, rates) = gust_rates_step(&state, &params, b, 50.0, 0.01, &gust, 1.0);
+        assert!(next == state, "{next:?}");
+        assert!(rates == Vector3::zeros(), "{rates:?}");
+    }
+}

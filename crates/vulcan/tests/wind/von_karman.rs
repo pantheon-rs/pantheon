@@ -268,3 +268,26 @@ fn standing_still_freezes_the_turbulence() {
     let (moved, gust) = step(&start, &p, 50.0, 0.1, &draws);
     assert!(moved != start && gust.iter().all(|g| g.is_finite()));
 }
+
+#[test]
+fn degenerate_scale_lengths_decorrelate() {
+    // A scale length of zero or less has no correlation: standing still
+    // holds, and a moving step forgets the old state entirely. A vanishing
+    // positive one does the same, without overflowing.
+    let draws = VonKarmanDraws::from_key(&Key::from_ids(&[3, Key::id("degenerate")]), 0);
+    let (start, _) = step(&VonKarmanState::default(), &params(), 50.0, 0.1, &draws);
+    for (l_u_m, l_v_m, l_w_m) in [(0.0, -1.0, 0.0), (1e-300, 1e-300, 1e-300)] {
+        let p = TurbulenceParams {
+            l_u_m,
+            l_v_m,
+            l_w_m,
+            ..params()
+        };
+        let (held, gust) = step(&start, &p, 0.0, 0.1, &draws);
+        assert!(held == start && gust.iter().all(|g| g.is_finite()));
+        let (from_start, gust) = step(&start, &p, 50.0, 0.1, &draws);
+        let (from_rest, _) = step(&VonKarmanState::default(), &p, 50.0, 0.1, &draws);
+        assert!(from_start == from_rest, "{from_start:?} {from_rest:?}");
+        assert!(gust.iter().all(|g| g.is_finite()));
+    }
+}

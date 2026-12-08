@@ -37,7 +37,7 @@ use atlas::linalg::Vector3;
 use atlas::random::{Key, gaussian};
 use atlas::{if_else, lt};
 
-use crate::turbulence::TurbulenceParams;
+use crate::turbulence::{TurbulenceParams, scale_lengths};
 
 /// One-sided Dryden longitudinal spectrum at spatial frequency `omega`
 /// (rad/m), (m/s)² per rad/m: `σ² (2L/π) / (1 + (LΩ)²)`.
@@ -123,7 +123,8 @@ impl<T: Float> DrydenState<T> {
 ///
 /// `airspeed_mps` and `params` are this step's, `dt_s > 0` the step and
 /// `draws` independent unit normals. At zero airspeed the turbulence is
-/// frozen in place: the state holds and no noise enters.
+/// frozen in place: the state holds and no noise enters. A scale length
+/// of zero or less has no correlation: each moving step draws afresh.
 ///
 /// With `h = Δt V / L`, the longitudinal state is the exact
 /// first-order step `z ← e^(-h) z + √(1 - e^(-2h)) ξ` and `u_g = σ_u z`.
@@ -142,10 +143,10 @@ pub fn step<T: Float>(
 ) -> (DrydenState<T>, Vector3<T>) {
     // A negative airspeed is taken as zero: standing still, the state holds.
     let ds = dt_s * airspeed_mps.max(T::zero());
-    let h_u = ds / params.l_u_m;
+    let h_u = scale_lengths(ds, params.l_u_m);
     let u = (-h_u).exp() * state.u + root(-(-h_u * 2.0).exp_m1()) * draws.u;
-    let (v, v_g) = second_order(state.v, ds / params.l_v_m, draws.v);
-    let (w, w_g) = second_order(state.w, ds / params.l_w_m, draws.w);
+    let (v, v_g) = second_order(state.v, scale_lengths(ds, params.l_v_m), draws.v);
+    let (w, w_g) = second_order(state.w, scale_lengths(ds, params.l_w_m), draws.w);
     (
         DrydenState { u, v, w },
         Vector3::new(

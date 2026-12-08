@@ -34,7 +34,7 @@
 //! ```
 
 use atlas::linalg::Vector3;
-use atlas::{Float, if_else, lt, select};
+use atlas::{Float, and, if_else, lt, select};
 
 use crate::units::{M_PER_FT, MPS_PER_KT};
 
@@ -270,6 +270,9 @@ pub struct GustRateState<T> {
 ///   gradients along the wing and fuselage, in the `+q, -r` sign
 ///   convention. The lags hold the gust over each step, so steps should be
 ///   short against `τ_q` and `τ_r`.
+///
+/// A wingspan or `L_w` of zero or less gives zero rates and holds the
+/// state.
 pub fn gust_rates_step<T: Float>(
     state: &GustRateState<T>,
     params: &TurbulenceParams<T>,
@@ -280,7 +283,12 @@ pub fn gust_rates_step<T: Float>(
     draw: T,
 ) -> (GustRateState<T>, Vector3<T>) {
     let pi = core::f64::consts::PI;
-    let b = wingspan_m;
+    // A wingspan or vertical scale length of zero or less defines no gust
+    // gradient: the rates are zero and the state holds. Stand-ins keep the
+    // unused arm finite.
+    let valid = and(lt(T::zero(), wingspan_m), lt(T::zero(), params.l_w_m));
+    let b = if_else(valid, wingspan_m, T::one());
+    let l_w = if_else(valid, params.l_w_m, T::one());
     // Written with the rates 1/τ = πV/(4b), πV/(3b) rather than τ, so a
     // standing aircraft (V = 0, τ infinite) holds its state instead of
     // dividing by zero; q and r are (gust − lag)/(τV), and τV is 4b/π or
@@ -290,8 +298,7 @@ pub fn gust_rates_step<T: Float>(
     let rate_r = speed * pi / (b * 3.0);
     let sigma_p = params.sigma_w_mps
         * pi
-        * (T::from(0.1) * (T::from(pi / 4.0) / b).cbrt() / (b * params.l_w_m.cbrt().powi(2)))
-            .sqrt();
+        * (T::from(0.1) * (T::from(pi / 4.0) / b).cbrt() / (b * l_w.cbrt().powi(2))).sqrt();
     let phi_p = (-dt_s * rate_p).exp();
     let p = phi_p * state.p_radps + sigma_p * (-(-dt_s * rate_p * 2.0).exp_m1()).sqrt() * draw;
     // Pitch: the lag of w_g, with τ_q = τ_p; its rate is (w - lag) / τ.
@@ -299,14 +306,38 @@ pub fn gust_rates_step<T: Float>(
     let q = (v_gust_mps.z - w_lag) * pi / (b * 4.0);
     let v_lag = state.v_lag_mps + (v_gust_mps.y - state.v_lag_mps) * -(-dt_s * rate_r).exp_m1();
     let r = -(v_gust_mps.y - v_lag) * pi / (b * 3.0);
+    let zero = T::zero();
     (
         GustRateState {
-            p_radps: p,
-            w_lag_mps: w_lag,
-            v_lag_mps: v_lag,
+            p_radps: if_else(valid, p, state.p_radps),
+            w_lag_mps: if_else(valid, w_lag, state.w_lag_mps),
+            v_lag_mps: if_else(valid, v_lag, state.v_lag_mps),
         },
-        Vector3::new(p, q, r),
+        Vector3::new(
+            if_else(valid, p, zero),
+            if_else(valid, q, zero),
+            if_else(valid, r, zero),
+        ),
     )
+}
+
+/// The steps past which a filter state has fully decorrelated: `e^(-h)`
+/// for the slowest von Kármán pole (0.48) is below `1e-150` here.
+const MAX_SCALE_LENGTHS: f64 = 745.0;
+
+/// The path `path_m` flown in one step, in scale lengths `scale_m`: the
+/// `h` of the exact discrete turbulence steps.
+///
+/// A scale length of zero or less has no correlation, so a moving step
+/// decorrelates fully and a standing one holds. `h` is capped at
+/// [`MAX_SCALE_LENGTHS`], which keeps a vanishing scale length finite and
+/// changes no real step by more than rounding.
+pub(crate) fn scale_lengths<T: Float>(path_m: T, scale_m: T) -> T {
+    let valid = lt(T::zero(), scale_m);
+    let moving = lt(T::zero(), path_m);
+    let cap = T::from(MAX_SCALE_LENGTHS);
+    let h = path_m / if_else(valid, scale_m, T::one());
+    if_else(valid, h, if_else(moving, cap, T::zero())).min(cap)
 }
 
 /// The discrete gust of MIL-F-8785C §3.7.4, m/s, a distance `x_m` into

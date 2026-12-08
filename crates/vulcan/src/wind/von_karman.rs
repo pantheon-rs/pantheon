@@ -42,7 +42,7 @@ use atlas::linalg::Vector3;
 use atlas::random::{Key, gaussian};
 use atlas::{Float, if_else, lt};
 
-use crate::turbulence::TurbulenceParams;
+use crate::turbulence::{TurbulenceParams, scale_lengths};
 
 /// The von Kármán spectral constant `a = 1.339`, from
 /// `Γ(1/3) / (√π Γ(5/6))`, which makes the spectra integrate to `σ²`.
@@ -156,7 +156,9 @@ impl<T: Float> VonKarmanState<T> {
 /// velocity `(u_g, v_g, w_g)`, m/s, along the turbulence axes.
 ///
 /// `airspeed_mps` and `params` are this step's, `dt_s > 0` the step and
-/// `draws` independent unit normals.
+/// `draws` independent unit normals. At zero airspeed the state holds;
+/// a scale length of zero or less has no correlation, so each moving
+/// step draws afresh.
 ///
 /// With `h = Δt V / L`, lag `i` decays by `e^(-pᵢ h)` and gains a normal
 /// increment of covariance `Qᵢⱼ = 2 (1 - e^(-(pᵢ + pⱼ) h)) / (pᵢ + pⱼ)`
@@ -172,19 +174,25 @@ pub fn step<T: Float>(
 ) -> (VonKarmanState<T>, Vector3<T>) {
     // A negative airspeed is taken as zero: standing still, the state holds.
     let ds = dt_s * airspeed_mps.max(T::zero());
-    let (u, u_g) = lags_step(&state.u, &U_POLES, &U_RESIDUES, ds / params.l_u_m, &draws.u);
+    let (u, u_g) = lags_step(
+        &state.u,
+        &U_POLES,
+        &U_RESIDUES,
+        scale_lengths(ds, params.l_u_m),
+        &draws.u,
+    );
     let (v, v_g) = lags_step(
         &state.v,
         &VW_POLES,
         &VW_RESIDUES,
-        ds / params.l_v_m,
+        scale_lengths(ds, params.l_v_m),
         &draws.v,
     );
     let (w, w_g) = lags_step(
         &state.w,
         &VW_POLES,
         &VW_RESIDUES,
-        ds / params.l_w_m,
+        scale_lengths(ds, params.l_w_m),
         &draws.w,
     );
     let r = core::f64::consts::FRAC_1_SQRT_2;
