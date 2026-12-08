@@ -20,7 +20,7 @@ use atlas::rotation::{
     rotation_matrix_2d, rotation_matrix_3d, rotation_matrix_from_euler_angles,
     rotation_vector_from_dcm, skew, small_angle_from_dcm, unskew,
 };
-use atlas::{logic, spacing};
+use atlas::{logic, random, spacing};
 use core::hint::black_box;
 use vulcan::atmosphere::{self, exponential, ussa1976};
 use vulcan::geodetic::{self, Lla, Spherical};
@@ -128,6 +128,22 @@ fn sampling_and_logic() {
     keep(spacing::sinspace(opaque(0.0), 1.0, opaque(true), out));
     keep(spacing::logspace(opaque(0.0), 1.0, out));
     keep(spacing::geomspace(opaque(1.0), 2.0, out));
+    let key = random::Key::from_ids(opaque(&[1_u64, 2, 3][..]));
+    keep(random::Key::id(opaque("imu")));
+    keep(random::philox4x64(opaque([1, 2, 3, 4]), key.0));
+    let i = opaque(7_u64);
+    keep(random::random_u64(&key, i));
+    keep(random::uniform(&key, i));
+    keep(random::uniform_in(&key, i, -1.0, 1.0));
+    keep(random::uniform_int(&key, i, opaque(-5), 5));
+    keep(random::normal(&key, i));
+    keep(random::normal_with(&key, i, 1.0, 2.0));
+    keep(random::gaussian::<3>(&key, i));
+    keep(random::correlated_gaussian(
+        &key,
+        i,
+        &opaque(SMatrix::<f64, 3, 3>::identity()),
+    ));
     let x = opaque(0.5_f64);
     keep(logic::if_else(logic::lt(x, 1.0), x, 2.0));
     keep(logic::and(logic::le(x, 1.0), logic::gt(x, 0.0)));
