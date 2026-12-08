@@ -29,8 +29,8 @@
 
 use core::ops::{Add, Mul, Sub};
 
-use atlas::Float;
 use atlas::linalg::{EigenDecomposition, LinalgError, Matrix3, Vector3, eig_symmetric};
+use atlas::{Float, eq, if_else};
 
 /// A rigid body's mass, center of gravity and inertia tensor about the
 /// center of gravity.
@@ -149,15 +149,20 @@ impl<T: Float> MassProperties<T> {
 }
 
 /// Two bodies joined: masses add, the CG is the mass-weighted mean, and
-/// each inertia moves to the new CG by the parallel axis theorem. The
-/// total mass must not be zero.
+/// each inertia moves to the new CG by the parallel axis theorem.
+///
+/// Where the total mass is zero (two massless markers, or a part taken
+/// from itself) the mean is undefined; the CG is then the origin, as for
+/// [`aggregate`] of no parts, and the inertias are summed about it.
 impl<T: Float> Add for MassProperties<T> {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
         let mass_kg = self.mass_kg + other.mass_kg;
+        let massless = eq(mass_kg, T::zero());
+        let divisor = if_else(massless, T::one(), mass_kg);
         let cg_m = (self.cg_m.map(|e| e * self.mass_kg) + other.cg_m.map(|e| e * other.mass_kg))
-            .map(|e| e / mass_kg);
+            .map(|e| if_else(massless, T::zero(), e / divisor));
         Self {
             mass_kg,
             cg_m,
@@ -204,6 +209,11 @@ pub fn aggregate<'a, T: Float + 'a>(
 pub enum MassError {
     /// The mass is negative or not finite.
     InvalidMass,
+    /// The CG is not finite.
+    InvalidCg,
+    /// The mass is zero but the inertia is not: no mass distribution
+    /// gives that.
+    InertiaWithoutMass,
     /// The inertia tensor is not finite or not symmetric.
     InvalidTensor(LinalgError),
     /// A principal moment is negative.
@@ -214,16 +224,20 @@ pub enum MassError {
 }
 
 impl MassProperties<f64> {
-    /// Checks the body is physical: a finite, non-negative mass, and a
-    /// symmetric inertia tensor whose principal moments are non-negative
-    /// and satisfy the triangle inequality, each to `1e-12` of the
-    /// tensor's trace. A point mass passes.
+    /// Checks the body is physical: a finite, non-negative mass, a finite
+    /// CG, and a symmetric inertia tensor whose principal moments are
+    /// non-negative and satisfy the triangle inequality, each to `1e-12` of
+    /// the tensor's trace, and which is zero if the mass is. A point mass
+    /// passes.
     ///
     /// # Errors
     /// The first [`MassError`] that applies.
     pub fn check_physical(&self) -> Result<(), MassError> {
         if !(self.mass_kg.is_finite() && self.mass_kg >= 0.0) {
             return Err(MassError::InvalidMass);
+        }
+        if !self.cg_m.iter().all(|e| e.is_finite()) {
+            return Err(MassError::InvalidCg);
         }
         let moments = self
             .principal_axes()
@@ -237,6 +251,9 @@ impl MassProperties<f64> {
         // Ascending, so only the two smallest against the largest.
         if i1 + i2 < i3 - tolerance {
             return Err(MassError::TriangleInequality);
+        }
+        if self.mass_kg == 0.0 && self.inertia_kgm2.iter().any(|&e| e != 0.0) {
+            return Err(MassError::InertiaWithoutMass);
         }
         Ok(())
     }
