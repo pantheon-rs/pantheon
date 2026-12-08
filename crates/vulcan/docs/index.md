@@ -44,6 +44,8 @@ assert!((gamma - 4.70).abs() < 0.01);
 | Atmosphere | The U.S. Standard Atmosphere 1976 from -5 to 1000 km in its own closed forms, smooth for optimizers; an exponential model with inverse lookups; one `AtmosphereState` for both |
 | Gravity | Point mass; `J₂`–`J₄` in closed form; spherical harmonics by the normalized Cunningham recursion with EGM2008 and EGM96 to degree and order 70; all finite over the poles |
 | Air data | Airspeed with wind, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip that stay finite at rest |
+| Wind | Wind from speed and direction; linear, power-law and logarithmic shear with Davenport-Wieringa roughness lengths |
+| Turbulence | MIL-F-8785C intensities and scale lengths at every height, Dryden and von Kármán gusts discretized exactly at any step, gust angular rates, the 1-cosine discrete gust |
 
 The [architecture](architecture.md) states the rules every model follows
 and how models are tested; the [examples](examples.md) are complete

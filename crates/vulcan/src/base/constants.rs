@@ -73,6 +73,13 @@ pub mod physics {
     /// Standard acceleration of gravity, in m/s²: exact by the 3rd CGPM
     /// (1901).
     pub const G0_MPS2: f64 = 9.806_65;
+    /// The von Kármán constant `κ` of the logarithmic wind profile.
+    ///
+    /// Measured values cluster at 0.40 to 0.41 (Högström, "Review of some basic
+    /// characteristics of the atmospheric surface layer", Boundary-Layer
+    /// Meteorology 78, 1996); 0.41 is the value of most engineering wind
+    /// models.
+    pub const VON_KARMAN: f64 = 0.41;
 }
 
 /// The U.S. Standard Atmosphere, 1976 (NOAA-S/T 76-1562).

@@ -17,6 +17,7 @@ just example vulcan atmosphere_profile
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
 | [`gravity_field`](#gravity_field) | Gravity over the globe from a point mass, `J₂`–`J₄` and EGM2008, and the error of each truncation |
 | [`imu_allan`](#imu_allan) | The four IMU grades' datasheet figures, and the Allan deviation of an hour of simulated tactical-grade gyro noise |
+| [`turbulence`](#turbulence) | MIL-F-8785C intensities and scale lengths through the boundary layer, and a minute of Dryden and von Kármán gusts |
 
 ## atmosphere_profile
 
@@ -92,4 +93,17 @@ floor `0.664 B` near 100 s.
 
 ```rust,ignore
 {{#include ../examples/imu_allan.rs}}
+```
+
+## turbulence
+
+Moderate turbulence from 10 m to 3 km: the MIL-F-8785C intensities and
+scale lengths at each height, with the mean wind of a logarithmic profile
+in the surface layer. Then a minute of flight at 300 m through Dryden and
+von Kármán turbulence started in their stationary distributions, with the
+sample RMS of each axis beside the model's and the Dryden gust angular
+rates.
+
+```rust,ignore
+{{#include ../examples/turbulence.rs}}
 ```
