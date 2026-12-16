@@ -20,6 +20,7 @@ use atlas::rotation::{
     rotation_matrix_2d, rotation_matrix_3d, rotation_matrix_from_euler_angles,
     rotation_vector_from_dcm, skew, small_angle_from_dcm, unskew,
 };
+use atlas::table::{Extrapolation, Table1, Table2, Table3};
 use atlas::time::Time;
 use atlas::{logic, random, spacing};
 use core::hint::black_box;
@@ -177,6 +178,49 @@ fn sampling_and_logic() {
     keep(logic::any(out));
     keep(logic::select(opaque([x; 4]), [1.0, 2.0, 3.0, 4.0], 0.0));
     keep(logic::sigmoid_blend(x, 0.0, 1.0, 2.0, 10.0));
+}
+
+/// Gridded tables at two sizes per axis, so the cell loop is probed at its
+/// edge (two points) and inside.
+fn tables() {
+    let x = opaque(0.3);
+    let mode = opaque(Extrapolation::Linear);
+    let t1 = Table1::new(opaque([0.0, 1.0, 2.0, 4.0]), opaque([1.0, 2.0, 0.0, 3.0]));
+    if let Ok(t) = t1 {
+        let t = t.with_extrapolation(mode);
+        keep(t.eval(x));
+        keep(t.grid());
+        keep(t.values());
+        keep(t.extrapolation());
+    }
+    let t2 = Table2::new(
+        opaque([0.0, 1.0]),
+        opaque([0.0, 1.0, 2.0]),
+        opaque([[1.0; 3]; 2]),
+    );
+    if let Ok(t) = t2 {
+        let t = t.with_extrapolation(mode);
+        keep(t.eval(x, x));
+        keep(t.grid1());
+        keep(t.grid2());
+        keep(t.values());
+        keep(t.extrapolation());
+    }
+    let t3 = Table3::new(
+        opaque([0.0, 1.0]),
+        opaque([0.0, 1.0, 2.0]),
+        opaque([0.0, 1.0, 2.0, 3.0, 4.0]),
+        opaque([[[1.0; 5]; 3]; 2]),
+    );
+    if let Ok(t) = t3 {
+        let t = t.with_extrapolation(mode);
+        keep(t.eval(x, x, x));
+        keep(t.grid1());
+        keep(t.grid2());
+        keep(t.grid3());
+        keep(t.values());
+        keep(t.extrapolation());
+    }
 }
 
 fn time() {
@@ -932,6 +976,7 @@ extern "C" fn _start() -> ! {
     rectangular::<6, 3>();
     attitude();
     sampling_and_logic();
+    tables();
     time();
     vulcan_base();
     vulcan_atmosphere();

@@ -35,6 +35,7 @@
 //! | [`quaternion`] | Unit quaternions for attitude, with every conversion branch-free |
 //! | [`rotation`] | Rotation matrices, Z-Y-X Euler angles, skew matrices, axis-angle and rotation vectors, kinematics |
 //! | [`euler`] | Euler angles in all twelve sequences |
+//! | [`table`] | Gridded 1-, 2- and 3-D lookup tables in fixed-size arrays, interpolated multilinearly at any `Float` |
 //! | [`spacing`] | Point distributions written into caller-provided slices |
 //! | [`time`] | [`Time`](time::Time): signed integer nanoseconds, exact over ±292 years, with checked arithmetic and conversion to `f64` seconds |
 //! | [`random`] | Counter-based random numbers (Philox4x64-10): uniform, normal and correlated draws, keys from ids, identical on every target |
@@ -56,12 +57,14 @@
 )]
 
 mod geometry;
+mod interpolation;
 mod sampling;
 mod scalar;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`atlas::quaternion`, `atlas::Float`, ...).
 pub use geometry::{euler, linalg, quaternion, rotation};
+pub use interpolation::table;
 pub use sampling::{random, spacing};
 pub use scalar::float::Float;
 pub use scalar::{logic, time};
@@ -91,5 +94,6 @@ mod guides {
     guide!(Float, "../docs/guide/scalar.md");
     guide!(Rotations, "../docs/guide/rotations.md");
     guide!(Spacing, "../docs/guide/spacing.md");
+    guide!(Tables, "../docs/guide/tables.md");
     guide!(Random, "../docs/guide/random.md");
 }
