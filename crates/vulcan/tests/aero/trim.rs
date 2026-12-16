@@ -131,8 +131,23 @@ fn steps_are_limited() {
     assert!((one.alpha_rad - MAX_STEP_RAD).abs() < 1e-15);
     let enough = trim_alpha(cl, CL0 + 0.5 * CL_ALPHA, 0.0, 7);
     assert!((enough.alpha_rad - 0.5).abs() < 1e-14);
+    // In 2-D the whole step shrinks, so it keeps Newton's direction: one
+    // limited step points the same way as the full linear solution.
     let trim = trim_longitudinal(cl_linear, cm_linear, 2.0, 0.0, 0.0, 1);
-    assert!(trim.alpha_rad.abs() <= MAX_STEP_RAD && trim.delta_rad.abs() <= MAX_STEP_RAD);
+    let full = trim_longitudinal(cl_linear, cm_linear, 2.0, 0.0, 0.0, 40);
+    let largest = trim.alpha_rad.abs().max(trim.delta_rad.abs());
+    assert!((largest - MAX_STEP_RAD).abs() < 1e-15);
+    let cross = trim.alpha_rad * full.delta_rad - trim.delta_rad * full.alpha_rad;
+    assert!(cross.abs() < 1e-9, "{trim:?} vs {full:?}");
+    // A control that moves neither lift nor moment leaves J singular: the
+    // step stays finite and bounded instead of dividing by zero.
+    let lift_only = |a: f64, _: f64| CL0 + CL_ALPHA * a;
+    let moment_only = |a: f64, _: f64| CM0 + CM_ALPHA * a;
+    let stuck = trim_longitudinal(lift_only, moment_only, 0.6, 0.0, 0.0, 5);
+    assert!(stuck.alpha_rad.is_finite() && stuck.delta_rad.is_finite());
+    assert!(
+        stuck.alpha_rad.abs() <= 5.0 * MAX_STEP_RAD && stuck.delta_rad.abs() <= 5.0 * MAX_STEP_RAD
+    );
     // A flat curve does not divide by zero.
     let flat = trim_alpha(|_: f64| 0.5, 0.6, 0.0, 3);
     assert!(flat.alpha_rad.is_finite() && flat.alpha_rad.abs() <= 3.0 * MAX_STEP_RAD);

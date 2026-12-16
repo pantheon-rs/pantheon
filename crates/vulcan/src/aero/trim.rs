@@ -89,6 +89,7 @@ pub struct LongitudinalTrim<T> {
 /// [`MAX_STEP_RAD`], with `C_L'` a central difference. Past the maximum lift
 /// coefficient there is no solution, and the iteration ends near the
 /// stall angle with a nonzero residual.
+#[must_use = "check the residual: an unconverged trim is returned too"]
 pub fn trim_alpha<T: Float>(
     lift_coefficient: impl Fn(T) -> T,
     cl_required: T,
@@ -114,10 +115,12 @@ pub fn trim_alpha<T: Float>(
 /// `lift_coefficient(α, δ)` and `moment_coefficient(α, δ)` are solved by
 /// `iterations` Newton steps from `(alpha_guess_rad, delta_guess_rad)`.
 /// Each step solves `J (Δα, Δδ) = -(C_L - C_L,req, C_m)` with the 2×2
-/// Jacobian `J` of central differences, by Cramer's rule, and limits each
-/// component to [`MAX_STEP_RAD`]. Linear coefficients within that limit
+/// Jacobian `J` of central differences, by Cramer's rule, and shortens the
+/// whole step, keeping its direction, until neither component exceeds
+/// [`MAX_STEP_RAD`]. Linear coefficients within that limit
 /// trim in one step to the difference's rounding (about `1e-10` relative)
 /// and in two to the last bits.
+#[must_use = "check the residuals: an unconverged trim is returned too"]
 pub fn trim_longitudinal<T: Float>(
     lift_coefficient: impl Fn(T, T) -> T,
     moment_coefficient: impl Fn(T, T) -> T,
@@ -146,8 +149,12 @@ pub fn trim_longitudinal<T: Float>(
         let moment_per_delta = (moment_up - moment_down) / (2.0 * h);
         let det = floored(lift_per_alpha * moment_per_delta - lift_per_delta * moment_per_alpha);
         // Cramer's rule for J (Δα, Δδ) = -(lift, moment).
-        alpha += limited((lift_per_delta * moment - moment_per_delta * lift) / det);
-        delta += limited((moment_per_alpha * lift - lift_per_alpha * moment) / det);
+        let step_alpha = (lift_per_delta * moment - moment_per_delta * lift) / det;
+        let step_delta = (moment_per_alpha * lift - lift_per_alpha * moment) / det;
+        // One factor for both, so a long step keeps Newton's direction.
+        let scale = step_scale(step_alpha.abs().max(step_delta.abs()));
+        alpha += step_alpha * scale;
+        delta += step_delta * scale;
     }
     let (lift_residual, moment_residual) = residuals(alpha, delta);
     LongitudinalTrim {
@@ -161,6 +168,12 @@ pub fn trim_longitudinal<T: Float>(
 /// `x`, or `±MIN_PIVOT` with the sign of `x` where `|x|` is smaller.
 fn floored<T: Float>(x: T) -> T {
     x.abs().max(T::from(MIN_PIVOT)).copysign(x)
+}
+
+/// The factor that shortens a step whose largest component is `largest`
+/// to [`MAX_STEP_RAD`], or 1 for a shorter step.
+fn step_scale<T: Float>(largest: T) -> T {
+    T::from(MAX_STEP_RAD) / largest.max(T::from(MAX_STEP_RAD))
 }
 
 /// `step` limited to `±MAX_STEP_RAD`.
