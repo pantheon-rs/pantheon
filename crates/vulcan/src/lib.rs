@@ -59,6 +59,7 @@
 //! | [`propulsion`] | Rocket thrust, specific impulse and the rocket equation, thrust with altitude, `C_F` and `c*`, electric thrust from power, fuel flow and the Breguet range and endurance |
 //! | [`air_data`] | Airspeed, dynamic pressure, Mach and Reynolds numbers, angle of attack and sideslip |
 //! | [`aero_forces`] | Forces and moments from body- or wind-axes coefficients and a reference geometry, moment transfer to the CG, nondimensional rates for damping derivatives |
+//! | [`trim`] | Longitudinal trim for pseudo-6-DOF: angle of attack for a required lift coefficient, and with a pitch control the deflection that zeroes the pitching moment, by fixed-count Newton steps that trace |
 //! | [`noise`] | White noise, random walk and Gauss-Markov processes discretized exactly, with their spectra and Allan variances |
 //! | [`imu_noise`] | IMU noise from Allan parameters (white noise, bias instability, rate random walk), consumer to navigation grade |
 //! | [`wind_profile`] | Wind from speed and direction, and linear, power-law and logarithmic shear |
@@ -100,7 +101,7 @@ mod wind;
 
 // The source is grouped by category; every module keeps a flat public path
 // (`vulcan::earth`, `vulcan::units`, ...).
-pub use aero::{aero_forces, air_data};
+pub use aero::{aero_forces, air_data, trim};
 pub use base::{angle, constants, earth, units};
 pub use coordinates::{
     earth_orientation, earth_rotation, frame_kinematics, geodesic, geodetic, line_of_sight,

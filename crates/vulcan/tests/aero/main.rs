@@ -3,3 +3,4 @@
 
 mod aero_forces;
 mod air_data;
+mod trim;

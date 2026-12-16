@@ -3,3 +3,4 @@
 
 pub mod aero_forces;
 pub mod air_data;
+pub mod trim;
