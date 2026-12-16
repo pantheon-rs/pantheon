@@ -1,5 +1,11 @@
 [advisories]
 version = 2
+ignore = [
+  # `paste` is unmaintained, not vulnerable. It reaches the tree only
+  # through faer -> gemm/pulp, and faer 0.24.4 (the newest release) still
+  # needs it. Drop this once faer moves off paste.
+  { id = "RUSTSEC-2024-0436", reason = "unmaintained paste via faer; no maintained faer release drops it yet" },
+]
 
 [licenses]
 version = 2
