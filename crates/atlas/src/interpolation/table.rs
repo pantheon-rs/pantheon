@@ -59,11 +59,11 @@
 //! continues the boundary cell's multilinear function outward along every
 //! axis. A NaN coordinate makes the result NaN in either mode, never a
 //! boundary value. With linear extrapolation an infinite coordinate gives
-//! a non-finite result.
+//! NaN too, since the continued line has no value there.
 
 use core::fmt;
 
-use crate::{Float, clamp, ge, if_else, lt, ne};
+use crate::{Float, and, clamp, ge, if_else, le, lt};
 
 /// What a lookup does with a coordinate outside its grid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -169,7 +169,7 @@ impl<const N: usize> Table1<N> {
     /// [module docs](self)).
     pub fn eval<T: Float>(&self, x: T) -> T {
         let w = weights(&self.x, x, self.extrapolation);
-        nan_through(x, dot(&w, &self.values))
+        defined_or_nan(&[x], self.extrapolation, dot(&w, &self.values))
     }
 
     /// The grid.
@@ -235,7 +235,7 @@ impl<const N1: usize, const N2: usize> Table2<N1, N2> {
             .iter()
             .zip(&self.values)
             .fold(T::zero(), |acc, (&w, row)| acc + w * dot(&w2, row));
-        nan_through(x2, nan_through(x1, sum))
+        defined_or_nan(&[x1, x2], self.extrapolation, sum)
     }
 
     /// The grid of the first axis (rows).
@@ -323,7 +323,7 @@ impl<const N1: usize, const N2: usize, const N3: usize> Table3<N1, N2, N3> {
                     .fold(T::zero(), |acc, (&wj, row)| acc + wj * dot(&w3, row));
                 acc + wi * inner
             });
-        nan_through(x3, nan_through(x2, nan_through(x1, sum)))
+        defined_or_nan(&[x1, x2, x3], self.extrapolation, sum)
     }
 
     /// The grid of the first axis.
@@ -430,8 +430,20 @@ fn dot<T: Float, const N: usize>(w: &[T; N], v: &[f64; N]) -> T {
         .fold(T::zero(), |acc, (&wi, &vi)| acc + wi * vi)
 }
 
-/// `x` itself where it is NaN, else `y`: a NaN coordinate is not passed
-/// off as a boundary value.
-fn nan_through<T: Float>(x: T, y: T) -> T {
-    if_else(ne(x, x), x, y)
+/// `value` where every coordinate has a defined lookup, else NaN.
+///
+/// A NaN coordinate has none in either mode, nor has an infinite one when
+/// extrapolating linearly. Deciding it with a comparison keeps the lanes
+/// equal: a trace folds `x != x` to false and `0 · x` to zero, so neither
+/// would carry a NaN through it.
+fn defined_or_nan<T: Float>(coordinates: &[T], extrapolation: Extrapolation, value: T) -> T {
+    let inf = T::from(f64::INFINITY);
+    let defined = coordinates.iter().fold(T::one(), |acc, &x| {
+        let ok = match extrapolation {
+            Extrapolation::Clamp => le(x, inf),
+            Extrapolation::Linear => lt(x.abs(), inf),
+        };
+        and(acc, ok)
+    });
+    if_else(defined, value, T::from(f64::NAN))
 }

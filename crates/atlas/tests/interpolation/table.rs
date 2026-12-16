@@ -219,6 +219,16 @@ fn a_nan_coordinate_gives_nan_in_every_mode() {
 }
 
 #[test]
+fn an_infinite_coordinate_is_held_when_clamping_and_nan_when_extrapolating() {
+    let t = Table2::new([0.0, 1.0], [0.0, 1.0], [[0.0, 1.0], [1.0, 2.0]]).unwrap();
+    assert_eq!(t.eval(f64::INFINITY, 0.0), 1.0);
+    assert_eq!(t.eval(0.0, f64::NEG_INFINITY), 0.0);
+    let t = t.with_extrapolation(Extrapolation::Linear);
+    assert!(t.eval(f64::INFINITY, 0.0).is_nan());
+    assert!(t.eval(0.0, f64::NEG_INFINITY).is_nan());
+}
+
+#[test]
 fn accessors_return_what_was_built() {
     let t = Table3::new([0.0, 1.0], [2.0, 3.0], [4.0, 5.0], [[[1.0; 2]; 2]; 2]).unwrap();
     assert_eq!(
