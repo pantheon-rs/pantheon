@@ -30,7 +30,7 @@ category of one module.
 | `systems/` | `linear_systems`, `nonlinear_elements` |
 | `orbital/` | `orbital`: `InertialState`, `elements`, `equinoctial`, `anomaly`, `propagation`, `lambert`, `quantities`, `transfer` |
 | `propulsion/` | `propulsion`: rocket, nozzle, electric and air-breathing relations |
-| `aero/` | `air_data` |
+| `aero/` | `air_data`, `trim` |
 | `sensors/` | `noise`, `imu_noise` |
 | `wind/` | `wind_profile`, `turbulence`, `dryden`, `von_karman` |
 

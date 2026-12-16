@@ -45,8 +45,8 @@ use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
     air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, leap_seconds,
     line_of_sight, linear_systems, local_frames, mass, nonlinear_elements, oscillators, point_mass,
-    propulsion, rail_launch, rigid_body, slosh, turbulence, units, vehicle_frames, von_karman,
-    wind_profile,
+    propulsion, rail_launch, rigid_body, slosh, trim, turbulence, units, vehicle_frames,
+    von_karman, wind_profile,
 };
 use vulcan::{eclipse, ephemeris};
 
@@ -331,6 +331,24 @@ fn vulcan_atmosphere() {
     ));
     keep(air_data::alpha_beta_rad(&v_air));
     keep(air_data::air_data(&atmosphere, &v_air, opaque(3.0)));
+    let slope = opaque(3.45);
+    let cl = |a: f64, d: f64| 0.28 + slope * a + 0.36 * d;
+    let cm = |a: f64, d: f64| -0.02 - 0.38 * a - 0.5 * d;
+    let cl_req = trim::required_lift_coefficient(opaque(132.0), 1.0, 400.0, 0.55);
+    keep(trim::trim_alpha(
+        |a| cl(a, 0.0),
+        cl_req,
+        opaque(0.0),
+        opaque(8),
+    ));
+    keep(trim::trim_longitudinal(
+        cl,
+        cm,
+        cl_req,
+        opaque(0.0),
+        0.0,
+        opaque(8),
+    ));
 }
 
 fn vulcan_coordinates() {

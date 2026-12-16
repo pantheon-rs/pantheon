@@ -2,3 +2,4 @@
 //! Mercury.
 
 mod air_data;
+mod trim;
