@@ -16,6 +16,7 @@ path (`atlas::quaternion`, `atlas::Float`), re-exported from `lib.rs`.
 | --- | --- |
 | `scalar/` | `Float` and its `f64` implementation; comparisons, `if_else`, `select`, `clamp`, `sigmoid_blend`; integer-nanosecond `Time` |
 | `geometry/` | nalgebra's fixed-size types with `inner`, `norm`, `normalize`, `solve`, `det`, `pinv`, `eig_symmetric`, `expm`; rotation matrices, axis-angle and kinematics; Euler sequences; quaternions |
+| `interpolation/` | gridded lookup tables in fixed-size arrays, interpolated at any `Float` |
 | `sampling/` | point spacings written into caller-provided slices, and counter-based random numbers |
 
 `tests/layout.rs` fails if a file in a `tests/<category>/` folder is not
@@ -124,6 +125,5 @@ Each primitive has one generic implementation, tested two ways:
 ## Not here yet
 
 From #106, tracked in
-[#109](https://github.com/pantheon-rs/pantheon/issues/109): table
-interpolation, a CasADi-free `subfunction` hook, integer-nanosecond `Time`
-and the frame builder.
+[#109](https://github.com/pantheon-rs/pantheon/issues/109): a CasADi-free
+`subfunction` hook and the frame builder.

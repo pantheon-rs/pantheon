@@ -13,6 +13,7 @@ just example atlas attitude_propagation
 | [`attitude_propagation`](#attitude_propagation) | Propagating attitude under a constant body rate, exactly and by an Euler step |
 | [`dispersed_runs`](#dispersed_runs) | Monte Carlo dispersions from counter-based streams: any run replays alone, and adding a parameter moves no other draw |
 | [`drag_table`](#drag_table) | A drag model with hard and smooth switches, tabulated without allocating |
+| [`lift_table`](#lift_table) | A lift-coefficient map over Mach and angle of attack in a fixed-size table, clamped and extrapolated |
 | [`gimbal_lock`](#gimbal_lock) | How Euler-angle recovery degrades near 90° pitch, and how quaternions do not |
 
 ## attitude_propagation
@@ -48,4 +49,12 @@ As pitch approaches 90°, recovering Euler angles from a quaternion loses about 
 
 ```rust,ignore
 {{#include ../examples/gimbal_lock.rs}}
+```
+
+## lift_table
+
+A lift-coefficient map from thin-airfoil theory with the Prandtl-Glauert correction, sampled on a coarse Mach and angle-of-attack grid in a `Table2`, looked up against the formula, and continued past the last angle by each extrapolation mode.
+
+```rust,ignore
+{{#include ../examples/lift_table.rs}}
 ```
