@@ -16,6 +16,7 @@ just example vulcan atmosphere_profile
 | [`geodesics`](#geodesics) | Great circles and ellipsoidal geodesics between airports, a waypoint out of the Cape, and a nearly antipodal pair |
 | [`line_of_sight`](#line_of_sight) | Look angles and rates to a satellite, its ground point, Earth blockage and a sensor footprint |
 | [`air_data`](#air_data) | Wind, body axes and the flight condition of a climbing aircraft at several altitudes |
+| [`glider_6dof`](#glider_6dof) | A minimal 6-DOF: an unpowered aircraft with a lift table and stability derivatives settles back to its trimmed glide after a bank and sideslip upset |
 | [`mass_budget`](#mass_budget) | A spacecraft joined from a bus, tanks and panels, its CG and inertia as the tanks drain, and its principal axes |
 | [`tumbling_body`](#tumbling_body) | A torque-free box spun near its intermediate axis flips over and over while energy and momentum hold |
 | [`guided_turn`](#guided_turn) | A bank-to-turn aircraft rolled into a level coordinated turn by a second-order autopilot |
@@ -123,6 +124,19 @@ floor `0.664 B` near 100 s.
 
 ```rust,ignore
 {{#include ../examples/imu_allan.rs}}
+```
+
+## glider_6dof
+
+A small unpowered aircraft, roughly Beard and McLain's Aerosonde, flown on
+the rigid-body equations with forces and moments from `aero_forces`: lift
+from an atlas table that stalls past 14°, a parabolic drag polar, and
+linear moment derivatives with rate damping. Released from its trimmed
+glide with a 15° bank and 3° of sideslip, it settles to the flight-path
+angle and angle of attack that `C_m = 0` predicts.
+
+```rust,ignore
+{{#include ../examples/glider_6dof.rs}}
 ```
 
 ## mass_budget

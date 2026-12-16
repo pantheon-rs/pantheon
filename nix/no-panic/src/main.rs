@@ -43,10 +43,10 @@ use vulcan::orbital::lambert::{Branch, Direction};
 use vulcan::orbital::{InertialState, anomaly, lambert, propagation, quantities, transfer};
 use vulcan::turbulence::{Exceedance, Severity, Spectrum};
 use vulcan::{
-    air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided, leap_seconds,
-    line_of_sight, linear_systems, local_frames, mass, nonlinear_elements, oscillators, point_mass,
-    propulsion, rail_launch, rigid_body, slosh, trim, turbulence, units, vehicle_frames,
-    von_karman, wind_profile,
+    aero_forces, air_data, angle, dryden, earth, frame_kinematics, geodesic, gravity, guided,
+    leap_seconds, line_of_sight, linear_systems, local_frames, mass, nonlinear_elements,
+    oscillators, point_mass, propulsion, rail_launch, rigid_body, slosh, trim, turbulence, units,
+    vehicle_frames, von_karman, wind_profile,
 };
 use vulcan::{eclipse, ephemeris};
 
@@ -330,7 +330,50 @@ fn vulcan_atmosphere() {
         atmosphere.dynamic_viscosity_pas,
     ));
     keep(air_data::alpha_beta_rad(&v_air));
-    keep(air_data::air_data(&atmosphere, &v_air, opaque(3.0)));
+    let air = air_data::air_data(&atmosphere, &v_air, opaque(3.0));
+    keep(air);
+    let geometry = aero_forces::ReferenceGeometry {
+        area_m2: opaque(0.55),
+        chord_m: 0.19,
+        span_m: 2.9,
+        moment_ref_body_m: Vector3::new(opaque(0.05), 0.0, 0.0),
+    };
+    let wind = aero_forces::WindForceCoefficients {
+        drag: opaque(0.04),
+        side: 0.0,
+        lift: 0.6,
+    };
+    let body = aero_forces::BodyForceCoefficients {
+        x: opaque(-0.04),
+        y: 0.0,
+        z: -0.6,
+    };
+    let moments = aero_forces::MomentCoefficients {
+        roll: opaque(0.01),
+        pitch: -0.02,
+        yaw: 0.0,
+    };
+    let q = air.dynamic_pressure_pa;
+    let force = aero_forces::force_body_n(q, geometry.area_m2, &body);
+    keep(aero_forces::force_wind_n(q, geometry.area_m2, &wind));
+    keep(aero_forces::force_body_from_wind_n(
+        q,
+        geometry.area_m2,
+        air.alpha_rad,
+        air.beta_rad,
+        &wind,
+    ));
+    let moment = aero_forces::moment_ref_nm(q, &geometry, &moments);
+    keep(aero_forces::moment_about_cg_nm(
+        &force, &moment, &geometry, &v_ground,
+    ));
+    keep(aero_forces::nondimensional_rates(&v_air, speed, &geometry));
+    keep(aero_forces::wrench(
+        &air, &geometry, &v_ground, &wind, &moments,
+    ));
+    keep(aero_forces::wrench_body(
+        &air, &geometry, &v_ground, &body, &moments,
+    ));
     let slope = opaque(3.45);
     let cl = |a: f64, d: f64| 0.28 + slope * a + 0.36 * d;
     let cm = |a: f64, d: f64| -0.02 - 0.38 * a - 0.5 * d;
