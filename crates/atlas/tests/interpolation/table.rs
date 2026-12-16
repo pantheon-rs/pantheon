@@ -314,6 +314,10 @@ fn errors_say_what_is_wrong() {
             "axis 2: grid point 1 is not greater than the one before it",
         ),
         (
+            TableError::SpanOverflow { axis: 1, index: 2 },
+            "axis 1: grid points 1 and 2 are too far apart to subtract",
+        ),
+        (
             TableError::NonFiniteValue { index: 7 },
             "table value 7 (row-major) is not finite",
         ),
