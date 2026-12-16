@@ -200,10 +200,18 @@ fn nondimensional_rates_use_half_span_and_half_chord_over_airspeed() {
     let hat = nondimensional_rates(&Vector3::new(1.0, 0.5, -0.2), 25.0, &g);
     let want = Vector3::new(2.9 / 50.0, 0.5 * 0.19 / 50.0, -0.2 * 2.9 / 50.0);
     assert!(close(&hat, &want, 1e-15));
-    // At rest the rates stay finite.
-    let still = nondimensional_rates(&Vector3::new(1.0, 1.0, 1.0), 0.0, &g);
-    assert!(still.iter().all(|r| r.is_finite()));
-    assert_eq!(still.x, 2.9 / (2.0 * MIN_AIRSPEED_MPS));
+    // Below 1 m/s the divisor holds at 1 m/s: at rest p̂ = p b / 2, not
+    // a number that grows without bound.
+    assert_eq!(MIN_AIRSPEED_MPS, 1.0);
+    let omega = Vector3::new(1.0, 1.0, 1.0);
+    let still = nondimensional_rates(&omega, 0.0, &g);
+    assert!(close(&still, &Vector3::new(1.45, 0.095, 1.45), 1e-15));
+    assert_eq!(nondimensional_rates(&omega, 0.5, &g), still);
+    assert!(close(
+        &nondimensional_rates(&omega, 2.0, &g),
+        &(still / 2.0),
+        1e-15
+    ));
 }
 
 #[test]

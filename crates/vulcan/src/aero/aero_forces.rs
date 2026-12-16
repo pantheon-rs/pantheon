@@ -56,8 +56,14 @@ use crate::rigid_body;
 use crate::vehicle_frames::dcm_wind_from_body;
 
 /// Below this airspeed, in m/s, [`nondimensional_rates`] divides by this
-/// airspeed instead, so the rates stay finite at rest.
-pub const MIN_AIRSPEED_MPS: f64 = 1e-6;
+/// airspeed instead.
+///
+/// The nondimensional rates mean something only in flight; at rest they
+/// would grow without bound and drive damping moments that dynamic
+/// pressure, near zero there, barely cancels. Holding the divisor at 1 m/s
+/// keeps `p̂ ≤ |p| b / 2` on the ground or a launch rail, where any damping
+/// derivative times `q S` is negligible.
+pub const MIN_AIRSPEED_MPS: f64 = 1.0;
 
 /// The reference quantities coefficients are made nondimensional with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,6 +208,11 @@ pub fn nondimensional_rates<T: Float>(
 /// The force and moment about the CG at `cg_body_m` for one flight
 /// condition `air` and the wind-axes force and body-axes moment
 /// coefficients a model gave for it.
+///
+/// Nothing here is validated: the geometry, the flight condition and the
+/// coefficients are taken as given, so a zero area gives zero force and a
+/// NaN input a NaN wrench. Check geometry once where it is built
+/// (`area_m2`, `chord_m` and `span_m` positive), not every step.
 pub fn wrench<T: Float>(
     air: &AirData<T>,
     geometry: &ReferenceGeometry<T>,
@@ -209,16 +220,18 @@ pub fn wrench<T: Float>(
     forces: &WindForceCoefficients<T>,
     moments: &MomentCoefficients<T>,
 ) -> AeroWrench<T> {
-    let q = air.dynamic_pressure_pa;
-    let force = force_body_from_wind_n(q, geometry.area_m2, air.alpha_rad, air.beta_rad, forces);
-    let moment = moment_ref_nm(q, geometry, moments);
-    AeroWrench {
-        force_body_n: force,
-        moment_body_nm: moment_about_cg_nm(&force, &moment, geometry, cg_body_m),
-    }
+    let force = force_body_from_wind_n(
+        air.dynamic_pressure_pa,
+        geometry.area_m2,
+        air.alpha_rad,
+        air.beta_rad,
+        forces,
+    );
+    with_moment(force, air, geometry, cg_body_m, moments)
 }
 
-/// [`wrench`] for body-axes force coefficients.
+/// [`wrench`] for body-axes force coefficients, with the same lack of
+/// validation.
 pub fn wrench_body<T: Float>(
     air: &AirData<T>,
     geometry: &ReferenceGeometry<T>,
@@ -226,11 +239,23 @@ pub fn wrench_body<T: Float>(
     forces: &BodyForceCoefficients<T>,
     moments: &MomentCoefficients<T>,
 ) -> AeroWrench<T> {
-    let q = air.dynamic_pressure_pa;
-    let force = force_body_n(q, geometry.area_m2, forces);
-    let moment = moment_ref_nm(q, geometry, moments);
+    let force = force_body_n(air.dynamic_pressure_pa, geometry.area_m2, forces);
+    with_moment(force, air, geometry, cg_body_m, moments)
+}
+
+/// The wrench of body-axes force `force_body_n` and the moment
+/// coefficients, moved to the CG: the part [`wrench`] and [`wrench_body`]
+/// share.
+fn with_moment<T: Float>(
+    force_body_n: Vector3<T>,
+    air: &AirData<T>,
+    geometry: &ReferenceGeometry<T>,
+    cg_body_m: &Vector3<T>,
+    moments: &MomentCoefficients<T>,
+) -> AeroWrench<T> {
+    let moment = moment_ref_nm(air.dynamic_pressure_pa, geometry, moments);
     AeroWrench {
-        force_body_n: force,
-        moment_body_nm: moment_about_cg_nm(&force, &moment, geometry, cg_body_m),
+        force_body_n,
+        moment_body_nm: moment_about_cg_nm(&force_body_n, &moment, geometry, cg_body_m),
     }
 }
