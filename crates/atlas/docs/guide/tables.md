@@ -43,7 +43,7 @@ that names the axis and index, or the row-major position of a bad value.
 | `Extrapolation::Linear` | the boundary cell's multilinear function continues outward along every axis |
 
 A NaN coordinate gives NaN in both modes rather than passing as a
-boundary value.
+boundary value, and so does an infinite one under linear extrapolation.
 
 ## How it traces
 
