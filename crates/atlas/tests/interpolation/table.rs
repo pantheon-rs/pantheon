@@ -263,6 +263,14 @@ fn bad_tables_are_rejected_with_where() {
         Err(TableError::NotIncreasing { axis: 0, index: 2 })
     );
     assert_eq!(
+        Table1::new([-1e308, 1e308], [0.0, 1.0]),
+        Err(TableError::SpanOverflow { axis: 0, index: 1 })
+    );
+    assert_eq!(
+        Table2::new([0.0, 1.0], [-1.0, 0.0, f64::MAX], [[0.0; 3]; 2]).map(|t| t.eval(0.5, 0.5)),
+        Ok(0.0)
+    );
+    assert_eq!(
         Table1::new([0.0, 1.0, 2.0], [0.0, f64::INFINITY, 0.0]),
         Err(TableError::NonFiniteValue { index: 1 })
     );

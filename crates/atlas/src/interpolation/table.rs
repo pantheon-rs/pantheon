@@ -100,6 +100,14 @@ pub enum TableError {
         /// The index of the point that is not greater than its predecessor.
         index: usize,
     },
+    /// Two neighboring grid points are so far apart that their difference
+    /// overflows, which would make the weights of that cell NaN.
+    SpanOverflow {
+        /// The axis, counted from 0.
+        axis: usize,
+        /// The index of the second point of the cell.
+        index: usize,
+    },
     /// A table value is infinite or NaN.
     NonFiniteValue {
         /// The value's position in row-major order: for a 2-D table,
@@ -120,6 +128,11 @@ impl fmt::Display for TableError {
             Self::NotIncreasing { axis, index } => write!(
                 f,
                 "axis {axis}: grid point {index} is not greater than the one before it"
+            ),
+            Self::SpanOverflow { axis, index } => write!(
+                f,
+                "axis {axis}: grid points {} and {index} are too far apart to subtract",
+                index.saturating_sub(1)
             ),
             Self::NonFiniteValue { index } => {
                 write!(f, "table value {index} (row-major) is not finite")
@@ -352,7 +365,8 @@ impl<const N1: usize, const N2: usize, const N3: usize> Table3<N1, N2, N3> {
     }
 }
 
-/// Checks that `grid` has at least two finite, strictly increasing points.
+/// Checks that `grid` has at least two finite, strictly increasing points
+/// whose neighboring differences are finite.
 fn check_grid(axis: usize, grid: &[f64]) -> Result<(), TableError> {
     if grid.len() < 2 {
         return Err(TableError::TooFewPoints {
@@ -363,10 +377,19 @@ fn check_grid(axis: usize, grid: &[f64]) -> Result<(), TableError> {
     if let Some(index) = grid.iter().position(|g| !g.is_finite()) {
         return Err(TableError::NonFiniteGrid { axis, index });
     }
-    grid.windows(2)
+    if let Some(before) = grid
+        .windows(2)
         .position(|pair| !matches!(*pair, [a, b] if a < b))
+    {
+        return Err(TableError::NotIncreasing {
+            axis,
+            index: before + 1,
+        });
+    }
+    grid.windows(2)
+        .position(|pair| !matches!(*pair, [a, b] if (b - a).is_finite()))
         .map_or(Ok(()), |before| {
-            Err(TableError::NotIncreasing {
+            Err(TableError::SpanOverflow {
                 axis,
                 index: before + 1,
             })
