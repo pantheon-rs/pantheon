@@ -217,9 +217,9 @@ impl Function {
             return invalid(format!("input names '{x_name}' and '{p_name}' clash"));
         }
 
-        let t = ca::SX::sym_with("t", 1, 1);
-        let x = ca::SX::sym_with(names[1].as_str(), to_i64(n_state), 1);
-        let p = ca::SX::sym_with(p_name.as_str(), to_i64(n_param), 1);
+        let t = ca::SX::sym_mat("t", 1, 1);
+        let x = ca::SX::sym_mat(names[1].as_str(), to_i64(n_state), 1);
+        let p = ca::SX::sym_mat(p_name.as_str(), to_i64(n_param), 1);
         let mut args = vec![t.clone(), x.clone()];
         if n_in == 3 {
             args.push(p.clone());
@@ -243,8 +243,8 @@ impl Function {
             )
         })?;
 
-        let x0 = ca::SX::sym_with(x_name.as_str(), to_i64(n_state), 1);
-        let p0 = ca::SX::sym_with(p_name.as_str(), to_i64(n_param), 1);
+        let x0 = ca::SX::sym_mat(x_name.as_str(), to_i64(n_state), 1);
+        let p0 = ca::SX::sym_mat(p_name.as_str(), to_i64(n_param), 1);
         let mut call = BTreeMap::new();
         call.insert("x0".to_owned(), x0.clone());
         call.insert("p".to_owned(), p0.clone());
@@ -439,11 +439,11 @@ impl Function {
         )
         .or_else(|e| failure.take().map_or(Err(e), Err))?;
 
-        let t = ca::SX::sym_with("t", 1, 1);
-        let xd = ca::SX::sym_with("xd", to_i64(nd), 1);
-        let w = ca::SX::sym_with("w", to_i64(nd), 1);
-        let ya = ca::SX::sym_with("ya", to_i64(na), 1);
-        let p = ca::SX::sym_with("p", to_i64(n_param), 1);
+        let t = ca::SX::sym_mat("t", 1, 1);
+        let xd = ca::SX::sym_mat("xd", to_i64(nd), 1);
+        let w = ca::SX::sym_mat("w", to_i64(nd), 1);
+        let ya = ca::SX::sym_mat("ya", to_i64(na), 1);
+        let p = ca::SX::sym_mat("p", to_i64(n_param), 1);
         let parts: Vec<ca::SX> = ca::catch(|| {
             dae.casadi().eval(vec![
                 t.clone(),
@@ -453,7 +453,7 @@ impl Function {
                 p.clone(),
             ])
         })?;
-        let z: ca::SX = ca::catch(|| ca::vertcat(vec![w.clone(), ya.clone()]))?;
+        let z: ca::SX = ca::catch(|| ca::vcat(vec![w.clone(), ya.clone()]))?;
         let mut problem = BTreeMap::new();
         problem.insert("t".to_owned(), t);
         problem.insert("x".to_owned(), xd);

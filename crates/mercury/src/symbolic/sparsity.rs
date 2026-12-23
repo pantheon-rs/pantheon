@@ -519,7 +519,7 @@ fn nonzeros(x: &ca::SX) -> ca::SX {
     if nz.is_empty() {
         ca::SX::zeros_with(0, 1)
     } else {
-        ca::vertcat(nz)
+        ca::vcat(nz)
     }
 }
 

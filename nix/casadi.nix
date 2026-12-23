@@ -3,7 +3,7 @@
 # repository because upstream replaces its `nightly-main` asset every night.
 # Bump the pin by dispatching the "CasADi mirror" workflow with a new tag and
 # hash, then pointing `url` and `hash` here at that release. The Rust crate is not on crates.io
-# yet; Cargo.toml pins the matching source revision (9f0be1f0). Its build
+# yet; Cargo.toml pins the matching source revision (4840a1d4). Its build
 # script reads the SWIG-generated casadi.rs from CASADI_RUST_GEN and links
 # libcasadi_rust_wrap from the same directory, so casadi.rs is linked into
 # the top of this tree next to the libraries.
@@ -23,8 +23,8 @@ pkgs.stdenv.mkDerivation {
   version = "3.8.2-nightly-main";
 
   src = pkgs.fetchurl {
-    url = "https://github.com/pantheon-rs/pantheon/releases/download/casadi-3.8.2-nightly-9f0be1f0/casadi-main-linux64-rust.zip";
-    hash = "sha256-yJ15rqxe0bjF3cbknt6ZZ+utB7tRz+kfjyAMuxCHxYI=";
+    url = "https://github.com/pantheon-rs/pantheon/releases/download/casadi-3.8.2-nightly-4840a1d4/casadi-main-linux64-rust.zip";
+    hash = "sha256-Hbv06Y4+MjithChh+yVIygVf1N4gk2EJuTafMeLVaV8=";
   };
 
   nativeBuildInputs = [

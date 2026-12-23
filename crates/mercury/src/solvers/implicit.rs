@@ -127,7 +127,7 @@ impl Function {
         })?;
 
         let names = residual.input_names();
-        let guess = ca::vertcat(x_guess.iter().map(|&v| ca::SX::from(v)).collect::<Vec<_>>());
+        let guess = ca::vcat(x_guess.iter().map(|&v| ca::SX::from(v)).collect::<Vec<_>>());
         let mut args = Vec::with_capacity(residual.n_in());
         let mut inputs = Vec::with_capacity(residual.n_in() - 1);
         let mut input_names = Vec::with_capacity(residual.n_in() - 1);
@@ -137,7 +137,7 @@ impl Function {
                 continue;
             }
             let (r, c) = residual.input_shape(i);
-            let symbol = ca::SX::sym_with(input_name.as_str(), to_i64(r), to_i64(c));
+            let symbol = ca::SX::sym_mat(input_name.as_str(), to_i64(r), to_i64(c));
             args.push(symbol.clone());
             inputs.push(symbol);
             input_names.push(input_name.as_str());

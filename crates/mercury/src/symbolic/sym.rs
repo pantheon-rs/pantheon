@@ -181,7 +181,7 @@ impl Sym {
         if values.is_empty() {
             return ca::SX::zeros_with(0, 1);
         }
-        ca::vertcat(values.iter().map(|s| s.node()).collect::<Vec<_>>())
+        ca::vcat(values.iter().map(|s| s.node()).collect::<Vec<_>>())
     }
 
     /// Splits an expression into symbols of the active trace, column-major.

@@ -391,7 +391,7 @@ impl Opti {
             }
             self.add_parameters(&init)
         } else {
-            let block = ca::SX::sym_with(format!("x{}", self.x.len()), to_i64(init.len()), 1);
+            let block = ca::SX::sym_mat(format!("x{}", self.x.len()), to_i64(init.len()), 1);
             (0..init.len())
                 .map(|i| {
                     let raw = block.at(to_i64(i));
@@ -446,7 +446,7 @@ impl Opti {
     }
 
     fn add_parameters(&mut self, values: &[f64]) -> Vec<Sym> {
-        let block = ca::SX::sym_with(format!("p{}", self.p.len()), to_i64(values.len()), 1);
+        let block = ca::SX::sym_mat(format!("p{}", self.p.len()), to_i64(values.len()), 1);
         values
             .iter()
             .enumerate()
@@ -935,7 +935,7 @@ fn column(xs: &[ca::SX]) -> ca::SX {
     if xs.is_empty() {
         ca::SX::zeros_with(0, 1)
     } else {
-        ca::vertcat(xs.to_vec())
+        ca::vcat(xs.to_vec())
     }
 }
 

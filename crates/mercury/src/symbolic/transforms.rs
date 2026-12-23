@@ -219,7 +219,7 @@ impl Function {
             };
             let mut def = xs.clone();
             def[var] = replacement;
-            let def = ca::vertcat(def);
+            let def = ca::vcat(def);
             ca::catch(|| {
                 residuals = ca::substitute(&residuals, &x, &def);
                 state = ca::substitute(&state, &x, &def);
@@ -239,7 +239,7 @@ impl Function {
         // The kept variables become a new column input; eliminated ones no
         // longer appear, so they map to zero.
         let name = &self.input_names()[input];
-        let reduced_x = ca::SX::sym_with(name.as_str(), to_i64(kept_variables.len()), 1);
+        let reduced_x = ca::SX::sym_mat(name.as_str(), to_i64(kept_variables.len()), 1);
         let mut full = vec![ca::SX::from(0.0); xs.len()];
         for (k, &v) in kept_variables.iter().enumerate() {
             full[v] = reduced_x.at(to_i64(k));
@@ -348,7 +348,7 @@ fn column(elements: Vec<ca::SX>) -> ca::SX {
     if elements.is_empty() {
         ca::SX::zeros_with(0, 1)
     } else {
-        ca::vertcat(elements)
+        ca::vcat(elements)
     }
 }
 

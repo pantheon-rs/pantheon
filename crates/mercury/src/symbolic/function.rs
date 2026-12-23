@@ -159,7 +159,7 @@ impl Function {
         check_names(outputs)?;
         let symbols: Vec<ca::SX> = inputs
             .iter()
-            .map(|(n, (r, c))| ca::SX::sym_with(*n, to_i64(*r), to_i64(*c)))
+            .map(|(n, (r, c))| ca::SX::sym_mat(*n, to_i64(*r), to_i64(*c)))
             .collect();
         let mut produced = 0;
         let mut exprs = sym::trace(&symbols, |leaves| {
@@ -450,7 +450,7 @@ impl Function {
         let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let seed_name = format!("seed_{}", self.input_names[input]);
-        let v = ca::SX::sym_with(seed_name.as_str(), x.size1(), x.size2());
+        let v = ca::SX::sym_mat(seed_name.as_str(), x.size1(), x.size2());
         let jv = ca::catch(|| ca::jtimes(y, x, &v))?;
         self.derived_with("jvp", output, input, &[(seed_name, v)], jv)
     }
@@ -469,7 +469,7 @@ impl Function {
         let _lock = casadi_lock();
         let (y, x) = self.pair(output, input)?;
         let seed_name = format!("seed_{}", self.output_names[output]);
-        let w = ca::SX::sym_with(seed_name.as_str(), y.size1(), y.size2());
+        let w = ca::SX::sym_mat(seed_name.as_str(), y.size1(), y.size2());
         let jtw = ca::catch(|| ca::jtimes_with(y, x, &w, true, ca::Dict(Vec::new())))?;
         self.derived_with("vjp", output, input, &[(seed_name, w)], jtw)
     }
@@ -490,7 +490,7 @@ impl Function {
         let (y, x) = self.pair(output, input)?;
         self.require_scalar(output)?;
         let dir_name = format!("dir_{}", self.input_names[input]);
-        let v = ca::SX::sym_with(dir_name.as_str(), x.size1(), x.size2());
+        let v = ca::SX::sym_mat(dir_name.as_str(), x.size1(), x.size2());
         let hv = ca::catch(|| hvp(y, x, &v))?;
         self.derived_with("hvp", output, input, &[(dir_name, v)], hv)
     }
@@ -543,7 +543,7 @@ impl Function {
         let _lock = casadi_lock();
         let (lagrangian, x, lam) = self.lagrangian(objective, constraints, input)?;
         let dir_name = format!("dir_{}", self.input_names[input]);
-        let v = ca::SX::sym_with(dir_name.as_str(), x.size1(), x.size2());
+        let v = ca::SX::sym_mat(dir_name.as_str(), x.size1(), x.size2());
         let hv = ca::catch(|| hvp(&lagrangian, x, &v))?;
         let out = format!(
             "lag_hvp_{}_{}_{}",
@@ -586,7 +586,7 @@ impl Function {
             .inputs
             .iter()
             .zip(&self.input_names)
-            .map(|(x, name)| ca::SX::sym_with(name.as_str(), x.size1(), x.size2() * to_i64(n)))
+            .map(|(x, name)| ca::SX::sym_mat(name.as_str(), x.size1(), x.size2() * to_i64(n)))
             .collect();
         let outputs: Vec<ca::SX> = ca::catch(|| mapped.eval(inputs.clone()))?;
         Ok(Self {
@@ -677,7 +677,7 @@ impl Function {
             .enumerate()
             .map(|(i, n)| {
                 let i = to_i64(i);
-                ca::SX::sym_with(n.as_str(), inner.size1_in(i), inner.size2_in(i))
+                ca::SX::sym_mat(n.as_str(), inner.size1_in(i), inner.size2_in(i))
             })
             .collect();
         if ca::catch(|| inner.has_free())? {
@@ -823,7 +823,7 @@ impl Function {
         let (g, _) = self.pair(constraints, input)?;
         self.require_scalar(objective)?;
         let lam_name = format!("lam_{}", self.output_names[constraints]);
-        let lam = ca::SX::sym_with(lam_name.as_str(), g.size1(), g.size2());
+        let lam = ca::SX::sym_mat(lam_name.as_str(), g.size1(), g.size2());
         let lagrangian = ca::catch(|| f + &lam.dot(g))?;
         Ok((lagrangian, x, (lam_name, lam)))
     }

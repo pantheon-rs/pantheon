@@ -61,7 +61,7 @@ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 [[package]]
 name = "casadi"
 version = "0.1.0"
-source = "git+https://github.com/casadi/casadi?rev=9f0be1f02494a34c686a005108793d23173cc073#9f0be1f02494a34c686a005108793d23173cc073"
+source = "git+https://github.com/casadi/casadi?rev=4840a1d4319a024ede5d78b5d7d470641e9bc01f#4840a1d4319a024ede5d78b5d7d470641e9bc01f"
 
 [[package]]
 name = "cfg-if"
