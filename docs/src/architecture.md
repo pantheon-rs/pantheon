@@ -215,38 +215,84 @@ are then first exercised in HITL.
 
 ## The plant
 
-icarus assembles components into one plant, a set of functions generic over
-`T: Float` rather than objects that step themselves:
+A YAML file defines the whole plant: which components it is made of, their
+parameters, the wires between them, the flight phases, the trim and the
+ports to the outside. A person can read it, swap a component or add one, and
+write no Rust. A component *type* is Rust, generic over `T: Float`; icarus
+ships the common ones and a vehicle adds its own to the catalog.
 
-| Part | Form | Notes |
+```yaml
+components:
+  elevator:
+    type: Servo
+    params: {time_constant_s: 0.05, limit_rad: 0.35}
+    in: {command: surface_command.elevator}
+  aero:
+    type: WingAndTail
+    params: {area_m2: 0.55, cm_alpha: -0.38}
+    in: {air: air_data.air, elevator: elevator.angle}
+```
+
+icarus turns it into one object with a lifecycle:
+
+| Step | Does | Runs on |
 | --- | --- | --- |
-| Continuous dynamics | `x_dot = f(x, u, p, t)`, `y = h(x, u, p, t)` | State, input and parameter vectors with named, unit-carrying entries |
-| Sampled updates | `x_next = g(x, u, p, t, draws)` at a declared rate | Random draws are inputs, so the function stays pure |
-| Events | a guard and a reset | The flight mode is structure: each mode has its own `f` |
+| provision | reads the YAML, builds the components, checks every parameter, wire, unit and width | `f64` |
+| stage | sets parameters for this run, solves the trim, samples sensors at time zero; linearizes on request | the graph (`Sym`), then `f64` |
+| step | advances one integration step with the inputs held | `f64` |
+| reset | returns to the staged start without solving again | `f64` |
 
-- **One assembly path.** The same generic code builds the plant for `f64`
-  and for `Sym`. There is no second, symbolic-only simulator.
-- **Native steps.** Integration runs `f` on `f64`, through atlas's libm.
-- **Jacobians are first class.** mercury traces the same `f`, `h` and `g`
-  for trim, linearization, implicit integration and trajectory
-  optimization. Every plant is checked native against traced, values and
-  Jacobians.
-- **Wiring is structure.** Signals are connected and components ordered
-  before the first step or trace. An algebraic loop is an error unless the
-  plant declares it, and then mercury solves it.
-- **Bit-for-bit replay across machines needs a native step.** Graph
-  evaluation uses the platform's math library, so a run whose step
-  evaluates a graph (an implicit integrator, a declared algebraic loop)
-  replays bit for bit only on the same machine and build.
+Inside the object, components are functions of state, input, parameters and
+random draws. That is what lets staging trace the same code that stepping
+runs, so there is no second, symbolic-only simulator. Every plant is checked
+native against traced, values and Jacobians.
+
+**The plant runs open loop.** Guidance, navigation and control are never
+components. They are separate participants that helios connects to the
+plant's ports. For an actuator's controller the test is where the code runs:
+the position loop inside a servo is part of the hardware and belongs to the
+plant; a loop that runs on our flight computer is flight code.
+
+### Execution order
+
+- **Anything that changes in time is a declared state or signal.** A
+  component keeps no hidden memory, so replay, reset and the trace see
+  everything.
+- **Icarus sorts the components.** Each runs after the ones whose outputs it
+  reads. The order in the YAML does not matter.
+- **Reading a state orders nothing**, because states are known before
+  anything runs. Forces depend on velocity and velocity on forces, and that
+  is not a loop.
+- **A loop with no state in it is an error** that names the components on
+  it. Either one of them is missing a state, or one wire gets an explicit
+  hold: the reader then sees the value from its last sample.
+- **Continuous components run in every stage of the integrator.** Sampled
+  ones, such as sensors, run once per declared period and hold between. A
+  period is a whole number of integration steps.
+- **Integration is explicit.** Stiff parts get a smaller step or a simpler
+  model.
+- **Events end a step early.** icarus finds the time of a physical event,
+  changes phase and finishes the step. A phase says which event starts it
+  and which components are gone.
 
 ## Orchestration
 
 - **One participant contract.** helios drives plants, flight software and
   device models through the same interface at every level, and that
   interface names no icarus type.
-- **Latency belongs to the port.** Each port declares its latency in
-  frames, and helios applies it in MIL as well, so moving to SITL does not
-  add a delay the controller has never seen.
+- **One signal model.** hermes defines what a port is: named fields with
+  units. icarus wires components with it and helios wires participants with
+  it, so a plant's ports come straight from its YAML and both ends of every
+  wire are compared before the first step. A wire carries a whole vector or
+  message; scalar names such as `body.v_body.x` are for logs, trim and
+  plots.
+- **A port takes at least one frame.** In a frame, no participant sees what
+  another produced in it, so the order they run in cannot change a result.
+  A route can declare more latency. helios applies it in MIL too, so moving
+  to SITL does not add a delay the controller has never seen.
+- **Pacing is not latency.** To run in real time helios waits for the wall
+  clock between frames. That changes when a frame is computed, never what is
+  in it, so a paced lockstep run logs the same bits as a fast one.
 - **The clock's authority is swappable.** helios leads in MIL and SITL and
   follows the target in PITL and HITL.
 
@@ -254,10 +300,8 @@ icarus assembles components into one plant, a set of functions generic over
 
 - helios owns the one clock. It builds one major frame from the rates that
   components and ports declare.
-- icarus owns the plant's lifecycle and integration: provision (allocate,
-  register signals), stage (initial conditions, trim), step, reset.
-- `icarus::run` drives the same components alone, for open-loop runs, with
-  atlas's frame builder.
+- icarus owns the plant's integration step and the sample periods inside it.
+  It also runs alone, for open-loop runs and plant checks.
 - Events split by owner. Physical events of the plant (burnout, touchdown)
   are detected and applied in icarus, so standalone runs have them; icarus
   also reports them to helios. Events that cross participants (a commanded
