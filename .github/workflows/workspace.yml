@@ -16,7 +16,7 @@ concurrency:
 jobs:
   check:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -28,7 +28,7 @@ jobs:
           - { name: cargo deny, recipe: deny }
           - { name: unused dependencies, recipe: machete }
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: cachix/install-nix-action@v31
       # Recipes enter the dev shell themselves when they need it, so only
       # `just` (pinned by flake.lock) is fetched here.
@@ -40,10 +40,10 @@ jobs:
   # The Nix store is cached: the dependency build is most of the cold time.
   hermetic:
     name: hermetic build
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: cachix/install-nix-action@v31
       - name: Restore Nix store
         uses: nix-community/cache-nix-action@v7

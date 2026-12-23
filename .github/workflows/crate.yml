@@ -17,7 +17,7 @@ permissions:
 jobs:
   check:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -31,7 +31,7 @@ jobs:
           - { name: clippy, recipe: lint }
           - { name: rustdoc, recipe: docs }
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/setup
         with:
           cache-key: ${{ inputs.crate }}-${{ matrix.recipe }}
@@ -52,10 +52,10 @@ jobs:
   # Codecov under a flag named after the crate (components in codecov.yml).
   coverage:
     name: coverage
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/setup
         with:
           cache-key: ${{ inputs.crate }}-coverage
