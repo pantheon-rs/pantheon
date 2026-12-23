@@ -1,5 +1,7 @@
-# Checks that span the whole workspace rather than one crate.
-name: workspace
+# Everything that gates a pull request. `ci-pass` is the one status branch
+# protection requires; `crate-wiring` fails if it does not wait for every
+# other job here, or if another workflow runs on pull requests.
+name: ci
 on:
   push:
     branches: [main]
@@ -14,7 +16,40 @@ concurrency:
   # finish, so each one saves its caches.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  check:
+  # The crate matrix, from the directories under crates/.
+  crates:
+    name: list crates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      crates: ${{ steps.list.outputs.crates }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          # The names reach shell commands in crate.yml, so only plain crate
+          # names pass.
+          crates="$(cd crates && jq --null-input --compact-output '
+            $ARGS.positional | map(rtrimstr("/"))
+            | map(if test("\\A[a-z][a-z0-9_-]*\\z") then . else error("crates/\(.) is not a crate name") end)
+          ' --args -- */)"
+          echo "crates=$crates" | tee -a "$GITHUB_OUTPUT"
+
+  crate:
+    name: ${{ matrix.crate }}
+    needs: crates
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: ${{ fromJSON(needs.crates.outputs.crates) }}
+    uses: ./.github/workflows/crate.yml
+    with:
+      crate: ${{ matrix.crate }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # Checks that span the whole workspace rather than one crate.
+  workspace:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -57,3 +92,19 @@ jobs:
           gc-max-store-size-linux: 8G
       - name: just hermetic
         run: nix run --inputs-from . nixpkgs#just -- hermetic
+
+  # `always()`: without it a failed job would skip this one, and GitHub
+  # counts a skipped required check as passed.
+  ci-pass:
+    name: ci-pass
+    needs: [crates, crate, workspace, hermetic]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq --raw-output 'to_entries[] | "\(.value.result) \(.key)"' <<<"$NEEDS"
+          jq --exit-status 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null

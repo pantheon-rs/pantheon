@@ -105,8 +105,8 @@ fmt-check: (flake-check "formatting")
 [group('workspace')]
 layers: (flake-check "crate-layers")
 
-# Fail if a crate misses its workspace lints, CI workflow or Codecov flag,
-# its README outgrows a splash page, or a PR workflow skips the merge queue.
+# Fail if a crate misses its workspace lints or Codecov flag, its README
+# outgrows a splash page, or a pull-request job is outside ci-pass.
 [group('workspace')]
 wiring: (flake-check "crate-wiring")
 

@@ -4,9 +4,7 @@ Rust monorepo for pantheon-rs: differentiable math, aerospace plant models and
 deterministic simulation, written once and run numerically, with derivatives,
 or as a symbolic trace.
 
-[![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
-[![atlas](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
-[![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
+[![ci](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://pantheon-rs.github.io/pantheon/)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
 
