@@ -18,7 +18,7 @@ atlas = { version = "0.1", path = "../atlas" }
 # CasADi's official Rust front end (casadi/casadi#3821), not yet on crates.io.
 # Pinned to the main revision that the prebuilt libraries in nix/casadi.nix
 # were built from; its build script finds them through CASADI_RUST_GEN.
-casadi = { version = "=0.1.0", git = "https://github.com/casadi/casadi", rev = "9f0be1f02494a34c686a005108793d23173cc073" }
+casadi = { version = "=0.1.0", git = "https://github.com/casadi/casadi", rev = "4840a1d4319a024ede5d78b5d7d470641e9bc01f" }
 faer = { version = "0.24", default-features = false, features = ["std"] }
 libloading = "0.8"
 # Small fixed-size vectors and matrices over `Scalar` (`SMatrix<T, R, C>`).

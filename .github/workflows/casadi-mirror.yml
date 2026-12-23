@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. casadi-3.8.2-nightly-9f0be1f0"
+        description: "Release tag, e.g. casadi-3.8.2-nightly-4840a1d4"
         required: true
       hash:
         description: "Expected archive hash (SRI), as in nix/casadi.nix"

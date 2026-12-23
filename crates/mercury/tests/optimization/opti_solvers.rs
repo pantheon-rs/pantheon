@@ -2,11 +2,11 @@
 //! `tests/optimization/test_opti_solvers.cpp`; SNOPT cases skip with a
 //! reason when the plugin is not in the CasADi build.
 
-use mercury::Error;
 use mercury::opti::{
     IpoptOptions, LinearSolver, MuStrategy, Opti, SnoptOptions, SolveOptions, Solver, Var,
     solver_available,
 };
+use mercury::{Error, Float};
 
 fn assert_near(actual: f64, expected: f64, tol: f64) {
     assert!(
@@ -137,6 +137,19 @@ fn qpoases_solves_a_qp() {
     // IPOPT agrees.
     let ipopt = opti.solve(&SolveOptions::default()).unwrap();
     assert_near(ipopt.value(x).unwrap(), 1.4, 1e-7);
+}
+
+#[test]
+fn qpoases_rejects_a_step_in_a_constraint() {
+    // floor has a zero derivative almost everywhere, but it is not linear.
+    let mut opti = Opti::new();
+    let x = opti.variable(Var::new(0.0)).unwrap();
+    opti.subject_to_ge(x.floor(), 1.0).unwrap();
+    opti.minimize(x * x);
+    assert!(matches!(
+        opti.solve(&with(Solver::QpOases)),
+        Err(Error::Invalid(_))
+    ));
 }
 
 #[test]
