@@ -27,7 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - id: list
         run: |
-          crates="$(cd crates && jq --null-input --compact-output '$ARGS.positional' --args -- *)"
+          # The names reach shell commands in crate.yml, so only plain crate
+          # names pass.
+          crates="$(cd crates && jq --null-input --compact-output '
+            $ARGS.positional | map(rtrimstr("/"))
+            | map(if test("\\A[a-z][a-z0-9_-]*\\z") then . else error("crates/\(.) is not a crate name") end)
+          ' --args -- */)"
           echo "crates=$crates" | tee -a "$GITHUB_OUTPUT"
 
   crate:
