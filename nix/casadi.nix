@@ -8,23 +8,29 @@
 # libcasadi_rust_wrap from the same directory, so casadi.rs is linked into
 # the top of this tree next to the libraries.
 #
+# Every job without a warm Nix store builds this package, so it takes only the
+# libraries and casadi.rs from the archive, not the headers and example
+# programs. The zip stores each library once per version suffix; those copies
+# become symlinks, so autoPatchelf patches each library once.
+#
 # The archive ships manylinux binaries: autoPatchelf points them at Nix's
 # libstdc++/zlib. Commercial solver plugins (SNOPT, KNITRO, MOSEK, ...) stay
-# unresolved and simply fail to load if requested, as does the standalone
-# spral_ssids executable (libgfortran), which nothing here runs.
+# unresolved and simply fail to load if requested.
 { pkgs }:
 
 pkgs.stdenv.mkDerivation {
   pname = "casadi-rust";
   version = "3.8.2-nightly-main";
 
-  src = pkgs.fetchzip {
+  src = pkgs.fetchurl {
     url = "https://github.com/pantheon-rs/pantheon/releases/download/casadi-3.8.2-nightly-9f0be1f0/casadi-main-linux64-rust.zip";
-    hash = "sha256-hrRG5bD3i/G91VvR1OvO8hu6Bxuta8K8rLdT8OWiWYg=";
-    stripRoot = false;
+    hash = "sha256-yJ15rqxe0bjF3cbknt6ZZ+utB7tRz+kfjyAMuxCHxYI=";
   };
 
-  nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+  nativeBuildInputs = [
+    pkgs.autoPatchelfHook
+    pkgs.unzip
+  ];
   buildInputs = [
     pkgs.stdenv.cc.cc.lib
     pkgs.zlib
@@ -32,7 +38,6 @@ pkgs.stdenv.mkDerivation {
   autoPatchelfIgnoreMissingDeps = [
     "libconopt.so.4"
     "libeng.so"
-    "libgfortran.so.5"
     "libhsl.so"
     "libknitro.so"
     "libMad.so"
@@ -50,12 +55,24 @@ pkgs.stdenv.mkDerivation {
   # with Nix store paths, so restore it.
   appendRunpaths = [ "$ORIGIN" ];
 
+  unpackPhase = ''
+    runHook preUnpack
+    unzip -q $src '*.so*' rust/casadi.rs
+    runHook postUnpack
+  '';
   dontConfigure = true;
   dontBuild = true;
   installPhase = ''
     runHook preInstall
-    cp -r . $out
-    ln -s rust/casadi.rs $out/casadi.rs
+    for lib in *.so*; do
+      versions=("''${lib%%.so*}".so*)
+      full="''${versions[-1]}"
+      if [ "$lib" != "$full" ] && cmp -s "$lib" "$full"; then
+        ln -sf "$full" "$lib"
+      fi
+    done
+    mkdir $out
+    cp -P rust/casadi.rs *.so* $out
     runHook postInstall
   '';
 }
