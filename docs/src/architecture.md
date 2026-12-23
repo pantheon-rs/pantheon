@@ -29,8 +29,10 @@ same pull request.
   implements, so the flight build compiles it to plain floating point. On
   the host, mercury's symbolic `Sym` implements the same trait and traces
   the same source for derivatives, trim, linearization and optimization.
-  atlas holds the fundamental math and knows nothing of symbols; mercury
-  holds the symbolic layer.
+  Simulation time steps run on native `f64`; choosing the graph instead is
+  a change of type parameter, never of model code. atlas holds the
+  fundamental math and knows nothing of symbols; mercury holds the symbolic
+  layer.
 - **Two worlds.** Flight crates run on the flight computer; host crates
   may use `std` and CasADi. The checks under [Flight code](#flight-code)
   hold the line.
@@ -74,7 +76,13 @@ flowchart LR
 | 3. PITL | the flight processor | helios following the target's clock | The flight binary runs on its processor against the simulated plant |
 | 4. HITL | the flight computer and sensors | helios stimulus and bus taps | The flight computer runs with real sensors on its real buses |
 
-Within MIL the crate graph sets the order:
+MIL starts with a thin closed loop in a vehicle repository: one plant, one
+controller, a log and a replay test. Whatever icarus, helios, hermes and
+athena do not provide yet is a temporary stand-in there, never a stub crate
+here. The loop's test is permanent: each crate that lands replaces its
+stand-in and the test still passes.
+
+The crates land in the order the crate graph sets:
 
 1. vulcan: physics models over `Float`, checked against outside references.
 2. hermes: messages, ports and schemas, and the `no_std` log writer.
@@ -94,11 +102,11 @@ issue; #106 tracks which are done.
 | --- | --- | --- | --- |
 | atlas | flight | 0 | Fundamental math on plain floats: the `Float` trait, branch-free logic, fixed-size linear algebra, rotations, time, the frame builder, counter-based random numbers |
 | mercury | host | 0 | The symbolic layer on CasADi: `Sym` implements `Float`; tracing, derivatives, optimization, generated C |
-| vulcan | flight | 1 | Physics models at several fidelities: Earth model, frames and time scales, atmosphere and wind, gravity, ephemerides, magnetic field, mass properties, equations of motion, sensor error processes, actuator dynamics; the state estimate type |
+| vulcan | flight | 1 | Physics models at several fidelities: Earth model, frames and time scales, atmosphere and wind, gravity, ephemerides, magnetic field, mass properties, equations of motion, sensor error processes, actuator dynamics |
 | icarus | host | 1 | The plant: components, lifecycle, integration, dispersions |
 | hermes | flight | 1 | Messages, ports, ICD codecs, schemas, the log writer |
 | helios | host | 1 | The driver: one clock, ports, devices, record and replay, run specs |
-| argus | flight | 1 | Navigation and estimation |
+| argus | flight | 1 | Navigation and estimation; the state estimate type |
 | athena | flight | 1 | Guidance and control |
 | medusa | host | 1 | Monte Carlo campaigns: sampling, fan-out, statistics |
 | talos | flight | 2 | Flight executive: tasks, partitions, ports, health, logging |
@@ -141,8 +149,9 @@ builds on; an arrow points from a crate to a crate it builds on.
   bytes.
 - GNC depends on neither the plant nor the ICD: it never sees the truth
   model or the wire format.
-- athena takes a state estimate, not argus, so GNC can feed guidance and
-  control from argus or from truth.
+- athena's laws take the plain quantities they need (`q_body_from_ned`,
+  `v_ned_mps`), not argus's state estimate. The vehicle's GNC crate maps
+  them, so it can feed guidance and control from argus or from truth.
 - talos builds on no GNC crate; the flight binary composes them.
 
 MIL needs only the plant, GNC and a sim executable. The ICD and the flight
@@ -204,13 +213,49 @@ cheaper PITL runs the flight binary on the target with its sensor drivers
 swapped for a port that helios feeds over USB or serial; the real drivers
 are then first exercised in HITL.
 
+## The plant
+
+icarus assembles components into one plant, a set of functions generic over
+`T: Float` rather than objects that step themselves:
+
+| Part | Form | Notes |
+| --- | --- | --- |
+| Continuous dynamics | `x_dot = f(x, u, p, t)`, `y = h(x, u, p, t)` | State, input and parameter vectors with named, unit-carrying entries |
+| Sampled updates | `x_next = g(x, u, p, t, draws)` at a declared rate | Random draws are inputs, so the function stays pure |
+| Events | a guard and a reset | The flight mode is structure: each mode has its own `f` |
+
+- **One assembly path.** The same generic code builds the plant for `f64`
+  and for `Sym`. There is no second, symbolic-only simulator.
+- **Native steps.** Integration runs `f` on `f64`, through atlas's libm.
+- **Jacobians are first class.** mercury traces the same `f`, `h` and `g`
+  for trim, linearization, implicit integration and trajectory
+  optimization. Every plant is checked native against traced, values and
+  Jacobians.
+- **Wiring is structure.** Signals are connected and components ordered
+  before the first step or trace. An algebraic loop is an error unless the
+  plant declares it, and then mercury solves it.
+- **Bit-for-bit replay across machines needs a native step.** Graph
+  evaluation uses the platform's math library, so a run whose step
+  evaluates a graph (an implicit integrator, a declared algebraic loop)
+  replays bit for bit only on the same machine and build.
+
+## Orchestration
+
+- **One participant contract.** helios drives plants, flight software and
+  device models through the same interface at every level, and that
+  interface names no icarus type.
+- **Latency belongs to the port.** Each port declares its latency in
+  frames, and helios applies it in MIL as well, so moving to SITL does not
+  add a delay the controller has never seen.
+- **The clock's authority is swappable.** helios leads in MIL and SITL and
+  follows the target in PITL and HITL.
+
 ## Time, lifecycle and events
 
 - helios owns the one clock. It builds one major frame from the rates that
-  components and ports declare. On PITL and HITL it follows the target.
+  components and ports declare.
 - icarus owns the plant's lifecycle and integration: provision (allocate,
-  register signals), stage (initial conditions, trim), step, reset. Trim and
-  linearization come from tracing the same components through mercury.
+  register signals), stage (initial conditions, trim), step, reset.
 - `icarus::run` drives the same components alone, for open-loop runs, with
   atlas's frame builder.
 - Events split by owner. Physical events of the plant (burnout, touchdown)
