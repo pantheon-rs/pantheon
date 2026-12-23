@@ -1,9 +1,6 @@
 # pantheon
 
-[![workspace](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/workspace.yml)
-[![atlas](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/atlas.yml)
-[![mercury](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/mercury.yml)
-[![vulcan](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/vulcan.yml)
+[![ci](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/ci.yml)
 [![Docs](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml/badge.svg)](https://github.com/pantheon-rs/pantheon/actions/workflows/docs.yml)
 [![codecov](https://codecov.io/gh/pantheon-rs/pantheon/branch/main/graph/badge.svg)](https://app.codecov.io/gh/pantheon-rs/pantheon)
 

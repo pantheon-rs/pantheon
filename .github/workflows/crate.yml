@@ -1,5 +1,5 @@
-# Every check for one workspace crate, one job per kind of check. Called by
-# the per-crate workflows (mercury.yml, ...); each step is a `just` recipe, so
+# Every check for one workspace crate, one job per kind of check. ci.yml
+# calls it for each crate; each step is a `just` recipe, so
 # `just <recipe> <crate>` reproduces any job locally.
 name: crate
 on:

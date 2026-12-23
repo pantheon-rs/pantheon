@@ -1,7 +1,7 @@
 # Fails when a crate is wired into the workspace only halfway, or when a
-# workflow that gates pull requests skips the merge queue. Each message
-# names the fix. Evaluated from files alone, so it runs on every system
-# without building anything.
+# pull-request job is one `ci-pass` does not wait for. Each message names
+# the fix. Reads files alone, so it runs on every system without building
+# the workspace.
 { pkgs, root }:
 
 let
@@ -14,54 +14,6 @@ let
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir (root + "/crates"))
   );
   workspacePackage = (builtins.fromTOML (builtins.readFile (root + "/Cargo.toml"))).workspace.package;
-  # Lines of a YAML file without comments: a `#` starts one at the start
-  # of a line or after a space, as in YAML, so `a#b` stays intact.
-  yamlLines =
-    path:
-    map (
-      line:
-      if builtins.match "[[:space:]]*#.*" line != null then
-        ""
-      else
-        builtins.head (lib.splitString " #" (builtins.head (lib.splitString "\t#" line)))
-    ) (lib.splitString "\n" (builtins.readFile path));
-  # The lines of a top-level YAML key: its own line and the indented or
-  # list lines under it, up to the next top-level key.
-  yamlSection =
-    key: lines:
-    (lib.foldl'
-      (
-        state: line:
-        if builtins.match "[A-Za-z\"'].*" line != null then
-          let
-            inKey = builtins.match "[\"']?${key}[\"']?:.*" line != null;
-          in
-          {
-            inherit inKey;
-            lines = state.lines ++ lib.optional inKey line;
-          }
-        else
-          state // { lines = state.lines ++ lib.optional state.inKey line; }
-      )
-      {
-        inKey = false;
-        lines = [ ];
-      }
-      lines
-    ).lines;
-  codecovLines = yamlLines (root + "/codecov.yml");
-  # Whether the codecov.yml section has an entry `key: name`.
-  codecovHas =
-    section: key: name:
-    builtins.any (
-      line:
-      builtins.match "[[:space:]]*-?[[:space:]]*${key}:[[:space:]]*[\"']?${name}[\"']?[[:space:]]*" line
-      != null
-    ) (yamlSection section codecovLines);
-  workflowDir = root + "/.github/workflows";
-  workflows = builtins.filter (file: lib.hasSuffix ".yml" file || lib.hasSuffix ".yaml" file) (
-    builtins.attrNames (builtins.readDir workflowDir)
-  );
 
   lineCount = text: builtins.length (lib.splitString "\n" (lib.removeSuffix "\n" text));
 
@@ -80,64 +32,64 @@ let
     ++ map (key: "${dir}/Cargo.toml: set `${key}.workspace = true` under [package]") (
       builtins.filter (key: !(package.${key}.workspace or false)) (builtins.attrNames workspacePackage)
     )
-    ++ lib.optional (
-      !builtins.pathExists (workflowDir + "/${name}.yml")
-    ) ".github/workflows/${name}.yml is missing: copy mercury.yml and pass `crate: ${name}`"
-    ++ lib.optional (
-      !codecovHas "flag_management" "name" name
-    ) "codecov.yml: add a `${name}` flag under flag_management.individual_flags"
-    ++ lib.optional (
-      !codecovHas "component_management" "component_id" name
-    ) "codecov.yml: add a `${name}` component under component_management.individual_components"
     ++
       lib.optional (builtins.pathExists readme && readmeLines > readmeMaxLines)
         "${dir}/README.md has ${toString readmeLines} lines, over ${toString readmeMaxLines}: move detail into ${dir}/docs/";
 
-  # The event names under a workflow's top-level `on:`, in any of its
-  # forms (scalar, list or mapping, any indentation).
-  # The event names of a workflow's top-level `on:`: the inline scalar or
-  # list, or the keys (or list items) at its first indentation level, so
-  # options such as `branches: [merge_group]` are not events.
-  triggers =
-    file:
-    let
-      section = yamlSection "on" (yamlLines (workflowDir + "/${file}"));
-      inline = builtins.head (builtins.match "[^:]*:(.*)" (builtins.head section));
-      body = builtins.filter (line: builtins.match "[[:space:]]*" line == null) (builtins.tail section);
-      indent = line: lib.stringLength (builtins.head (builtins.match "([[:space:]]*).*" line));
-      outer = lib.foldl' lib.min 1000 (map indent body);
-      keys = map (
-        line: builtins.head (builtins.match "[[:space:]]*-?[[:space:]]*[\"']?([A-Za-z_]+).*" line)
-      ) (builtins.filter (line: indent line == outer) body);
-    in
-    if section == [ ] then
-      [ ]
-    else
-      builtins.filter builtins.isString (builtins.split "[^A-Za-z_]+" inline) ++ keys;
+  # Problems in the YAML files, given `$crates`, `$codecov` and `$workflows`
+  # (each workflow's content under its file name).
+  yamlProblems = pkgs.writeText "crate-wiring.jq" ''
+    # The event names of a workflow's `on:`: a scalar, a list or a mapping.
+    def events: .on | if type == "object" then keys elif type == "array" then . else [.] end;
+    def list: if type == "array" then . else [.] end;
 
-  # ci-pass waits on every Actions check, so a pull-request workflow that
-  # does not also run on merge_group is never tested in the merge queue.
-  workflowProblems =
-    map
-      (file: ".github/workflows/${file}: runs on pull_request, so add merge_group to its `on:` triggers")
-      (
-        builtins.filter (
-          file:
-          let
-            events = triggers file;
-          in
-          builtins.elem "pull_request" events && !builtins.elem "merge_group" events
-        ) workflows
-      );
+    ($crates[] | . as $crate
+      | (if any($codecov.flag_management.individual_flags[]?; .name == $crate) then empty
+         else "codecov.yml: add a `\($crate)` flag under flag_management.individual_flags" end),
+        (if any($codecov.component_management.individual_components[]?; .component_id == $crate) then empty
+         else "codecov.yml: add a `\($crate)` component under component_management.individual_components" end)),
 
-  problems = lib.concatMap crateProblems crates ++ workflowProblems;
+    ($workflows | to_entries[]
+      | select(.key != "ci.yml" and (.value | events | any(. == "pull_request" or . == "merge_group")))
+      | ".github/workflows/\(.key): runs on pull requests, where ci-pass does not wait for it: move its jobs into ci.yml"),
+
+    ($workflows["ci.yml"]
+      | (["pull_request", "merge_group"] - events)[]
+      | ".github/workflows/ci.yml: add \(.) to its `on:` triggers, or ci-pass never reports there"),
+
+    ($workflows["ci.yml"].jobs
+      | ((keys - ["ci-pass"]) - (.["ci-pass"].needs | list))[]
+      | ".github/workflows/ci.yml: add `\(.)` to ci-pass's `needs:`, or its failure does not block a merge")
+  '';
 in
-pkgs.runCommand "crate-wiring" { } (
-  if problems == [ ] then
-    "touch $out"
-  else
-    ''
-      printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" problems)} >&2
+pkgs.runCommand "crate-wiring"
+  {
+    nativeBuildInputs = [
+      pkgs.jq
+      pkgs.yq-go
+    ];
+    crateProblems = lib.concatMapStrings (problem: problem + "\n") (lib.concatMap crateProblems crates);
+    passAsFile = [ "crateProblems" ];
+    crates = builtins.toJSON crates;
+    workflows = root + "/.github/workflows";
+    codecov = root + "/codecov.yml";
+  }
+  ''
+    for file in "$workflows"/*.yml "$workflows"/*.yaml; do
+      [ -e "$file" ] || continue
+      yq --output-format json "$file" | jq --arg name "$(basename "$file")" '{($name): .}'
+    done | jq --slurp add > workflows.json
+    yq --output-format json "$codecov" > codecov.json
+
+    jq --null-input --raw-output --argjson crates "$crates" \
+      --slurpfile codecovs codecov.json --slurpfile workflowSets workflows.json \
+      '$codecovs[0] as $codecov | $workflowSets[0] as $workflows | '"$(cat ${yamlProblems})" \
+      > yaml-problems
+
+    cat "$crateProblemsPath" yaml-problems > problems
+    if [ -s problems ]; then
+      cat problems >&2
       exit 1
-    ''
-)
+    fi
+    touch $out
+  ''
