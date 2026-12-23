@@ -20,12 +20,12 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+        key: cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/casadi.nix') }}
         restore-keys: cargo-${{ inputs.cache-key }}-
     - name: Remember the cache to save
       shell: bash
       run: |
         {
-          echo "CARGO_CACHE_KEY=cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}"
+          echo "CARGO_CACHE_KEY=cargo-${{ inputs.cache-key }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/casadi.nix') }}"
           echo "CARGO_CACHE_HIT=${{ steps.restore.outputs.cache-hit }}"
         } >> "$GITHUB_ENV"
